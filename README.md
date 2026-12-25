@@ -92,6 +92,7 @@ npm run dist:mac
 
 | 文档 | 说明 |
 | --- | --- |
+| [AGENTS.md](AGENTS.md) | 项目协作规范、季度分级记录门槛与发版联动流程 |
 | [CHANGELOG.md](CHANGELOG.md) | 遵循 Keep a Changelog 规范的版本变更总记录 |
 | [docs/RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md) | 正式版本 v1.0.0 发布说明与验收清单 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 研发历程与关键问题复盘日志 |
