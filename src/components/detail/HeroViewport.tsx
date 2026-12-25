@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Sparkles, Volume2 } from 'lucide-react'
 import { GlassBadge, GlassCard, GlassTabs } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass-safe-controls'
@@ -7,15 +7,23 @@ import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTheme } from '@/hooks/useTheme'
 import { getTypeStyle } from '@/lib/typeColors'
-import type { ImageVariant, PokemonDetail } from '@/types/pokemon'
+import type { ImageVariant, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 interface HeroViewportProps {
   detail: PokemonDetail
+  forms: PokemonFormProfile[]
+  activeForm: PokemonFormProfile
+  onSelectForm: (formKey: string) => void
 }
 
 type DisplayMode = 'artwork' | 'home' | 'showdown'
 
-function getShortHeroTag(detail: PokemonDetail): string | null {
+function getShortHeroTag(detail: PokemonDetail, activeForm: PokemonFormProfile): string | null {
+  if (activeForm.kind === 'mega') return 'Mega'
+  if (activeForm.kind === 'gmax') return '超极巨'
+  if (activeForm.kind === 'primal') return '原始'
+  if (activeForm.kind === 'regional') return '地区'
+
   const tags = detail.tags ?? []
   if (tags.some((t) => t.includes('幻之'))) return '幻之'
   if (tags.some((t) => t.includes('传说'))) return '传说'
@@ -27,47 +35,39 @@ function getShortHeroTag(detail: PokemonDetail): string | null {
   return null
 }
 
-export function HeroViewport({ detail }: HeroViewportProps) {
+export function HeroViewport({
+  detail,
+  forms,
+  activeForm,
+  onSelectForm,
+}: HeroViewportProps) {
   const { isDark } = useTheme()
   const [displayMode, setDisplayMode] = useState<DisplayMode>('artwork')
   const [isShiny, setIsShiny] = useState(false)
   const [showFemale, setShowFemale] = useState(false)
-  const [selectedFormIdx, setSelectedFormIdx] = useState(0)
 
-  const formChoices = useMemo(() => {
-    const list: Array<{ name: string; types: string[]; note?: string }> = [
-      { name: '默认形态', types: detail.types ?? [] },
-    ]
-    const seenNames = new Set<string>(['默认形态'])
+  const isDefaultForm = activeForm.key === 'default' || activeForm.key === forms[0]?.key
 
-    for (const rf of detail.regionalForms ?? []) {
-      if (!rf?.name || seenNames.has(rf.name)) continue
-      seenNames.add(rf.name)
-      list.push({ name: rf.name, types: rf.types ?? detail.types, note: '地区形态' })
+  // 切换至非默认形态时自动关闭雌性开关（绝大多数特殊形态无独立雌性渲染）
+  useEffect(() => {
+    if (!isDefaultForm && showFemale) {
+      setShowFemale(false)
     }
-    for (const ef of detail.evolution?.forms ?? []) {
-      if (!ef?.name || seenNames.has(ef.name)) continue
-      seenNames.add(ef.name)
-      list.push({
-        name: ef.name,
-        types: ef.types?.length ? ef.types : detail.types,
-        note: '形态变化',
-      })
-    }
-    return list
-  }, [detail.types, detail.regionalForms, detail.evolution?.forms])
+  }, [isDefaultForm, showFemale])
 
-  const activeForm = formChoices[selectedFormIdx] ?? formChoices[0]
-  const activeTypes = activeForm?.types?.length ? activeForm.types : detail.types ?? ['一般']
+  const activeTypes = activeForm.types?.length ? activeForm.types : detail.types ?? ['一般']
+  const activeCategory = activeForm.category || detail.category || '未知分类'
   const primaryStyle = getTypeStyle(activeTypes[0] ?? '一般')
   const secondaryStyle = getTypeStyle(activeTypes[1] ?? activeTypes[0] ?? '一般')
 
+  const activeMediaId = activeForm.mediaId || detail.id
+
   const activeVariant: ImageVariant = useMemo(() => {
-    if (showFemale) return 'home-female'
+    if (showFemale && isDefaultForm) return 'home-female'
     if (displayMode === 'home') return isShiny ? 'home-shiny' : 'home'
     if (displayMode === 'showdown') return isShiny ? 'showdown-shiny' : 'showdown'
     return isShiny ? 'artwork-shiny' : 'artwork'
-  }, [displayMode, isShiny, showFemale])
+  }, [displayMode, isShiny, showFemale, isDefaultForm])
 
   const latestFlavor = useMemo(() => {
     const gens = [...(detail.distributions?.flavorTextsByGen ?? [])].sort((a, b) => b.gen - a.gen)
@@ -78,12 +78,14 @@ export function HeroViewport({ detail }: HeroViewportProps) {
     return detail.profile?.summaryParagraphs?.[0] ?? ''
   }, [detail.distributions?.flavorTextsByGen, detail.profile?.summaryParagraphs])
 
+  const formSuffix = !isDefaultForm ? `，${activeForm.name}` : ''
   const readText = latestFlavor
-    ? `${detail.nameZh}，${detail.category || '宝可梦'}。${latestFlavor}`
-    : `${detail.nameZh}，${detail.category || '宝可梦'}。`
+    ? `${detail.nameZh}${formSuffix}，${activeCategory}。${latestFlavor}`
+    : `${detail.nameZh}${formSuffix}，${activeCategory}。`
 
-  const shortTag = getShortHeroTag(detail)
-  const fallbackVariant: ImageVariant = showFemale ? 'home' : isShiny ? 'artwork-shiny' : 'artwork'
+  const shortTag = getShortHeroTag(detail, activeForm)
+  const fallbackVariant: ImageVariant =
+    showFemale && isDefaultForm ? 'home' : isShiny ? 'artwork-shiny' : 'artwork'
 
   return (
     <section
@@ -102,7 +104,7 @@ export function HeroViewport({ detail }: HeroViewportProps) {
     >
       {/* 顶部光学标记与显示模式切换 */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <span className="lg-num inline-flex items-center rounded-full border border-black/10 bg-white/75 px-2.5 py-0.5 text-xs font-bold tracking-wide text-stone-800 dark:border-white/15 dark:bg-slate-900/75 dark:text-slate-100">
             {detail.dexNumber}
           </span>
@@ -137,7 +139,7 @@ export function HeroViewport({ detail }: HeroViewportProps) {
         />
       </div>
 
-      {/* 中央观测台：真实内联 SVG 轨道底纹 + 高清同源立绘 */}
+      {/* 中央观测台：真实内联 SVG 轨道底纹 + 当前形态高清同源立绘 */}
       <div className="relative flex aspect-square max-h-[360px] w-full items-center justify-center sm:max-h-[400px]">
         <svg
           viewBox="0 0 360 360"
@@ -191,31 +193,34 @@ export function HeroViewport({ detail }: HeroViewportProps) {
         </svg>
 
         <MediaImage
-          id={detail.id}
+          id={activeMediaId}
+          fallbackId={detail.id}
           variant={activeVariant}
           fallbackVariant={fallbackVariant}
-          alt={`${detail.nameZh}${isShiny ? '（异色）' : ''}${showFemale ? '（雌性外观）' : ''}`}
+          alt={`${detail.nameZh}${!isDefaultForm ? `（${activeForm.name}）` : ''}${isShiny ? '（异色）' : ''}${showFemale && isDefaultForm ? '（雌性外观）' : ''}`}
           eager
           className="relative z-10 size-full max-w-[340px] p-3"
           imgClassName="drop-shadow-[0_12px_20px_rgba(0,0,0,0.22)]"
         />
 
-        {/* 右上角轻量提示：当前呈现模式 */}
-        <span className="absolute right-2 bottom-2 z-20 inline-flex items-center gap-1 rounded-full border border-black/10 bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-stone-700 dark:border-white/15 dark:bg-slate-900/80 dark:text-slate-200">
+        {/* 右下角轻量提示：当前呈现模式 */}
+        <span className="absolute right-2 bottom-2 z-20 inline-flex items-center gap-1 rounded-full border border-black/10 bg-white/85 px-2.5 py-0.5 text-[11px] font-medium text-stone-700 dark:border-white/15 dark:bg-slate-900/85 dark:text-slate-200">
           <Sparkles className="size-3" />
-          {showFemale
-            ? 'HOME 雌性外观'
-            : displayMode === 'showdown'
-              ? isShiny
-                ? '异色动态图'
-                : '动态图'
-              : displayMode === 'home'
+          {!activeForm.hasDistinctMedia
+            ? '该形态沿用基础立绘'
+            : showFemale && isDefaultForm
+              ? 'HOME 雌性外观'
+              : displayMode === 'showdown'
                 ? isShiny
-                  ? 'HOME 异色 3D'
-                  : 'HOME 3D'
-                : isShiny
-                  ? '异色官方立绘'
-                  : '官方立绘'}
+                  ? '异色动态图'
+                  : '动态图'
+                : displayMode === 'home'
+                  ? isShiny
+                    ? 'HOME 异色 3D'
+                    : 'HOME 3D'
+                  : isShiny
+                    ? '异色官方立绘'
+                    : '官方立绘'}
         </span>
       </div>
 
@@ -232,6 +237,11 @@ export function HeroViewport({ detail }: HeroViewportProps) {
               <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-white">
                 {detail.nameZh}
               </h1>
+              {!isDefaultForm && (
+                <p className="mt-0.5 text-xs font-semibold text-sky-700 dark:text-sky-300">
+                  当前形态：{activeForm.name}
+                </p>
+              )}
               <p className="mt-0.5 text-xs font-medium text-stone-600 dark:text-slate-300">
                 {[detail.nameJa, detail.nameEn].filter(Boolean).join(' · ') || '—'}
               </p>
@@ -244,7 +254,7 @@ export function HeroViewport({ detail }: HeroViewportProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-700 dark:text-slate-200">
-            <span>分类：{detail.category || '未知分类'}</span>
+            <span>分类：{activeCategory}</span>
             <span>·</span>
             <span>登场：{detail.originRegion || `第 ${detail.generation} 世代`}</span>
           </div>
@@ -264,7 +274,8 @@ export function HeroViewport({ detail }: HeroViewportProps) {
             <Switch
               size="sm"
               label="雌性差异"
-              checked={showFemale}
+              disabled={!isDefaultForm}
+              checked={showFemale && isDefaultForm}
               color="#ec4899"
               onChange={(checked) => {
                 setShowFemale(checked)
@@ -276,25 +287,28 @@ export function HeroViewport({ detail }: HeroViewportProps) {
             />
           </div>
 
-          {/* 多形态快捷切换 */}
-          {formChoices.length > 1 && (
+          {/* 多形态完整切换（不再截断，流畅换行） */}
+          {forms.length > 1 && (
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between text-[11px] font-medium text-stone-600 dark:text-slate-300">
-                <span>形态属性预览（共 {formChoices.length} 种）</span>
-                {selectedFormIdx > 0 && <span>立绘保留全国默认图</span>}
+              <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-medium text-stone-600 dark:text-slate-300">
+                <span>切换形态（共 {forms.length} 种）</span>
+                {!activeForm.hasDistinctMedia && (
+                  <span className="text-amber-700 dark:text-amber-300">该形态沿用基础立绘</span>
+                )}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {formChoices.slice(0, 8).map((form, idx) => {
-                  const active = idx === selectedFormIdx
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="宝可梦形态切换">
+                {forms.map((form) => {
+                  const active = form.key === activeForm.key
                   return (
                     <button
-                      key={`${form.name}-${idx}`}
+                      key={form.key}
                       type="button"
-                      onClick={() => setSelectedFormIdx(idx)}
+                      aria-pressed={active}
+                      onClick={() => onSelectForm(form.key)}
                       className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
                         active
                           ? 'border-sky-600 bg-sky-600 text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
-                          : 'border-black/10 bg-white/70 text-stone-800 hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/20'
+                          : 'border-black/10 bg-white/75 text-stone-800 hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/20'
                       }`}
                     >
                       {form.name}

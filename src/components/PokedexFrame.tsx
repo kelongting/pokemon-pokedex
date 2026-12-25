@@ -25,6 +25,7 @@ import {
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { Switch } from '@/components/liquid-glass-safe-controls'
+import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { useAudioActivity } from '@/components/AudioControls'
 import { useTheme } from '@/hooks/useTheme'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
@@ -160,6 +161,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
   const navigate = useNavigate()
   const { isDark, toggleTheme, setTheme } = useTheme()
   const { compareIds } = useTrainerProgress()
+  const { openAbility } = useAbilityDialog()
   const audioActivity = useAudioActivity()
 
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -553,7 +555,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 } else if (layer.value === 'type') {
                   navigate(`/?type=${encodeURIComponent(item.value)}`)
                 } else if (layer.value === 'ability') {
-                  navigate(`/?ability=${encodeURIComponent(item.value)}`)
+                  openAbility(item.value)
                 }
               }}
             />
@@ -628,15 +630,22 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                         <FolderArchive className="size-4 text-sky-600 dark:text-sky-400" />
                         离线图片导入包
                       </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                          packStats?.hasPack
-                            ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200'
-                            : 'bg-neutral-200 text-neutral-800 dark:bg-white/12 dark:text-slate-200'
-                        }`}
-                      >
-                        {cacheLoading ? '检测中…' : packStats?.hasPack ? '已就绪' : '未导入'}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {packStats?.hasPack && packStats.lastManifest?.includesForms && (
+                          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
+                            已含全形态立绘
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            packStats?.hasPack
+                              ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200'
+                              : 'bg-neutral-200 text-neutral-800 dark:bg-white/12 dark:text-slate-200'
+                          }`}
+                        >
+                          {cacheLoading ? '检测中…' : packStats?.hasPack ? '已就绪' : '未导入'}
+                        </span>
+                      </div>
                     </div>
 
                     {packStats?.hasPack ? (
@@ -654,6 +663,15 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                             {variantCountSummary ? ` · ${variantCountSummary}` : ''}
                           </span>
                         </div>
+                        {packStats.lastManifest?.includesForms && (
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-neutral-600 dark:text-slate-300">多形态立绘</span>
+                            <span className="lg-num font-medium text-sky-800 dark:text-sky-300">
+                              {packStats.lastManifest.formMediaIdsCount ?? 0} 种形态 ·{' '}
+                              {packStats.lastManifest.formFileCount ?? 0} 张图
+                            </span>
+                          </div>
+                        )}
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-neutral-600 dark:text-slate-300">占用空间</span>
                           <span className="lg-num font-semibold">

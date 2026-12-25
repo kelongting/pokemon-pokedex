@@ -5,10 +5,11 @@ import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { TypeBadge } from '@/components/TypeBadge'
 import { ALL_TYPES, GENERATIONS } from '@/lib/typeColors'
-import type { MoveEntry, PokemonDetail } from '@/types/pokemon'
+import type { MoveEntry, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 interface MovesTabProps {
   detail: PokemonDetail
+  activeForm: PokemonFormProfile
 }
 
 type MoveSourceKey = 'levelUp' | 'tm' | 'egg' | 'tutor'
@@ -45,6 +46,14 @@ function parseSortNumber(raw: string | undefined): number {
   return match ? Number.parseFloat(match[1]) : -1
 }
 
+function getFormFilterKeyword(form: PokemonFormProfile): string {
+  if (form.key === 'default' || !form.name) return ''
+  const cleaned = form.name
+    .replace(/的样子|形态|面具|模样|状态$/g, '')
+    .trim()
+  return cleaned || form.name.trim()
+}
+
 function getCategoryStyle(category: string): string {
   if (category.includes('物理')) {
     return 'bg-orange-100 text-orange-900 border-orange-300 dark:bg-orange-950/70 dark:text-orange-200 dark:border-orange-700'
@@ -58,7 +67,7 @@ function getCategoryStyle(category: string): string {
   return 'bg-transparent text-[var(--dex-text-muted)] border-[var(--dex-border)]'
 }
 
-export function MovesTab({ detail }: MovesTabProps) {
+export function MovesTab({ detail, activeForm }: MovesTabProps) {
   const movesByGen = detail.movesByGen ?? {}
 
   const genCounts = useMemo(() => {
@@ -94,6 +103,24 @@ export function MovesTab({ detail }: MovesTabProps) {
   const [sortAsc, setSortAsc] = useState<boolean>(true)
 
   const currentBucket = movesByGen[String(selectedGen)]
+  const formKeyword = getFormFilterKeyword(activeForm)
+
+  const formMatchCountInGen = useMemo(() => {
+    if (!formKeyword || !currentBucket) return 0
+    const kw = formKeyword.toLowerCase()
+    const allEntries = [
+      ...(currentBucket.levelUp ?? []),
+      ...(currentBucket.tm ?? []),
+      ...(currentBucket.egg ?? []),
+      ...(currentBucket.tutor ?? []),
+    ]
+    return allEntries.filter((m) =>
+      `${m.name ?? ''} ${m.extra ?? ''}`.toLowerCase().includes(kw),
+    ).length
+  }, [currentBucket, formKeyword])
+
+  const isFilteredByCurrentForm =
+    Boolean(formKeyword) && keyword.trim().toLowerCase() === formKeyword.toLowerCase()
 
   const countsByMethod = useMemo(() => {
     const levelUp = currentBucket?.levelUp?.length ?? 0
@@ -176,6 +203,24 @@ export function MovesTab({ detail }: MovesTabProps) {
           当前第 {selectedGen} 世代 · 共 {genCounts.get(selectedGen) ?? 0} 条习得记录
         </span>
       </div>
+
+      {/* 若当前选中非默认形态且当前世代招式表中存在该形态标注行，提供温和一键筛选提示 */}
+      {formKeyword && formMatchCountInGen > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-300/70 bg-sky-50/75 px-3.5 py-2 text-xs text-sky-950 dark:border-sky-700/70 dark:bg-sky-950/40 dark:text-sky-100">
+          <span>
+            第 {selectedGen} 世代检测到{' '}
+            <strong className="lg-num font-semibold">{formMatchCountInGen}</strong> 条标注「
+            <strong className="font-semibold">{activeForm.name}</strong>」相关的招式
+          </span>
+          <button
+            type="button"
+            onClick={() => setKeyword(isFilteredByCurrentForm ? '' : formKeyword)}
+            className="shrink-0 cursor-pointer rounded-full border border-sky-400/80 bg-white/90 px-2.5 py-0.5 font-semibold text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-600 dark:bg-slate-900/80 dark:text-sky-200 dark:hover:bg-sky-900/60"
+          >
+            {isFilteredByCurrentForm ? '查看全部招式' : '仅看该形态'}
+          </button>
+        </div>
+      )}
 
       {/* 第 1～9 世代选择器 */}
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="选择招式世代">
@@ -269,38 +314,36 @@ export function MovesTab({ detail }: MovesTabProps) {
             />
           </div>
 
-          <div className="flex max-w-full flex-col gap-2">
+          <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-neutral-900 dark:text-white">排序</span>
-            <div className="max-w-full overflow-x-auto pb-0.5">
-              <GlassButtonGroup size="lg" material="clear" aria-label="招式排序方式">
-                {(
-                  [
-                    { key: 'level' as const, label: method === 'levelUp' ? '等级' : '编号' },
-                    { key: 'type' as const, label: '属性' },
-                    { key: 'category' as const, label: '分类' },
-                    { key: 'power' as const, label: '威力' },
-                    { key: 'accuracy' as const, label: '命中' },
-                  ] as const
-                ).map((item) => {
-                  const active = sortKey === item.key
-                  return (
-                    <GlassButtonGroupItem
-                      key={item.key}
-                      onClick={() => handleSortClick(item.key)}
-                      aria-pressed={active}
-                      className={
-                        active
-                          ? 'bg-sky-600/15 font-bold text-sky-800 dark:bg-sky-400/20 dark:text-sky-200'
-                          : ''
-                      }
-                    >
-                      <span>{item.label}</span>
-                      {active && (sortAsc ? <ArrowUp /> : <ArrowDown />)}
-                    </GlassButtonGroupItem>
-                  )
-                })}
-              </GlassButtonGroup>
-            </div>
+            <GlassButtonGroup size="lg" material="clear" aria-label="招式排序方式">
+              {(
+                [
+                  { key: 'level' as const, label: method === 'levelUp' ? '等级' : '编号' },
+                  { key: 'type' as const, label: '属性' },
+                  { key: 'category' as const, label: '分类' },
+                  { key: 'power' as const, label: '威力' },
+                  { key: 'accuracy' as const, label: '命中' },
+                ] as const
+              ).map((item) => {
+                const active = sortKey === item.key
+                return (
+                  <GlassButtonGroupItem
+                    key={item.key}
+                    onClick={() => handleSortClick(item.key)}
+                    aria-pressed={active}
+                    className={
+                      active
+                        ? 'bg-sky-600/15 font-bold text-sky-800 dark:bg-sky-400/20 dark:text-sky-200'
+                        : ''
+                    }
+                  >
+                    <span>{item.label}</span>
+                    {active && (sortAsc ? <ArrowUp /> : <ArrowDown />)}
+                  </GlassButtonGroupItem>
+                )
+              })}
+            </GlassButtonGroup>
           </div>
         </div>
       </div>

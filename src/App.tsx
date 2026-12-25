@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AbilityDialogProvider } from '@/components/AbilityDetailDialog'
 import { PokedexFrame } from '@/components/PokedexFrame'
 import { usePokedexIndex } from '@/hooks/usePokedexData'
 import { HomePage } from '@/pages/HomePage'
@@ -25,32 +26,34 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <PokedexFrame indexItems={items} isLoadingData={loading}>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <HomePage
-                items={items}
-                meta={meta}
-                loading={loading}
-                error={error}
-                onReload={reload}
-              />
-            }
-          />
-          <Route
-            path="/pokemon/:id"
-            element={
-              <Suspense fallback={<DetailFallback />}>
-                <PokemonDetailPage />
-              </Suspense>
-            }
-          />
-          <Route path="/compare" element={<ComparePage items={items} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </PokedexFrame>
+      <AbilityDialogProvider>
+        <PokedexFrame indexItems={items} isLoadingData={loading}>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <HomePage
+                  items={items}
+                  meta={meta}
+                  loading={loading}
+                  error={error}
+                  onReload={reload}
+                />
+              }
+            />
+            <Route
+              path="/pokemon/:id"
+              element={
+                <Suspense fallback={<DetailFallback />}>
+                  <PokemonDetailPage />
+                </Suspense>
+              }
+            />
+            <Route path="/compare" element={<ComparePage items={items} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </PokedexFrame>
+      </AbilityDialogProvider>
     </BrowserRouter>
   )
 }

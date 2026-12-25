@@ -157,3 +157,9 @@ body {
 .dex-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(100, 116, 139, 0.55);
 }
+
+/* 防止 Chromium 切换浅/深色主题时 color-mix(currentcolor) 缓存导致玻璃搜索框占位文案与底色融合 */
+[data-glass-host] .text-current\/50 {
+  color: inherit !important;
+  opacity: 0.55;
+}

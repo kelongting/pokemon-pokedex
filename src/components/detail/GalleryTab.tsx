@@ -15,10 +15,11 @@ import { MediaImage } from '@/components/MediaImage'
 import { useTheme } from '@/hooks/useTheme'
 import { playPokemonCry, stopPokemonCry } from '@/lib/speech'
 import { getTypeStyle } from '@/lib/typeColors'
-import type { ImageVariant, PokemonDetail } from '@/types/pokemon'
+import type { ImageVariant, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 interface GalleryTabProps {
   detail: PokemonDetail
+  activeForm: PokemonFormProfile
 }
 
 interface GallerySlide {
@@ -26,17 +27,18 @@ interface GallerySlide {
   label: string
   subtitle: string
   pixelated?: boolean
+  isModern?: boolean
 }
 
 // 共 15 张（<= 16），确保 GlassCarouselSlides bend 边缘物理弯曲折射生效
 const GALLERY_SLIDES: GallerySlide[] = [
-  { variant: 'artwork', label: '官方立绘', subtitle: 'Sugimori 高清官图' },
-  { variant: 'artwork-shiny', label: '异色官图', subtitle: '异色版本官方立绘' },
-  { variant: 'home', label: 'HOME 3D', subtitle: 'Pokémon HOME 渲染' },
-  { variant: 'home-shiny', label: 'HOME 异色', subtitle: '异色 3D 模型渲染' },
-  { variant: 'home-female', label: 'HOME 雌性', subtitle: '如有雌雄差异则展示' },
-  { variant: 'showdown', label: 'Showdown 动图', subtitle: '常规动态精灵' },
-  { variant: 'showdown-shiny', label: '异色动图', subtitle: '异色动态精灵' },
+  { variant: 'artwork', label: '官方立绘', subtitle: 'Sugimori 高清官图', isModern: true },
+  { variant: 'artwork-shiny', label: '异色官图', subtitle: '异色版本官方立绘', isModern: true },
+  { variant: 'home', label: 'HOME 3D', subtitle: 'Pokémon HOME 渲染', isModern: true },
+  { variant: 'home-shiny', label: 'HOME 异色', subtitle: '异色 3D 模型渲染', isModern: true },
+  { variant: 'home-female', label: 'HOME 雌性', subtitle: '如有雌雄差异则展示', isModern: true },
+  { variant: 'showdown', label: 'Showdown 动图', subtitle: '常规动态精灵', isModern: true },
+  { variant: 'showdown-shiny', label: '异色动图', subtitle: '异色动态精灵', isModern: true },
   { variant: 'sprite-gen1', label: '第 1 世代像素', subtitle: '红/绿/蓝/皮卡丘', pixelated: true },
   { variant: 'sprite-gen2', label: '第 2 世代像素', subtitle: '金/银/水晶版', pixelated: true },
   { variant: 'sprite-gen3', label: '第 3 世代像素', subtitle: '红蓝绿宝石', pixelated: true },
@@ -47,12 +49,18 @@ const GALLERY_SLIDES: GallerySlide[] = [
   { variant: 'sprite-gen8', label: '第 8 世代图标', subtitle: '剑盾像素图标', pixelated: true },
 ]
 
-export function GalleryTab({ detail }: GalleryTabProps) {
+export function GalleryTab({ detail, activeForm }: GalleryTabProps) {
   const { isDark } = useTheme()
   const activity = useAudioActivity()
-  const primaryStyle = getTypeStyle(detail.types?.[0] ?? '一般')
-  const secondaryStyle = getTypeStyle(detail.types?.[1] ?? detail.types?.[0] ?? '一般')
+
+  const activeTypes = activeForm.types?.length ? activeForm.types : detail.types ?? ['一般']
+  const primaryStyle = getTypeStyle(activeTypes[0] ?? '一般')
+  const secondaryStyle = getTypeStyle(activeTypes[1] ?? activeTypes[0] ?? '一般')
   const isPlayingThis = activity.playingCryId === detail.id
+
+  const isNonDefaultForm = activeForm.key !== 'default'
+  const useFormMedia =
+    isNonDefaultForm && activeForm.hasDistinctMedia && Boolean(activeForm.mediaId)
 
   const handlePlayCry = async (mode: 'latest' | 'legacy') => {
     if (isPlayingThis) {
@@ -72,10 +80,17 @@ export function GalleryTab({ detail }: GalleryTabProps) {
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
-            <Images className="size-4 text-[var(--dex-text-muted)]" />
-            历代形象与立绘折射画廊
-          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
+              <Images className="size-4 text-[var(--dex-text-muted)]" />
+              历代形象与立绘折射画廊
+            </h2>
+            {isNonDefaultForm && (
+              <span className="rounded-full border border-sky-300/80 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-900 dark:border-sky-600/60 dark:bg-sky-950/60 dark:text-sky-200">
+                {useFormMedia ? `当前形态：${activeForm.name}` : `${activeForm.name}（沿用基础立绘）`}
+              </span>
+            )}
+          </div>
           <span className="text-xs text-[var(--dex-text-muted)]">
             左右拖动、键盘方向键或点击圆点浏览 · 共 {GALLERY_SLIDES.length} 张
           </span>
@@ -96,31 +111,40 @@ export function GalleryTab({ detail }: GalleryTabProps) {
           }}
         >
           <GlassCarousel
-            aria-label={`${detail.nameZh} 形象与像素画廊`}
+            aria-label={`${detail.nameZh}${isNonDefaultForm ? `（${activeForm.name}）` : ''} 形象与像素画廊`}
             defaultPage={0}
             slideSize="min(74cqw, 296px)"
           >
             <GlassCarouselSlides bend fade contentClassName="gap-4 py-2">
-              {GALLERY_SLIDES.map((slide) => (
-                <GlassCarouselItem key={slide.variant}>
-                  <article className="flex flex-col items-center gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-4 text-center">
-                    <div className="relative flex aspect-square w-full max-w-[216px] items-center justify-center rounded-2xl border border-black/8 bg-black/[0.03] p-3 dark:border-white/10 dark:bg-white/[0.04]">
-                      <MediaImage
-                        id={detail.id}
-                        variant={slide.variant}
-                        fallbackVariant={slide.variant}
-                        pixelated={slide.pixelated}
-                        alt={`${detail.nameZh} ${slide.label}`}
-                        className="size-full"
-                      />
-                    </div>
-                    <div className="flex flex-col gap-0.5">
-                      <h3 className="text-sm font-bold text-[var(--dex-text)]">{slide.label}</h3>
-                      <p className="text-xs text-[var(--dex-text-muted)]">{slide.subtitle}</p>
-                    </div>
-                  </article>
-                </GlassCarouselItem>
-              ))}
+              {GALLERY_SLIDES.map((slide) => {
+                const mediaId = slide.isModern && useFormMedia ? activeForm.mediaId : detail.id
+                const displayTitle =
+                  slide.isModern && useFormMedia ? `${slide.label} · ${activeForm.name}` : slide.label
+                const displaySub =
+                  !slide.isModern && useFormMedia ? `${slide.subtitle}（基础形态）` : slide.subtitle
+
+                return (
+                  <GlassCarouselItem key={`${slide.variant}-${mediaId}`}>
+                    <article className="flex flex-col items-center gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-4 text-center">
+                      <div className="relative flex aspect-square w-full max-w-[216px] items-center justify-center rounded-2xl border border-black/8 bg-black/[0.03] p-3 dark:border-white/10 dark:bg-white/[0.04]">
+                        <MediaImage
+                          id={mediaId}
+                          fallbackId={detail.id}
+                          variant={slide.variant}
+                          fallbackVariant={slide.isModern && useFormMedia ? 'artwork' : slide.variant}
+                          pixelated={slide.pixelated}
+                          alt={`${detail.nameZh}${slide.isModern && useFormMedia ? `（${activeForm.name}）` : ''} ${slide.label}`}
+                          className="size-full"
+                        />
+                      </div>
+                      <div className="flex flex-col gap-0.5">
+                        <h3 className="text-sm font-bold text-[var(--dex-text)]">{displayTitle}</h3>
+                        <p className="text-xs text-[var(--dex-text-muted)]">{displaySub}</p>
+                      </div>
+                    </article>
+                  </GlassCarouselItem>
+                )
+              })}
             </GlassCarouselSlides>
 
             <GlassCarouselControls className="justify-center">
@@ -135,7 +159,9 @@ export function GalleryTab({ detail }: GalleryTabProps) {
         </div>
 
         <p className="text-xs text-[var(--dex-text-muted)]">
-          注：部分较新世代宝可梦在早期世代未收录像素图，部分宝可梦无雌雄外观差异，加载失败时会显示空态提示。
+          {useFormMedia
+            ? `注：前 7 张现代立绘 / 3D / 动图已切换为「${activeForm.name}」专属资源（缺失变体自动回退同形态官图）；后 8 张历代像素图展示基础形态。`
+            : '注：部分较新世代宝可梦在早期世代未收录像素图，部分宝可梦无雌雄外观差异，加载失败时会显示空态提示。'}
         </p>
       </section>
 

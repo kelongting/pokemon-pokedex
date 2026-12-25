@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Backpack, Shield, SlidersHorizontal, Swords } from 'lucide-react'
 import { GlassCounter, GlassTabs } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { RangeSlider } from '@/components/liquid-glass-safe-controls'
 import { TypeBadge } from '@/components/TypeBadge'
 import { ALL_TYPES, getEffectivenessStyle } from '@/lib/typeColors'
-import type { PokemonDetail } from '@/types/pokemon'
+import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 interface BattleTabProps {
   detail: PokemonDetail
+  activeForm: PokemonFormProfile
 }
 
 type NatureMode = '0.9' | '1.0' | '1.1'
@@ -46,7 +47,46 @@ function getStatBarColor(value: number): string {
   return '#dc2626'
 }
 
-export function BattleTab({ detail }: BattleTabProps) {
+function normalizeLabel(raw: string): string {
+  return raw.replace(/[\s()（）/／·\-_、]/g, '').toLowerCase()
+}
+
+function matchBestIndex(
+  labels: string[],
+  explicitIdx: number | undefined,
+  form: PokemonFormProfile,
+  matchTypes = false,
+): string {
+  if (labels.length === 0) return '0'
+  if (
+    typeof explicitIdx === 'number' &&
+    Number.isInteger(explicitIdx) &&
+    explicitIdx >= 0 &&
+    explicitIdx < labels.length
+  ) {
+    return String(explicitIdx)
+  }
+
+  if (form.key !== 'default' && form.name) {
+    const cleanName = normalizeLabel(form.name.replace(/的样子|形态$/g, ''))
+    if (cleanName) {
+      const hitIdx = labels.findIndex((label) => {
+        const cleanLabel = normalizeLabel(label)
+        return cleanLabel.includes(cleanName) || cleanName.includes(cleanLabel)
+      })
+      if (hitIdx >= 0) return String(hitIdx)
+    }
+    if (matchTypes && form.types?.length > 0) {
+      const typeIdx = labels.findIndex((label) =>
+        form.types.every((t) => label.includes(t)),
+      )
+      if (typeIdx >= 0) return String(typeIdx)
+    }
+  }
+  return '0'
+}
+
+export function BattleTab({ detail, activeForm }: BattleTabProps) {
   const statsSets = useMemo(() => {
     const sets = detail.battle?.baseStatsSets ?? []
     if (sets.length > 0) return sets
@@ -56,8 +96,48 @@ export function BattleTab({ detail }: BattleTabProps) {
   const effSets = detail.battle?.typeEffectivenessSets ?? []
   const heldItems = detail.battle?.heldItems ?? []
 
-  const [statSetIdx, setStatSetIdx] = useState('0')
-  const [effSetIdx, setEffSetIdx] = useState('0')
+  const [statSetIdx, setStatSetIdx] = useState(() =>
+    matchBestIndex(
+      statsSets.map((s) => s.label || ''),
+      activeForm.baseStatsIndex,
+      activeForm,
+    ),
+  )
+  const [effSetIdx, setEffSetIdx] = useState(() =>
+    matchBestIndex(
+      effSets.map((s) => s.label || ''),
+      activeForm.typeEffIndex,
+      activeForm,
+      true,
+    ),
+  )
+
+  // 当切换整页形态时，自动同步最匹配的种族值组与防御相性组；仍允许用户在下拉框中自由手动调整
+  useEffect(() => {
+    setStatSetIdx(
+      matchBestIndex(
+        statsSets.map((s) => s.label || ''),
+        activeForm.baseStatsIndex,
+        activeForm,
+      ),
+    )
+    setEffSetIdx(
+      matchBestIndex(
+        effSets.map((s) => s.label || ''),
+        activeForm.typeEffIndex,
+        activeForm,
+        true,
+      ),
+    )
+  }, [
+    activeForm.key,
+    activeForm.name,
+    activeForm.baseStatsIndex,
+    activeForm.typeEffIndex,
+    activeForm.types,
+    statsSets,
+    effSets,
+  ])
 
   const [level, setLevel] = useState(50)
   const [iv, setIv] = useState(31)
@@ -109,7 +189,8 @@ export function BattleTab({ detail }: BattleTabProps) {
               种族值与能力分布
             </h2>
             <p className="text-xs text-[var(--dex-text-muted)]">
-              当前形态：{activeStats.label || '一般'} · 六维总和{' '}
+              当前组别：{activeStats.label || '一般'}
+              {activeForm.key !== 'default' ? `（已联动：${activeForm.name}）` : ''} · 六维总和{' '}
               <GlassCounter
                 value={statTotal}
                 follow
@@ -297,6 +378,7 @@ export function BattleTab({ detail }: BattleTabProps) {
             </h2>
             <p className="text-xs text-[var(--dex-text-muted)]">
               展示受到各属性攻击时的伤害倍率（已高亮 4×、2×、½×、¼× 与 0× 免疫）
+              {activeEff?.label ? ` · 当前：${activeEff.label}` : ''}
             </p>
           </div>
 

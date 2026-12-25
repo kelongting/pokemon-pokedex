@@ -1,13 +1,22 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowRight, GitBranch, Layers } from 'lucide-react'
+import { ArrowDown, ArrowRight, Check, GitBranch, Layers } from 'lucide-react'
+import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { padPokemonId } from '@/lib/dataLoader'
-import type { PokemonDetail, PokemonEvolutionNode } from '@/types/pokemon'
+import type {
+  PokemonDetail,
+  PokemonEvolutionNode,
+  PokemonFormKind,
+  PokemonFormProfile,
+} from '@/types/pokemon'
 
 interface EvolutionTabProps {
   detail: PokemonDetail
+  forms: PokemonFormProfile[]
+  activeForm: PokemonFormProfile
+  onSelectForm: (formKey: string) => void
 }
 
 function safePad(id: number | undefined): string | null {
@@ -19,7 +28,54 @@ function safePad(id: number | undefined): string | null {
   }
 }
 
-export function EvolutionTab({ detail }: EvolutionTabProps) {
+function getFormKindMeta(kind: PokemonFormKind): { label: string; className: string } {
+  switch (kind) {
+    case 'default':
+      return {
+        label: '默认形态',
+        className:
+          'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]',
+      }
+    case 'regional':
+      return {
+        label: '地区形态',
+        className:
+          'border-teal-300 bg-teal-50 text-teal-900 dark:border-teal-700 dark:bg-teal-950/60 dark:text-teal-200',
+      }
+    case 'mega':
+      return {
+        label: '超级进化',
+        className:
+          'border-fuchsia-300 bg-fuchsia-50 text-fuchsia-900 dark:border-fuchsia-700 dark:bg-fuchsia-950/60 dark:text-fuchsia-200',
+      }
+    case 'gmax':
+      return {
+        label: '超极巨化',
+        className:
+          'border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-700 dark:bg-rose-950/60 dark:text-rose-200',
+      }
+    case 'primal':
+      return {
+        label: '原始回归',
+        className:
+          'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200',
+      }
+    default:
+      return {
+        label: '形态变化',
+        className:
+          'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-200',
+      }
+  }
+}
+
+export function EvolutionTab({
+  detail,
+  forms,
+  activeForm,
+  onSelectForm,
+}: EvolutionTabProps) {
+  const { openAbility } = useAbilityDialog()
   const nodes = detail.evolution?.nodes ?? []
   const note = detail.evolution?.note?.trim() ?? ''
 
@@ -33,34 +89,6 @@ export function EvolutionTab({ detail }: EvolutionTabProps) {
     }
     return Array.from(map.entries()).sort((a, b) => a[0] - b[0])
   }, [nodes])
-
-  const combinedForms = useMemo(() => {
-    const seen = new Set<string>()
-    const list: Array<{ name: string; types: string[]; description: string; kind: string }> = []
-
-    for (const rf of detail.regionalForms ?? []) {
-      if (!rf?.name || seen.has(rf.name)) continue
-      seen.add(rf.name)
-      list.push({
-        name: rf.name,
-        types: rf.types ?? detail.types,
-        description: `地区形态：${rf.name}`,
-        kind: '地区形态',
-      })
-    }
-
-    for (const ef of detail.evolution?.forms ?? []) {
-      if (!ef?.name || seen.has(ef.name)) continue
-      seen.add(ef.name)
-      list.push({
-        name: ef.name,
-        types: ef.types?.length ? ef.types : detail.types,
-        description: ef.description?.trim() || '形态变化',
-        kind: ef.mediaVariant === 'regional' ? '地区形态' : '形态变化',
-      })
-    }
-    return list
-  }, [detail.regionalForms, detail.evolution?.forms, detail.types])
 
   return (
     <div className="flex flex-col gap-6">
@@ -206,49 +234,127 @@ export function EvolutionTab({ detail }: EvolutionTabProps) {
         )}
       </section>
 
-      {/* 形态变化与地区形态 */}
+      {/* 全形态画册（直接基于 forms 渲染，含专属立绘、专属特性弹窗入口与整页联动按钮） */}
       <section className="flex flex-col gap-3 border-t border-[var(--dex-border)] pt-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
             <Layers className="size-4 text-[var(--dex-text-muted)]" />
-            形态变化与地区形态
+            形态变化与地区形态画册
           </h2>
           <span className="text-xs text-[var(--dex-text-muted)]">
-            共 {combinedForms.length} 项记录
+            共 {forms.length} 个形态 · 点击卡片底部可联动整页切换
           </span>
         </div>
 
-        {combinedForms.length > 0 ? (
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {combinedForms.map((form, idx) => (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          {forms.map((form) => {
+            const isSelected = form.key === activeForm.key
+            const kindMeta = getFormKindMeta(form.kind)
+            const formAbilities = form.abilitiesDetail ?? []
+            const formTypes = form.types?.length ? form.types : detail.types ?? ['一般']
+
+            return (
               <article
-                key={`${form.name}-${idx}`}
-                className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-4"
+                key={form.key}
+                className={`flex flex-col gap-3 rounded-2xl border p-4 transition-colors ${
+                  isSelected
+                    ? 'border-sky-500 bg-sky-50/45 dark:border-sky-400 dark:bg-sky-950/25'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40'
+                }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-bold text-[var(--dex-text)]">{form.name}</h3>
-                    <span className="rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 py-0.5 text-[10px] font-medium text-[var(--dex-text-muted)]">
-                      {form.kind}
-                    </span>
+                <div className="flex items-start gap-3">
+                  {/* 专属形态立绘 */}
+                  <div className="relative flex size-20 shrink-0 items-center justify-center rounded-2xl border border-black/8 bg-[var(--dex-panel-bg)] p-1.5 dark:border-white/10">
+                    <MediaImage
+                      id={form.mediaId || detail.id}
+                      fallbackId={detail.id}
+                      variant="artwork"
+                      alt={`${detail.nameZh}（${form.name}）`}
+                      className="size-full"
+                    />
                   </div>
-                  <div className="flex flex-wrap gap-1">
-                    {form.types.map((t) => (
-                      <TypeBadge key={t} type={t} size="sm" />
-                    ))}
+
+                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <h3 className="text-sm font-bold text-[var(--dex-text)]">{form.name}</h3>
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${kindMeta.className}`}
+                      >
+                        {kindMeta.label}
+                      </span>
+                      {!form.hasDistinctMedia && (
+                        <span className="rounded-full border border-amber-300/70 bg-amber-50 px-2 py-0.5 text-[10px] text-amber-800 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-200">
+                          沿用默认图
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap gap-1">
+                      {formTypes.map((t) => (
+                        <TypeBadge key={t} type={t} size="sm" />
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[var(--dex-text-muted)]">
+                      {form.height && <span>身高 {form.height}</span>}
+                      {form.weight && <span>体重 {form.weight}</span>}
+                    </div>
                   </div>
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--dex-text-muted)]">
-                  {form.description}
-                </p>
+
+                {/* 该形态专属特性（可点击开特性弹窗） */}
+                {formAbilities.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-[var(--dex-text-muted)]">特性：</span>
+                    {formAbilities.map((ab, idx) => (
+                      <button
+                        key={`${form.key}-${ab.name}-${ab.isHidden ? 'h' : 'n'}-${idx}`}
+                        type="button"
+                        onClick={() => openAbility(ab.name)}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                          ab.isHidden
+                            ? 'border-amber-300 bg-amber-50 text-amber-900 hover:border-amber-500 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-sky-500'
+                        }`}
+                      >
+                        <span>{ab.name}</span>
+                        {ab.isHidden && <span className="text-[10px] opacity-80">隐藏</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {form.description && (
+                  <p className="text-xs leading-relaxed text-[var(--dex-text-muted)]">
+                    {form.description}
+                  </p>
+                )}
+
+                <div className="mt-auto flex items-center justify-end pt-1">
+                  <button
+                    type="button"
+                    disabled={isSelected}
+                    onClick={() => onSelectForm(form.key)}
+                    className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                      isSelected
+                        ? 'cursor-default border-sky-500 bg-sky-600 text-white dark:border-sky-400 dark:bg-sky-500 dark:text-slate-950'
+                        : 'cursor-pointer border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-sky-500 hover:text-sky-700 dark:hover:text-sky-300'
+                    }`}
+                  >
+                    {isSelected ? (
+                      <>
+                        <Check className="size-3.5" />
+                        当前已选中
+                      </>
+                    ) : (
+                      '切换至该形态'
+                    )}
+                  </button>
+                </div>
               </article>
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-[var(--dex-border)] p-4 text-sm text-[var(--dex-text-muted)]">
-            该宝可梦暂无额外的地区形态或形态变化记录。
-          </div>
-        )}
+            )
+          })}
+        </div>
       </section>
     </div>
   )

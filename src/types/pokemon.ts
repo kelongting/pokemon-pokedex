@@ -28,9 +28,69 @@ export interface PokemonBaseStats {
   total: number
 }
 
+export type PokemonFormKind = 'default' | 'regional' | 'mega' | 'gmax' | 'primal' | 'form'
+
+export interface AbilityHolderRef {
+  id: number
+  paddedId: string
+  nameZh: string
+  formKey?: string
+  formName?: string
+  mediaId: number
+  isHidden: boolean
+}
+
+export interface AbilityChangeEntry {
+  version: string
+  text: string
+}
+
+export interface AbilityEntry {
+  id: number
+  nameZh: string
+  nameJa: string
+  nameEn: string
+  generation: number
+  shortDesc: string
+  battleEffects: string[]
+  overworldEffects: string[]
+  affectedMoves: string[]
+  changes: AbilityChangeEntry[]
+  holders: AbilityHolderRef[]
+  wikiUrl?: string
+  permalink?: string
+}
+
+export interface PokemonFormProfile {
+  key: string
+  name: string
+  kind: PokemonFormKind
+  mediaId: number
+  hasDistinctMedia: boolean
+  pokeapiSlug?: string
+  types: PokemonTypeZh[]
+  category: string
+  abilitiesDetail: PokemonAbilityDetail[]
+  height: string
+  weight: string
+  bodyShape: string
+  color: string
+  catchRate: string
+  genderRatio: string
+  eggGroups: string[]
+  hatchCycles: string
+  expAt100: string
+  evYield: string
+  description?: string
+  baseStatsIndex?: number
+  typeEffIndex?: number
+}
+
 export interface PokemonRegionalForm {
   name: string
   types: PokemonTypeZh[]
+  formKey?: string
+  mediaId?: number
 }
 
 export interface PokemonIndexItem {
@@ -50,6 +110,8 @@ export interface PokemonIndexItem {
   regionalForms: PokemonRegionalForm[]
   regionalDex: Record<string, string>
   baseStats: PokemonBaseStats
+  formCount?: number
+  formMediaIds?: number[]
 }
 
 export interface MoveEntry {
@@ -207,6 +269,7 @@ export interface PokemonDetail extends PokemonIndexItem {
   battle: PokemonBattle
   movesByGen: Record<string, PokemonGenMoves>
   lore: PokemonLore
+  forms?: PokemonFormProfile[]
 }
 
 export interface PokedexMeta {
@@ -215,6 +278,10 @@ export interface PokedexMeta {
   countsByGen?: Record<string, number>
   generatedAt?: string
   coverage?: Record<string, number | string>
+  abilitiesCount?: number
+  multiFormSpeciesCount?: number
+  extraFormsCount?: number
+  mappedFormMediaCount?: number
 }
 
 export type MediaKind = 'image' | 'audio'
@@ -257,6 +324,10 @@ export interface MediaPackManifest {
   variants?: Record<string, number>
   fileCount?: number
   totalBytes?: number
+  includesForms?: boolean
+  basePokemonCount?: number
+  formMediaIdsCount?: number
+  formFileCount?: number
   [key: string]: unknown
 }
 

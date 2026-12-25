@@ -273,6 +273,153 @@ def main() -> int:
         print(f"     进化={evo_str[:160]}")
         print(f"     百科: 动画={len(d['lore']['anime'])}, 旁支={len(d['lore']['spinOff'])}, 命名={len(d['lore']['names'])}, 原型={len(d['lore']['origin'])}, 细节={len(d['lore']['trivia'])}")
 
+    print("-" * 68)
+    # 校验 abilities.json
+    abilities_path = DATA_DIR / "abilities.json"
+    forms_media_path = DATA_DIR / "forms-media-ids.json"
+    catalog_path = ROOT_DIR / "scripts" / "pokeapi_forms_catalog.json"
+    ab_map: dict[str, dict] = {}
+    if not abilities_path.exists():
+        errors.append("缺少 public/data/abilities.json")
+    else:
+        abilities = json.loads(abilities_path.read_text(encoding="utf-8"))
+        ab_junk = scan_junk(abilities, "abilities")
+        if ab_junk:
+            errors.append(f"abilities.json 含模板残渣: {ab_junk[:5]}")
+        no_desc = [a["nameZh"] for a in abilities if not a.get("shortDesc") and not a.get("battleEffects")]
+        no_holders = [a["nameZh"] for a in abilities if not a.get("holders")]
+        ab_map = {a["nameZh"]: a for a in abilities}
+        print(f"特性百科 (abilities.json): {len(abilities)} 项 | 无简述与详述={len(no_desc)} | 无 holders={len(no_holders)}")
+        if len(abilities) < 310:
+            errors.append(f"abilities.json 数量过少: {len(abilities)}")
+        if no_desc:
+            errors.append(f"特性缺描述: {no_desc[:10]}")
+        if no_holders:
+            print(f"  提示: 无 holders 特性 ({len(no_holders)}): {no_holders[:12]}")
+
+    # 校验 forms-media-ids.json 与未映射清单
+    valid_cat_ids = set()
+    if catalog_path.exists():
+        valid_cat_ids = {r["id"] for r in json.loads(catalog_path.read_text(encoding="utf-8"))}
+
+    multi_species = 0
+    extra_forms = 0
+    mapped_extra = 0
+    unmapped_forms: list[str] = []
+    if not forms_media_path.exists():
+        errors.append("缺少 public/data/forms-media-ids.json")
+    else:
+        fm = json.loads(forms_media_path.read_text(encoding="utf-8"))
+        fm_ids = fm.get("mediaIds", [])
+        if valid_cat_ids:
+            bad_fm = [x for x in fm_ids if x not in valid_cat_ids]
+            if bad_fm:
+                errors.append(f"forms-media-ids.json 含无效 PokeAPI ID: {bad_fm[:10]}")
+        print(f"多形态媒体映射 (forms-media-ids.json): {fm.get('count')} 个独立 mediaId (id>1025)")
+
+    for item in index_data:
+        pid = item["paddedId"]
+        d = json.loads((POKEMON_DIR / f"{pid}.json").read_text(encoding="utf-8"))
+        forms = d.get("forms") or []
+        if len(forms) > 1:
+            multi_species += 1
+            for f in forms[1:]:
+                extra_forms += 1
+                if f.get("hasDistinctMedia") and f.get("mediaId", 0) > 1025:
+                    mapped_extra += 1
+                else:
+                    unmapped_forms.append(f"#{pid} {d['nameZh']} - {f.get('name')} ({f.get('kind')})")
+    unmapped_rate = (len(unmapped_forms) / max(1, extra_forms)) * 100
+    print(f"多形态统计: 物种={multi_species}, 额外形态={extra_forms}, 已映射独立 mediaId={mapped_extra} ({100 - unmapped_rate:.2f}%), 未映射={len(unmapped_forms)} ({unmapped_rate:.2f}%)")
+    if unmapped_forms:
+        print(f"  未映射清单 ({len(unmapped_forms)}): {', '.join(unmapped_forms)}")
+
+    # 重点多形态与特性断言
+    print("-" * 68)
+    print("重点多形态/特性断言:")
+
+    def _load(pid_str: str) -> dict:
+        return json.loads((POKEMON_DIR / f"{pid_str}.json").read_text(encoding="utf-8"))
+
+    def _assert(cond: bool, msg: str) -> None:
+        if cond:
+            print(f"  [OK] {msg}")
+        else:
+            errors.append(f"断言失败: {msg}")
+            print(f"  [FAIL] {msg}")
+
+    # #0706 黏美龙
+    d706 = _load("0706")
+    f706_def = next((f for f in d706.get("forms", []) if f["key"] == "default"), {})
+    f706_h = next((f for f in d706.get("forms", []) if f.get("mediaId") == 10242), {})
+    _assert(
+        bool(f706_def) and f706_def.get("types") == ["龙"] and "龙宝可梦" in f706_def.get("category", "")
+        and f706_def.get("height") == "2.0m" and f706_def.get("weight") == "150.5kg"
+        and {"食草", "湿润之躯", "黏滑"}.issubset({a["name"] for a in f706_def.get("abilitiesDetail", [])}),
+        f"#0706 默认黏美龙: {f706_def.get('types')} / {f706_def.get('category')} / {f706_def.get('height')} / {f706_def.get('weight')}",
+    )
+    _assert(
+        bool(f706_h) and f706_h.get("types") == ["钢", "龙"] and "窝壳" in f706_h.get("category", "")
+        and f706_h.get("height") == "1.7m" and f706_h.get("weight") == "334.1kg"
+        and {"食草", "硬壳盔甲", "黏滑"}.issubset({a["name"] for a in f706_h.get("abilitiesDetail", [])}),
+        f"#0706 洗翠黏美龙(10242): {f706_h.get('types')} / {f706_h.get('category')} / {f706_h.get('height')} / {f706_h.get('weight')} / {[a['name'] for a in f706_h.get('abilitiesDetail', [])]}",
+    )
+
+    # #0006 喷火龙
+    d006 = _load("0006")
+    m006 = {f.get("mediaId"): f for f in d006.get("forms", [])}
+    _assert(
+        6 in m006 and 10034 in m006 and 10035 in m006 and 10196 in m006
+        and m006[10034]["types"] == ["火", "龙"] and "硬爪" in [a["name"] for a in m006[10034]["abilitiesDetail"]]
+        and m006[10035]["types"] == ["火", "飞行"] and "日照" in [a["name"] for a in m006[10035]["abilitiesDetail"]],
+        f"#0006 喷火龙 4 形态: {[(f['name'], f['mediaId'], f['types']) for f in d006.get('forms', [])]}",
+    )
+
+    # #0037 六尾
+    d037 = _load("0037")
+    m037 = {f.get("mediaId"): f for f in d037.get("forms", [])}
+    _assert(
+        37 in m037 and 10103 in m037
+        and m037[37]["types"] == ["火"] and {"引火", "日照"}.issubset({a["name"] for a in m037[37]["abilitiesDetail"]})
+        and m037[10103]["types"] == ["冰"] and {"雪隐", "降雪"}.issubset({a["name"] for a in m037[10103]["abilitiesDetail"]}),
+        f"#0037 六尾 2 形态: {[(f['name'], f['mediaId'], f['types'], [a['name'] for a in f['abilitiesDetail']]) for f in d037.get('forms', [])]}",
+    )
+
+    # #0479 洛托姆
+    d479 = _load("0479")
+    ids479 = {f.get("mediaId") for f in d479.get("forms", [])}
+    _assert(
+        len(d479.get("forms", [])) == 6 and {479, 10008, 10009, 10010, 10011, 10012}.issubset(ids479),
+        f"#0479 洛托姆 6 形态 mediaIds={sorted(ids479)}",
+    )
+
+    # #1017 厄诡椪
+    d1017 = _load("1017")
+    ids1017 = {f.get("mediaId") for f in d1017.get("forms", [])}
+    _assert(
+        len(d1017.get("forms", [])) == 4 and {1017, 10273, 10274, 10275}.issubset(ids1017),
+        f"#1017 厄诡椪 4 形态 mediaIds={sorted(ids1017)}",
+    )
+
+    # #1024 太乐巴戈斯
+    d1024 = _load("1024")
+    ids1024 = {f.get("mediaId") for f in d1024.get("forms", [])}
+    _assert(
+        len(d1024.get("forms", [])) == 3 and {1024, 10276, 10277}.issubset(ids1024),
+        f"#1024 太乐巴戈斯 3 形态 mediaIds={sorted(ids1024)}",
+    )
+
+    # #0697 怪颚龙 + 特性详述
+    d697 = _load("0697")
+    abs697 = {(a["name"], a["isHidden"]) for a in d697.get("profile", {}).get("abilitiesDetail", [])}
+    ab_sj = ab_map.get("强壮之颚", {})
+    ab_rh = ab_map.get("坚硬脑袋", {})
+    _assert(
+        ("强壮之颚", False) in abs697 and ("坚硬脑袋", True) in abs697
+        and bool(ab_sj.get("battleEffects")) and bool(ab_rh.get("battleEffects")),
+        f"#0697 怪颚龙特性={sorted(abs697)} | 强壮之颚详述={len(ab_sj.get('battleEffects', []))}段, 坚硬脑袋详述={len(ab_rh.get('battleEffects', []))}段",
+    )
+
     print("=" * 68)
     if errors:
         print("校验结果: FAIL")

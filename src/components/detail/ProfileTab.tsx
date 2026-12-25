@@ -1,9 +1,25 @@
-import { ExternalLink, Info, Ruler, Scale, ShieldCheck, Sparkles, Tag } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import {
+  ChevronRight,
+  ExternalLink,
+  Info,
+  Layers,
+  Ruler,
+  Scale,
+  ShieldCheck,
+  Sparkles,
+  Tag,
+} from 'lucide-react'
+import { useAbilityDialog } from '@/components/AbilityDetailDialog'
+import { loadAbilitiesMap } from '@/lib/dataLoader'
 import { getTypeStyle } from '@/lib/typeColors'
-import type { PokemonDetail } from '@/types/pokemon'
+import type { AbilityEntry, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 interface ProfileTabProps {
   detail: PokemonDetail
+  forms: PokemonFormProfile[]
+  activeForm: PokemonFormProfile
+  onSelectForm: (formKey: string) => void
 }
 
 function parseFirstPositiveNumber(raw: string | undefined): number | null {
@@ -46,31 +62,112 @@ function getWeightBarPercent(kg: number): number {
   return Math.round(6 + ((Math.log10(clamped) - min) / (max - min)) * 94)
 }
 
-export function ProfileTab({ detail }: ProfileTabProps) {
-  const profile = detail.profile
-  const accentHex = getTypeStyle(detail.types?.[0] ?? '一般').hex
+function lookupAbility(
+  map: Map<string, AbilityEntry> | null,
+  rawName: string,
+): AbilityEntry | undefined {
+  if (!map || !rawName) return undefined
+  const trimmed = rawName.trim()
+  return (
+    map.get(trimmed) ??
+    map.get(trimmed.replace(/[\s·\-_/]+/g, '').toLowerCase())
+  )
+}
 
-  const heightMeters = parseFirstPositiveNumber(profile?.height)
-  const weightKg = parseFirstPositiveNumber(profile?.weight)
-  const gender = parseGenderPercents(profile?.genderRatio)
+function abilitiesSignature(form: PokemonFormProfile): string {
+  return (form.abilitiesDetail ?? [])
+    .map((a) => `${a.name}:${a.isHidden ? 'H' : 'N'}`)
+    .sort()
+    .join('|')
+}
+
+export function ProfileTab({
+  detail,
+  forms,
+  activeForm,
+  onSelectForm,
+}: ProfileTabProps) {
+  const profile = detail.profile
+  const { openAbility } = useAbilityDialog()
+  const [abilityMap, setAbilityMap] = useState<Map<string, AbilityEntry> | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void loadAbilitiesMap()
+      .then((map) => {
+        if (!cancelled) setAbilityMap(map)
+      })
+      .catch(() => {
+        // 离线特性百科暂未就绪时静默降级，仍支持点击弹窗提示与重试
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  const isDefaultForm = activeForm.key === 'default' || activeForm.key === forms[0]?.key
+  const activeTypes = activeForm.types?.length ? activeForm.types : detail.types ?? ['一般']
+  const accentHex = getTypeStyle(activeTypes[0] ?? '一般').hex
+
+  // 全部档案字段优先取当前选中形态，缺失时平滑回退到 detail.profile
+  const effectiveCategory = activeForm.category || detail.category || '—'
+  const effectiveHeight = activeForm.height || profile?.height || ''
+  const effectiveWeight = activeForm.weight || profile?.weight || ''
+  const effectiveBodyShape = activeForm.bodyShape || profile?.bodyShape || '—'
+  const effectiveColor = activeForm.color || profile?.color || '—'
+  const effectiveCatchRate = activeForm.catchRate || profile?.catchRate || '—'
+  const effectiveGenderRatio = activeForm.genderRatio || profile?.genderRatio || ''
+  const effectiveEggGroups =
+    activeForm.eggGroups?.length > 0
+      ? activeForm.eggGroups.filter(Boolean)
+      : (profile?.eggGroups ?? []).filter(Boolean)
+  const effectiveHatchCycles = activeForm.hatchCycles || profile?.hatchCycles || '—'
+  const effectiveExpAt100 = activeForm.expAt100 || profile?.expAt100 || '—'
+  const effectiveEvYield = activeForm.evYield || profile?.evYield || '—'
+  const effectiveAbilities =
+    activeForm.abilitiesDetail?.length > 0
+      ? activeForm.abilitiesDetail
+      : (profile?.abilitiesDetail ?? [])
+
+  const hasAbilityDiffAcrossForms = useMemo(() => {
+    if (forms.length <= 1) return false
+    const signatures = new Set(forms.map(abilitiesSignature))
+    return signatures.size > 1
+  }, [forms])
+
+  const heightMeters = parseFirstPositiveNumber(effectiveHeight)
+  const weightKg = parseFirstPositiveNumber(effectiveWeight)
+  const gender = parseGenderPercents(effectiveGenderRatio)
   const summaryList = profile?.summaryParagraphs?.filter((s) => s?.trim()) ?? []
-  const abilities = profile?.abilitiesDetail ?? []
-  const eggGroups = profile?.eggGroups?.filter(Boolean) ?? []
   const tags = detail.tags?.filter(Boolean) ?? []
 
   const refHumanHeightPercent = getHeightBarPercent(1.7)
   const refHumanWeightPercent = getWeightBarPercent(60)
-
   const archiveDate = detail.archiveDate || '2026-09-27'
 
   return (
     <div className="flex flex-col gap-5">
       {/* 生物概述 */}
       <section className="flex flex-col gap-2.5">
-        <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
-          <Info className="size-4 text-[var(--dex-text-muted)]" />
-          生物概述
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
+            <Info className="size-4 text-[var(--dex-text-muted)]" />
+            生物概述
+          </h2>
+          {forms.length > 1 && (
+            <span className="rounded-full border border-sky-300/80 bg-sky-50 px-2.5 py-0.5 text-[11px] font-medium text-sky-900 dark:border-sky-600/60 dark:bg-sky-950/60 dark:text-sky-200">
+              当前形态：{activeForm.name}
+            </span>
+          )}
+        </div>
+
+        {!isDefaultForm && activeForm.description && (
+          <div className="rounded-2xl border border-sky-300/70 bg-sky-50/75 px-4 py-2.5 text-xs leading-relaxed text-sky-950 dark:border-sky-700/70 dark:bg-sky-950/40 dark:text-sky-100">
+            <strong className="mr-1 font-semibold">{activeForm.name}：</strong>
+            {activeForm.description}
+          </div>
+        )}
+
         {summaryList.length > 0 ? (
           <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 p-4 text-sm leading-relaxed text-[var(--dex-text)]">
             {summaryList.map((paragraph, idx) => (
@@ -84,40 +181,135 @@ export function ProfileTab({ detail }: ProfileTabProps) {
         )}
       </section>
 
-      {/* 特性与隐藏特性 */}
+      {/* 特性与隐藏特性（可点击弹出特性详情弹窗） */}
       <section className="flex flex-col gap-2.5">
-        <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
-          <Sparkles className="size-4 text-[var(--dex-text-muted)]" />
-          特性与隐藏特性
-        </h2>
-        {abilities.length > 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
+            <Sparkles className="size-4 text-[var(--dex-text-muted)]" />
+            特性与隐藏特性
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {forms.length > 1 && (
+              <span className="rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--dex-text)]">
+                当前形态：{activeForm.name}
+              </span>
+            )}
+            <span className="text-xs text-[var(--dex-text-muted)]">点击卡片查看特性详述</span>
+          </div>
+        </div>
+
+        {effectiveAbilities.length > 0 ? (
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-            {abilities.map((ab, idx) => (
-              <div
-                key={`${ab.name}-${ab.form ?? ''}-${idx}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-4 py-3"
-              >
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="text-sm font-semibold text-[var(--dex-text)]">{ab.name}</span>
-                  {ab.form && (
-                    <span className="text-xs text-[var(--dex-text-muted)]">适用形态：{ab.form}</span>
-                  )}
-                </div>
-                <span
-                  className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                    ab.isHidden
-                      ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/70 dark:text-amber-200'
-                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
-                  }`}
+            {effectiveAbilities.map((ab, idx) => {
+              const info = lookupAbility(abilityMap, ab.name)
+              return (
+                <button
+                  key={`${ab.name}-${ab.form ?? ''}-${ab.isHidden ? 'h' : 'n'}-${idx}`}
+                  type="button"
+                  onClick={() => openAbility(ab.name)}
+                  aria-label={`查看特性「${ab.name}」详情`}
+                  className="group flex cursor-pointer flex-col gap-1.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-4 py-3 text-left transition-colors hover:border-sky-500 hover:bg-sky-50/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:border-sky-400 dark:hover:bg-sky-950/25"
                 >
-                  {ab.isHidden ? '隐藏特性' : '普通特性'}
-                </span>
-              </div>
-            ))}
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="text-sm font-bold text-[var(--dex-text)] group-hover:text-sky-700 dark:group-hover:text-sky-300">
+                        {ab.name}
+                      </span>
+                      <span
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                          ab.isHidden
+                            ? 'border-amber-300 bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/70 dark:text-amber-200'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        {ab.isHidden ? '隐藏特性' : '普通特性'}
+                      </span>
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-[var(--dex-text-muted)] group-hover:text-sky-700 dark:group-hover:text-sky-300">
+                      详情
+                      <ChevronRight className="size-3.5" />
+                    </span>
+                  </div>
+
+                  {ab.form && (
+                    <span className="text-[11px] text-[var(--dex-text-muted)]">
+                      适用形态：{ab.form}
+                    </span>
+                  )}
+
+                  {info?.shortDesc && (
+                    <p className="line-clamp-1 text-xs text-[var(--dex-text-muted)]">
+                      {info.shortDesc}
+                    </p>
+                  )}
+                </button>
+              )
+            })}
           </div>
         ) : (
           <div className="rounded-2xl border border-dashed border-[var(--dex-border)] p-4 text-sm text-[var(--dex-text-muted)]">
             该词条暂无特性明细记录。
+          </div>
+        )}
+
+        {/* 多形态特性差异对照表 */}
+        {hasAbilityDiffAcrossForms && (
+          <div className="mt-1 flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-3.5">
+            <h3 className="flex items-center gap-1.5 text-xs font-bold text-[var(--dex-text)]">
+              <Layers className="size-3.5 text-[var(--dex-text-muted)]" />
+              各形态特性对照（点形态名切换，点特性看详情）
+            </h3>
+            <div className="flex flex-col divide-y divide-[var(--dex-border)]">
+              {forms.map((form) => {
+                const isSelected = form.key === activeForm.key
+                const formAbilities =
+                  form.abilitiesDetail?.length > 0
+                    ? form.abilitiesDetail
+                    : (profile?.abilitiesDetail ?? [])
+                return (
+                  <div
+                    key={form.key}
+                    className="flex flex-col gap-2 py-2.5 first:pt-1 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onSelectForm(form.key)}
+                      aria-pressed={isSelected}
+                      className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 self-start rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                        isSelected
+                          ? 'border-sky-600 bg-sky-600 text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-sky-400'
+                      }`}
+                    >
+                      {form.name}
+                    </button>
+                    <div className="flex flex-wrap gap-1.5">
+                      {formAbilities.length > 0 ? (
+                        formAbilities.map((ab, idx) => (
+                          <button
+                            key={`${form.key}-${ab.name}-${ab.isHidden ? 'h' : 'n'}-${idx}`}
+                            type="button"
+                            onClick={() => openAbility(ab.name)}
+                            className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                              ab.isHidden
+                                ? 'border-amber-300 bg-amber-50 text-amber-900 hover:border-amber-500 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200'
+                                : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-sky-500'
+                            }`}
+                          >
+                            <span>{ab.name}</span>
+                            {ab.isHidden && (
+                              <span className="text-[10px] opacity-80">隐藏</span>
+                            )}
+                          </button>
+                        ))
+                      ) : (
+                        <span className="text-xs text-[var(--dex-text-muted)]">—</span>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
           </div>
         )}
       </section>
@@ -131,7 +323,7 @@ export function ProfileTab({ detail }: ProfileTabProps) {
               身高比例
             </span>
             <span className="lg-num text-sm font-bold text-[var(--dex-text)]">
-              {profile?.height || '—'}
+              {effectiveHeight || '—'}
             </span>
           </div>
           {heightMeters !== null && (
@@ -167,7 +359,7 @@ export function ProfileTab({ detail }: ProfileTabProps) {
               体重比例
             </span>
             <span className="lg-num text-sm font-bold text-[var(--dex-text)]">
-              {profile?.weight || '—'}
+              {effectiveWeight || '—'}
             </span>
           </div>
           {weightKg !== null && (
@@ -202,7 +394,7 @@ export function ProfileTab({ detail }: ProfileTabProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-semibold text-[var(--dex-text)]">性别比例</span>
           <span className="text-xs font-medium text-[var(--dex-text-muted)]">
-            {profile?.genderRatio || '—'}
+            {effectiveGenderRatio || '—'}
           </span>
         </div>
         {gender.genderless ? (
@@ -223,16 +415,20 @@ export function ProfileTab({ detail }: ProfileTabProps) {
         )}
       </section>
 
-      {/* 生态与培育基础参数表 */}
-      <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+      {/* 生态与培育基础参数表（随当前形态实时联动） */}
+      <section className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: '体形', value: profile?.bodyShape || '—' },
-          { label: '图鉴颜色', value: profile?.color || '—' },
-          { label: '捕获率', value: profile?.catchRate || '—' },
-          { label: '蛋群', value: eggGroups.length > 0 ? eggGroups.join(' / ') : '—' },
-          { label: '孵化步数', value: profile?.hatchCycles || '—' },
-          { label: '100 级经验值', value: profile?.expAt100 || '—' },
-          { label: '取得基础点数', value: profile?.evYield || '—' },
+          { label: '分类', value: effectiveCategory },
+          { label: '体形', value: effectiveBodyShape },
+          { label: '图鉴颜色', value: effectiveColor },
+          { label: '捕获率', value: effectiveCatchRate },
+          {
+            label: '蛋群',
+            value: effectiveEggGroups.length > 0 ? effectiveEggGroups.join(' / ') : '—',
+          },
+          { label: '孵化步数', value: effectiveHatchCycles },
+          { label: '100 级经验值', value: effectiveExpAt100 },
+          { label: '取得基础点数', value: effectiveEvYield },
         ].map((item) => (
           <div
             key={item.label}

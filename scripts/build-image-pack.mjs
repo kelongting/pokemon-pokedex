@@ -24,8 +24,18 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
 const STAGING_DIR = path.join(ROOT_DIR, '.cache', 'pack-staging')
+const FORMS_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'forms-media-ids.json')
 const DEFAULT_OUT = 'packs/pokemon-all-images-gen1-9.zip'
 const CORE_VARIANTS = ['artwork', 'artwork-shiny']
+const FORM_ALL_VARIANTS = new Set([
+  'artwork',
+  'artwork-shiny',
+  'home',
+  'home-shiny',
+  'home-female',
+  'showdown',
+  'showdown-shiny',
+])
 const OPTIONAL_SPARSE_VARIANTS = new Set(['home-female', 'showdown', 'showdown-shiny'])
 const VALID_EXTS = ['png', 'gif', 'webp']
 const REQUEST_TIMEOUT_MS = 15000
@@ -41,10 +51,16 @@ function parseArgs(argv) {
     out: DEFAULT_OUT,
     keepStaging: false,
     limit: 0,
+    reusePack: '',
+    noForms: false,
   }
   for (const raw of argv) {
     if (raw === '--keep-staging') {
       opts.keepStaging = true
+    } else if (raw === '--no-forms') {
+      opts.noForms = true
+    } else if (raw.startsWith('--reuse-pack=')) {
+      opts.reusePack = raw.slice('--reuse-pack='.length).trim()
     } else if (raw.startsWith('--preset=')) {
       opts.preset = raw.slice('--preset='.length).trim()
     } else if (raw.startsWith('--concurrency=')) {
@@ -61,6 +77,30 @@ function parseArgs(argv) {
     throw new Error(`不支持的 --preset 参数: ${opts.preset}（仅支持 all | core）`)
   }
   return opts
+}
+
+function loadFormMediaIds() {
+  if (!fs.existsSync(FORMS_MEDIA_PATH)) return []
+  try {
+    const data = JSON.parse(fs.readFileSync(FORMS_MEDIA_PATH, 'utf8'))
+    const ids = Array.isArray(data?.mediaIds) ? data.mediaIds : []
+    return ids.filter((x) => Number.isInteger(x) && x > 1025)
+  } catch {
+    return []
+  }
+}
+
+function restorePackToStaging(zipPath, stagingDir) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('/usr/bin/unzip', ['-oq', zipPath, 'image/*', '-d', stagingDir], {
+      stdio: 'inherit',
+    })
+    child.on('error', reject)
+    child.on('close', (code) => {
+      if (code === 0) resolve()
+      else reject(new Error(`/usr/bin/unzip 恢复旧包失败，退出码 ${code}`))
+    })
+  })
 }
 
 function formatBytes(bytes) {
@@ -354,20 +394,23 @@ function runSystemZip(stagingDir, outZipPath) {
 
 async function packZip(stagingDir, outZipPath, relEntries) {
   await fsp.mkdir(path.dirname(outZipPath), { recursive: true })
-  await fsp.rm(outZipPath, { force: true })
+  const tmpZip = `${outZipPath}.${process.pid}.building.zip`
+  await fsp.rm(tmpZip, { force: true })
 
   if (fs.existsSync('/usr/bin/zip')) {
-    console.log(`[pack] 使用 /usr/bin/zip -0 -rq 打包 -> ${outZipPath}`)
+    console.log(`[pack] 使用 /usr/bin/zip -0 -rq 原子打包 -> ${outZipPath}`)
     try {
-      await runSystemZip(stagingDir, outZipPath)
+      await runSystemZip(stagingDir, tmpZip)
+      await fsp.rename(tmpZip, outZipPath)
       return 'system-zip'
     } catch (err) {
       console.warn(`[pack] 系统 zip 失败 (${err.message})，回退纯 Node Store 打包器`)
-      await fsp.rm(outZipPath, { force: true }).catch(() => {})
+      await fsp.rm(tmpZip, { force: true }).catch(() => {})
     }
   }
-  console.log(`[pack] 使用纯 Node ZIP Store 打包 -> ${outZipPath}`)
-  await createStoreZipNode(stagingDir, outZipPath, relEntries)
+  console.log(`[pack] 使用纯 Node ZIP Store 原子打包 -> ${outZipPath}`)
+  await createStoreZipNode(stagingDir, tmpZip, relEntries)
+  await fsp.rename(tmpZip, outZipPath)
   return 'node-store'
 }
 
@@ -377,19 +420,35 @@ async function packZip(stagingDir, outZipPath, relEntries) {
 async function main() {
   const opts = parseArgs(process.argv.slice(2))
   const outZipPath = path.isAbsolute(opts.out) ? opts.out : path.join(ROOT_DIR, opts.out)
+  const reuseZipPath = opts.reusePack
+    ? (path.isAbsolute(opts.reusePack) ? opts.reusePack : path.join(ROOT_DIR, opts.reusePack))
+    : ''
   const targetVariants = opts.preset === 'core' ? CORE_VARIANTS : [...IMAGE_VARIANT_NAMES]
+  const formMediaIds = !opts.noForms && opts.limit === 0 ? loadFormMediaIds() : []
+  const includesForms = formMediaIds.length > 0
 
   const startMs = Date.now()
-  console.log(`[pack] 开始构建离线图片包 preset=${opts.preset} concurrency=${opts.concurrency} variants=${targetVariants.length}`)
+  console.log(`[pack] 开始构建离线图片包 preset=${opts.preset} concurrency=${opts.concurrency} variants=${targetVariants.length} forms=${formMediaIds.length}`)
   console.log(`[pack] 暂存目录: ${STAGING_DIR}`)
   console.log(`[pack] 输出文件: ${outZipPath}`)
 
   await fsp.mkdir(path.join(STAGING_DIR, 'image'), { recursive: true })
 
+  if (reuseZipPath) {
+    if (!fs.existsSync(reuseZipPath)) {
+      throw new Error(`--reuse-pack 指定的旧包不存在: ${reuseZipPath}`)
+    }
+    const rStart = Date.now()
+    console.log(`[pack] 正在从旧包恢复基础图片 -> ${reuseZipPath}`)
+    await restorePackToStaging(reuseZipPath, STAGING_DIR)
+    console.log(`[pack] ✓ 旧包恢复完成 (${((Date.now() - rStart) / 1000).toFixed(1)}s)`)
+  }
+
   const variantStats = {}
   const relEntries = ['manifest.json']
   let grandFiles = 0
   let grandBytes = 0
+  let formFileCount = 0
   let totalRateLimited = 0
   let totalFailed = 0
 
@@ -399,69 +458,76 @@ async function main() {
     const variantDir = path.join(STAGING_DIR, 'image', variant)
     await fsp.mkdir(variantDir, { recursive: true })
 
-    const ids = Array.from({ length: maxId }, (_, i) => i + 1)
-    let done = 0
-    let downloaded = 0
-    let cached = 0
-    let missing = 0
-    let failed = 0
-    let rateLimited = 0
-    let bytes = 0
-    const vStart = Date.now()
-    let lastLog = 0
-    const failSamples = []
+    const baseIds = reuseZipPath ? [] : Array.from({ length: maxId }, (_, i) => i + 1)
+    const variantFormIds = includesForms && FORM_ALL_VARIANTS.has(variant) ? formMediaIds : []
+    const ids = [...baseIds, ...variantFormIds]
 
-    await runWithConcurrency(ids, opts.concurrency, async (id) => {
-      const res = await downloadVariantId(variant, spec, id, variantDir)
-      done += 1
-      if (res.status === 'downloaded') {
-        downloaded += 1
-        bytes += res.size
-      } else if (res.status === 'cached') {
-        cached += 1
-        bytes += res.size
-      } else if (res.status === 'missing') {
-        missing += 1
-      } else {
-        failed += 1
-        if (res.rateLimited) rateLimited += 1
-        if (failSamples.length < 5) failSamples.push(`#${id}: ${res.error}`)
+    if (ids.length > 0) {
+      let done = 0
+      let downloaded = 0
+      let cached = 0
+      let missing = 0
+      let failed = 0
+      let rateLimited = 0
+      let bytes = 0
+      const vStart = Date.now()
+      let lastLog = 0
+      const failSamples = []
+
+      await runWithConcurrency(ids, opts.concurrency, async (id) => {
+        const res = await downloadVariantId(variant, spec, id, variantDir)
+        done += 1
+        if (res.status === 'downloaded') {
+          downloaded += 1
+          bytes += res.size
+        } else if (res.status === 'cached') {
+          cached += 1
+          bytes += res.size
+        } else if (res.status === 'missing') {
+          missing += 1
+        } else {
+          failed += 1
+          if (res.rateLimited) rateLimited += 1
+          if (failSamples.length < 5) failSamples.push(`#${id}: ${res.error}`)
+        }
+
+        const now = Date.now()
+        if (done === ids.length || now - lastLog >= 1500) {
+          lastLog = now
+          const pct = ((done / ids.length) * 100).toFixed(1)
+          const sec = ((now - vStart) / 1000).toFixed(1)
+          process.stdout.write(
+            `\r[pack] ${variant.padEnd(15)} ${String(done).padStart(4)}/${ids.length} (${pct}%) | 新下=${downloaded} 复用=${cached} 缺失=${missing} 失败=${failed} | ${formatBytes(bytes)} | ${sec}s`,
+          )
+        }
+      })
+      process.stdout.write('\n')
+
+      if (failSamples.length > 0) {
+        console.warn(`[pack]   ${variant} 失败样本: ${failSamples.join('; ')}`)
       }
 
-      const now = Date.now()
-      if (done === maxId || now - lastLog >= 1500) {
-        lastLog = now
-        const pct = ((done / maxId) * 100).toFixed(1)
-        const sec = ((now - vStart) / 1000).toFixed(1)
-        process.stdout.write(
-          `\r[pack] ${variant.padEnd(15)} ${String(done).padStart(4)}/${maxId} (${pct}%) | 新下=${downloaded} 复用=${cached} 缺失=${missing} 失败=${failed} | ${formatBytes(bytes)} | ${sec}s`,
+      totalFailed += failed
+      totalRateLimited += rateLimited
+
+      const isCoreCheck = ['artwork', 'artwork-shiny', 'home', 'home-shiny'].includes(variant)
+      if (!reuseZipPath && isCoreCheck && maxId >= 50 && failed / ids.length > 0.02) {
+        throw new Error(
+          `核心变体 ${variant} 失败率过高 (${failed}/${ids.length} = ${((failed / ids.length) * 100).toFixed(2)}%)，触发熔断停止！`,
         )
       }
-    })
-    process.stdout.write('\n')
-
-    if (failSamples.length > 0) {
-      console.warn(`[pack]   ${variant} 失败样本: ${failSamples.join('; ')}`)
     }
 
-    totalFailed += failed
-    totalRateLimited += rateLimited
-
-    // 核心变体限流熔断检查
-    const isCoreCheck = ['artwork', 'artwork-shiny', 'home', 'home-shiny'].includes(variant)
-    if (isCoreCheck && maxId >= 50 && failed / maxId > 0.02) {
-      throw new Error(
-        `核心变体 ${variant} 失败率过高 (${failed}/${maxId} = ${((failed / maxId) * 100).toFixed(2)}%)，触发熔断停止！`,
-      )
-    }
-
-    // 扫描该变体最终实盘文件
+    // 扫描该变体最终实盘文件（含基础 1..maxId 与多形态 >1025）
     const files = (await fsp.readdir(variantDir))
       .filter((f) => /^[1-9]\d*\.(png|gif|webp)$/.test(f))
       .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10))
 
     let actualBytes = 0
+    let vFormFiles = 0
     for (const f of files) {
+      const idNum = Number.parseInt(f, 10)
+      if (idNum > 1025) vFormFiles += 1
       const st = await fsp.stat(path.join(variantDir, f))
       actualBytes += st.size
       relEntries.push(`image/${variant}/${f}`)
@@ -469,10 +535,12 @@ async function main() {
     variantStats[variant] = files.length
     grandFiles += files.length
     grandBytes += actualBytes
+    formFileCount += vFormFiles
 
     const sparseTag = OPTIONAL_SPARSE_VARIANTS.has(variant) ? '（部分精灵无差分）' : ''
+    const formTag = vFormFiles > 0 ? `（含多形态 ${vFormFiles} 张）` : ''
     console.log(
-      `[pack] ✓ ${variant}: ${files.length}/${maxId} 张，${formatBytes(actualBytes)} ${sparseTag}`,
+      `[pack] ✓ ${variant}: ${files.length} 张，${formatBytes(actualBytes)} ${formTag}${sparseTag}`,
     )
   }
 
@@ -486,18 +554,22 @@ async function main() {
     preset: opts.preset,
     createdAt: new Date().toISOString(),
     pokemonRange: [1, opts.limit > 0 ? opts.limit : 1025],
+    includesForms,
+    basePokemonCount: 1025,
+    formMediaIdsCount: formMediaIds.length,
+    formFileCount,
     variants: variantStats,
     fileCount: grandFiles,
     totalBytes: grandBytes,
   }
   await atomicWriteFile(path.join(STAGING_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2))
 
-  // 若是 core / limit 模式且不希望包含其他已暂存变体，仅打包本轮 relEntries
   let packerUsed = ''
   if (opts.preset === 'core' || opts.limit > 0) {
-    // 直接对本轮清单使用 node-store 精确打包，防止误混入旧暂存目录中其他变体
-    await fsp.rm(outZipPath, { force: true })
-    await createStoreZipNode(STAGING_DIR, outZipPath, relEntries)
+    const tmpCore = `${outZipPath}.${process.pid}.building.zip`
+    await fsp.rm(tmpCore, { force: true })
+    await createStoreZipNode(STAGING_DIR, tmpCore, relEntries)
+    await fsp.rename(tmpCore, outZipPath)
     packerUsed = 'node-store'
   } else {
     packerUsed = await packZip(STAGING_DIR, outZipPath, relEntries)
@@ -507,7 +579,7 @@ async function main() {
   const elapsed = ((Date.now() - startMs) / 1000).toFixed(1)
   console.log('='.repeat(68))
   console.log(`[pack] 构建完成 (${packerUsed})，耗时 ${elapsed}s`)
-  console.log(`[pack] 文件总数: ${grandFiles} 张，原始总体积: ${formatBytes(grandBytes)}`)
+  console.log(`[pack] 文件总数: ${grandFiles} 张（其中多形态文件 ${formFileCount} 张 / ${formMediaIds.length} 个形态 ID），原始总体积: ${formatBytes(grandBytes)}`)
   console.log(`[pack] ZIP 体积: ${formatBytes(zipStat.size)} -> ${outZipPath}`)
   console.log(`[pack] 失败总数: ${totalFailed}（其中 429 限流: ${totalRateLimited}）`)
   console.log('='.repeat(68))

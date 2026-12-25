@@ -12,7 +12,11 @@
     "8": 96,
     "9": 120
   },
-  "generatedAt": "2026-12-25T03:55:20.499271+00:00",
+  "generatedAt": "2026-12-25T05:46:41.202938+00:00",
+  "abilitiesCount": 318,
+  "multiFormSpeciesCount": 224,
+  "extraFormsCount": 292,
+  "mappedFormMediaCount": 277,
   "coverage": {
     "baseStats": 1025,
     "baseStatsRate": "100.00%",

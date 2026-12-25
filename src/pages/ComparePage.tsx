@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowLeftRight, Search, Trash2, X } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { AudioControls } from '@/components/AudioControls'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
@@ -144,6 +145,7 @@ function SlotPicker({ slotLabel, selectedId, items, onSelect }: SlotPickerProps)
 
 export function ComparePage({ items }: ComparePageProps) {
   const { compareIds, setCompareSlot, swapCompare, clearCompare } = useTrainerProgress()
+  const { openAbility } = useAbilityDialog()
   const leftId = compareIds[0] ?? null
   const rightId = compareIds[1] ?? null
 
@@ -192,14 +194,36 @@ export function ComparePage({ items }: ComparePageProps) {
   const leftEff = leftDetail?.battle?.typeEffectivenessSets?.[0]?.multipliers ?? null
   const rightEff = rightDetail?.battle?.typeEffectivenessSets?.[0]?.multipliers ?? null
 
-  const profileRows = [
+  const renderAbilitiesCell = (abilities: string[] | undefined, align: 'left' | 'right') => {
+    const list = (abilities ?? []).filter(Boolean)
+    if (list.length === 0) return '—'
+    return (
+      <div
+        className={`flex flex-wrap gap-1.5 ${align === 'right' ? 'justify-end' : 'justify-start'}`}
+      >
+        {list.map((ab) => (
+          <button
+            key={ab}
+            type="button"
+            onClick={() => openAbility(ab)}
+            className="cursor-pointer rounded-full border border-sky-300/80 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25"
+            aria-label={`查看特性 ${ab} 详情`}
+          >
+            {ab}
+          </button>
+        ))}
+      </div>
+    )
+  }
+
+  const profileRows: Array<{ label: string; left: ReactNode; right: ReactNode }> = [
     { label: '全国编号', left: leftIndex?.dexNumber ?? '—', right: rightIndex?.dexNumber ?? '—' },
     { label: '首次登场', left: leftIndex?.originRegion ?? '—', right: rightIndex?.originRegion ?? '—' },
     { label: '分类', left: leftIndex?.category ?? '—', right: rightIndex?.category ?? '—' },
     {
       label: '特性',
-      left: leftIndex?.abilities?.join(' / ') || '—',
-      right: rightIndex?.abilities?.join(' / ') || '—',
+      left: renderAbilitiesCell(leftIndex?.abilities, 'right'),
+      right: renderAbilitiesCell(rightIndex?.abilities, 'left'),
     },
     { label: '身高', left: leftDetail?.profile?.height || '—', right: rightDetail?.profile?.height || '—' },
     { label: '体重', left: leftDetail?.profile?.weight || '—', right: rightDetail?.profile?.weight || '—' },

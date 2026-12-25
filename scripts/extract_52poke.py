@@ -21,7 +21,7 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from bs4 import BeautifulSoup, Tag
 from libzim.reader import Archive
@@ -39,8 +39,12 @@ OUT_DATA_DIR = ROOT_DIR / "public" / "data"
 OUT_POKEMON_DIR = OUT_DATA_DIR / "pokemon"
 OUT_INDEX_PATH = OUT_DATA_DIR / "pokedex-index.json"
 OUT_META_PATH = OUT_DATA_DIR / "meta.json"
+OUT_ABILITIES_PATH = OUT_DATA_DIR / "abilities.json"
+OUT_FORMS_MEDIA_PATH = OUT_DATA_DIR / "forms-media-ids.json"
+POKEAPI_FORMS_CATALOG_PATH = Path(__file__).resolve().parent / "pokeapi_forms_catalog.json"
 
 LIST_PAGE_TITLE = "宝可梦列表（按全国图鉴编号）"
+ABILITY_LIST_PAGE_TITLE = "特性列表"
 
 GEN_REGIONS = ["关都", "城都", "丰缘", "神奥", "合众", "卡洛斯", "阿罗拉", "伽勒尔", "帕底亚"]
 GEN_ZH = ["一", "二", "三", "四", "五", "六", "七", "八", "九"]
@@ -230,6 +234,8 @@ TRAD_TO_SIMP_MAP: dict[str, str] = {
     "默": "默", "齊": "齐",
     "紹": "绍", "階": "阶", "註": "注", "誌": "志", "牠": "它", "隻": "只",
     "維": "维", "亞": "亚", "綴": "缀", "莖": "茎", "閩": "闽", "壞": "坏", "嬰": "婴", "粵": "粤",
+    "傑": "杰", "顎": "颚", "殼": "壳", "盔": "盔", "濕": "湿", "潤": "润", "黏": "黏", "椪": "椪", "詭": "诡", "戈": "戈", "熾": "炽", "瀾": "澜", "礎": "础", "竈": "灶", "灶": "灶", "騎": "骑", "鎧": "铠", "連": "连", "擊": "击",
+    "豔": "艳", "捲": "卷", "髮": "发", "軀": "躯", "鮮": "鲜",
     "Ｈ": "H", "Ｐ": "P", "０": "0", "１": "1", "２": "2", "３": "3", "４": "4",
     "５": "5", "６": "6", "７": "7", "８": "8", "９": "9",
     "Ａ": "A", "Ｂ": "B", "Ｃ": "C", "Ｄ": "D", "Ｅ": "E", "Ｆ": "F",
@@ -710,8 +716,31 @@ def extract_type_effectiveness_sets(content: Tag) -> list[dict[str, Any]]:
     return results
 
 
-def extract_infobox(content: Tag, fallback_types: list[str], pid: int = 0) -> dict[str, Any]:
+def _extract_infobox_artwork_filename(info: Tag) -> str:
+    for im in info.find_all("img"):
+        src = im.get("data-loginonly-srcset") or im.get("srcset") or im.get("data-loginonly-src") or im.get("src") or ""
+        if "52poke" not in src:
+            continue
+        url = src.split(",", 1)[0].strip().split(" ", 1)[0]
+        fname = unquote(url.split("/")[-1])
+        if not fname:
+            continue
+        low = fname.lower()
+        if any(bad in low for bad in ("_tcg.", "tcg.", "body", "footprint", "icon", "sprite", "shiny", "ball", "badge", "type")):
+            continue
+        m_px = re.match(r"^(\d+)px-(.+)$", fname)
+        if m_px:
+            if int(m_px.group(1)) < 100:
+                continue
+            fname = m_px.group(2)
+        return fname
+    return ""
+
+
+def parse_infobox_table(info: Tag, fallback_types: list[str], pid: int = 0) -> dict[str, Any]:
     out: dict[str, Any] = {
+        "types": list(fallback_types),
+        "imgFilename": _extract_infobox_artwork_filename(info),
         "category": "",
         "abilitiesDetail": [],
         "abilities": [],
@@ -728,32 +757,38 @@ def extract_infobox(content: Tag, fallback_types: list[str], pid: int = 0) -> di
         "expAt100": "",
         "evYield": "",
     }
-    info = content.select_one("table.roundy.a-r.at-c")
-    if info is None:
-        # 兜底：找包含 "地区图鉴编号" 或 "身高" 的第一个侧栏表
-        for tbl in content.find_all("table", recursive=False):
-            t_txt = clean_text(tbl.get_text(" ", strip=True), convert_simp=True)
-            if "身高" in t_txt and "体重" in t_txt and "捕获率" in t_txt:
-                info = tbl
-                break
-    if info is None:
-        return out
-
     tbody = info.find("tbody", recursive=False) or info
     for tr in tbody.find_all("tr", recursive=False):
         raw_txt = clean_text(tr.get_text(" ", strip=True), convert_simp=True)
         if not raw_txt:
             continue
 
-        # 分类
+        # 属性 + 分类
         if "分类" in raw_txt and "属性" in raw_txt:
+            parsed_types: list[str] = []
             for inner_tbl in tr.find_all("table"):
                 it = clean_text(inner_tbl.get_text(" ", strip=True), convert_simp=True)
-                if it.startswith("分类"):
+                if it.startswith("属性") and not parsed_types:
+                    for a in inner_tbl.find_all("a"):
+                        atitle = clean_text(a.get("title") or "", convert_simp=True)
+                        atxt = clean_text(a.get_text(" ", strip=True), convert_simp=True)
+                        if atxt == "属性" or not atxt:
+                            continue
+                        if "属性" in atitle or atxt in TYPE_ALIAS:
+                            nt = normalize_type(atxt)
+                            if nt and nt not in parsed_types:
+                                parsed_types.append(nt)
+                    if not parsed_types:
+                        for tok in re.split(r"[\s/／]+", re.sub(r"^属性\s*", "", it)):
+                            nt = normalize_type(tok)
+                            if nt and nt not in parsed_types:
+                                parsed_types.append(nt)
+                elif it.startswith("分类") and not out["category"]:
                     val = re.sub(r"^分类\s*", "", it).strip()
                     if val and not has_junk(val):
                         out["category"] = val
-                        break
+            if parsed_types:
+                out["types"] = parsed_types
             if not out["category"]:
                 m = re.search(r"分类\s+([^\s]+(?:宝可梦|寶可夢)?)", raw_txt)
                 if m:
@@ -963,6 +998,37 @@ def extract_infobox(content: Tag, fallback_types: list[str], pid: int = 0) -> di
                 out["evYield"] = "、".join(ev_parts)
 
     return out
+
+
+def extract_infobox(content: Tag, fallback_types: list[str], pid: int = 0) -> dict[str, Any]:
+    info = content.select_one("table.roundy.a-r.at-c")
+    if info is None:
+        for tbl in content.find_all("table", recursive=False):
+            t_txt = clean_text(tbl.get_text(" ", strip=True), convert_simp=True)
+            if "身高" in t_txt and "体重" in t_txt and "捕获率" in t_txt:
+                info = tbl
+                break
+    if info is None:
+        return {
+            "types": list(fallback_types),
+            "imgFilename": "",
+            "category": "",
+            "abilitiesDetail": [],
+            "abilities": [],
+            "regionalDexList": [],
+            "regionalDex": {},
+            "height": "",
+            "weight": "",
+            "bodyShape": "",
+            "color": "",
+            "catchRate": "",
+            "genderRatio": "",
+            "eggGroups": [],
+            "hatchCycles": "",
+            "expAt100": "",
+            "evYield": "",
+        }
+    return parse_infobox_table(info, fallback_types, pid=pid)
 
 
 def extract_summary_paragraphs(content: Tag) -> list[str]:
@@ -2112,16 +2178,864 @@ def _extract_source_links(title: str, raw_html: bytes) -> tuple[str, str]:
 
 
 # ---------------------------------------------------------------------------
+# 多形态映射引擎（四层匹配：英文官图后缀 → 中文语义 → 单候选唯一匹配 → 特例字典）
+# ---------------------------------------------------------------------------
+def make_kebab_slug(name_en: str) -> str:
+    s = name_en.strip().lower()
+    s = s.replace("♀", "-f").replace("♂", "-m")
+    s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii")
+    s = s.replace("'", "").replace("’", "").replace(".", "").replace(":", "")
+    s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+    return s
+
+
+def load_pokeapi_forms_catalog() -> dict[str, list[dict[str, Any]]]:
+    """按基础物种 kebab slug 分组 PokeAPI 多形态（id > 1025）。"""
+    if not POKEAPI_FORMS_CATALOG_PATH.exists():
+        print(f"[extract] 警告: 找不到 {POKEAPI_FORMS_CATALOG_PATH}，多形态 mediaId 将为空")
+        return {}
+    raw = json.loads(POKEAPI_FORMS_CATALOG_PATH.read_text(encoding="utf-8"))
+    by_slug: dict[str, list[dict[str, Any]]] = {}
+    for row in raw:
+        by_slug.setdefault(row["name"], []).append(row)
+    # 供外部按 base_slug 前缀查找
+    return {"__all__": raw}  # type: ignore[return-value]
+
+
+def _get_pokeapi_candidates(base_en: str, catalog_all: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    base = make_kebab_slug(base_en)
+    if not base:
+        return []
+    prefix = base + "-"
+    cands = [row for row in catalog_all if row["name"].startswith(prefix)]
+    if not cands:
+        # 兼容部分无连字符或特殊命名物种
+        alt_map = {
+            "nidoran-f": "nidoran-f-",
+            "nidoran-m": "nidoran-m-",
+            "mr-mime": "mr-mime-",
+            "mime-jr": "mime-jr-",
+            "type-null": "type-null-",
+            "tapu-koko": "tapu-koko-",
+            "flabebe": "flabebe-",
+        }
+        alt = alt_map.get(base)
+        if alt:
+            cands = [row for row in catalog_all if row["name"].startswith(alt)]
+    return cands
+
+
+# 常见英文官图后缀/中文关键词归一化
+_IMG_SUFFIX_NORMALIZE = [
+    ("gigantamax", "gmax"),
+    ("alolan", "alola"),
+    ("galarian", "galar"),
+    ("hisuian", "hisui"),
+    ("paldean", "paldea"),
+    ("ice_rider", "ice"),
+    ("shadow_rider", "shadow"),
+    ("single_strike", "single-strike"),
+    ("rapid_strike", "rapid-strike"),
+    ("wellspring_mask", "wellspring-mask"),
+    ("hearthflame_mask", "hearthflame-mask"),
+    ("cornerstone_mask", "cornerstone-mask"),
+    ("combat_breed", "paldea-combat-breed"),
+    ("blaze_breed", "paldea-blaze-breed"),
+    ("aqua_breed", "paldea-aqua-breed"),
+    ("zen_mode", "zen"),
+    ("standard_mode", "standard"),
+    ("white_kyurem", "white"),
+    ("black_kyurem", "black"),
+    ("dusk_mane", "dusk"),
+    ("dawn_wings", "dawn"),
+    ("noice_face", "noice"),
+    ("hangry_mode", "hangry"),
+    ("full_belly", "full-belly"),
+    ("low_key", "low-key"),
+    ("amped", "amped"),
+    ("pop_star", "pop-star"),
+    ("rock_star", "rock-star"),
+    ("phd", "phd"),
+    ("libre", "libre"),
+    ("belle", "belle"),
+    ("cosplay", "cosplay"),
+    ("origin", "origin"),
+    ("altered", "altered"),
+    ("therian", "therian"),
+    ("incarnate", "incarnate"),
+    ("resolute", "resolute"),
+    ("pirouette", "pirouette"),
+    ("unbound", "unbound"),
+    ("complete", "complete"),
+    ("ten_percent", "10"),
+    ("10percent", "10"),
+    ("10%", "10"),
+    ("school", "school"),
+    ("blade", "blade"),
+    ("busted", "busted"),
+    ("gulping", "gulping"),
+    ("gorging", "gorging"),
+    ("crowned", "crowned"),
+    ("eternamax", "eternamax"),
+    ("bloodmoon", "bloodmoon"),
+    ("roaming", "roaming"),
+    ("hero", "hero"),
+    ("family_of_three", "family-of-three"),
+    ("family_of_four", "family-of-four"),
+    ("three_segment", "three-segment"),
+    ("two_segment", "two-segment"),
+    ("blue_plumage", "blue-plumage"),
+    ("yellow_plumage", "yellow-plumage"),
+    ("white_plumage", "white-plumage"),
+    ("green_plumage", "green-plumage"),
+    ("curly", "curly"),
+    ("droopy", "droopy"),
+    ("stretchy", "stretchy"),
+]
+
+# 特例字典兜底：(pokemon_id, 清洗后中文形态名子串) -> pokeapi_slug
+_SPECIAL_FORM_SLUG_MAP: dict[tuple[int, str], str] = {
+    (25, "搭档皮卡丘"): "pikachu-starter",
+    (25, "超极巨化皮卡丘"): "pikachu-gmax",
+    (133, "搭档伊布"): "eevee-starter",
+    (133, "超极巨化伊布"): "eevee-gmax",
+    (555, "达摩模式"): "darmanitan-zen",
+    (555, "伽勒尔达摩狒狒"): "darmanitan-galar-standard",
+    (555, "伽勒尔达摩模式"): "darmanitan-galar-zen",
+    (658, "牵绊变身甲贺忍蛙"): "greninja-battle-bond",
+    (658, "小智版甲贺忍蛙"): "greninja-ash",
+    (658, "超级甲贺忍蛙"): "greninja-mega",
+    (351, "太阳"): "castform-sunny",
+    (351, "雨水"): "castform-rainy",
+    (351, "雪云"): "castform-snowy",
+    (718, "10%"): "zygarde-10",
+    (718, "完全体"): "zygarde-complete",
+    (745, "黑夜"): "lycanroc-midnight",
+    (745, "黄昏"): "lycanroc-dusk",
+    (800, "黄昏之翼"): "necrozma-dawn",
+    (800, "黄昏之鬃"): "necrozma-dusk",
+    (800, "拂晓之翼"): "necrozma-dawn",
+    (800, "究极"): "necrozma-ultra",
+    (888, "剑之王"): "zacian-crowned",
+    (889, "盾之王"): "zamazenta-crowned",
+    (890, "无极巨化"): "eternatus-eternamax",
+    (892, "连击流"): "urshifu-rapid-strike",
+    (892, "超极巨化武道熊师 一击流"): "urshifu-single-strike-gmax",
+    (892, "超极巨化武道熊师 连击流"): "urshifu-rapid-strike-gmax",
+    (898, "骑白马"): "calyrex-ice",
+    (898, "骑黑马"): "calyrex-shadow",
+    (901, "赫月"): "ursaluna-bloodmoon",
+    (902, "雌性"): "basculegion-female",
+    (916, "雌性"): "oinkologne-female",
+    (925, "三只家庭"): "maushold-family-of-three",
+    (925, "四只家庭"): "maushold-family-of-four",
+    (931, "蓝羽毛"): "squawkabilly-blue-plumage",
+    (931, "黄羽毛"): "squawkabilly-yellow-plumage",
+    (931, "白羽毛"): "squawkabilly-white-plumage",
+    (964, "全能形态"): "palafin-hero",
+    (978, "下垂姿势"): "tatsugiri-droopy",
+    (978, "平挺姿势"): "tatsugiri-stretchy",
+    (978, "超级米立龙（上弓姿势）"): "tatsugiri-curly-mega",
+    (978, "超级米立龙（下垂姿势）"): "tatsugiri-droopy-mega",
+    (978, "超级米立龙（平挺姿势）"): "tatsugiri-stretchy-mega",
+    (982, "三节形态"): "dudunsparce-three-segment",
+    (999, "徒步形态"): "gimmighoul-roaming",
+    (1017, "水井面具"): "ogerpon-wellspring-mask",
+    (1017, "火灶面具"): "ogerpon-hearthflame-mask",
+    (1017, "础石面具"): "ogerpon-cornerstone-mask",
+    (1024, "太晶形态"): "terapagos-terastal",
+    (1024, "星晶形态"): "terapagos-stellar",
+    (128, "斗战种"): "tauros-paldea-combat-breed",
+    (128, "火炽种"): "tauros-paldea-blaze-breed",
+    (128, "水澜种"): "tauros-paldea-aqua-breed",
+    (413, "砂土"): "wormadam-sandy",
+    (413, "垃圾"): "wormadam-trash",
+    (479, "加热"): "rotom-heat",
+    (479, "清洗"): "rotom-wash",
+    (479, "结冰"): "rotom-frost",
+    (479, "旋转"): "rotom-fan",
+    (479, "切割"): "rotom-mow",
+    (678, "雌性"): "meowstic-female",
+    (678, "超级超能妙喵（雄性）"): "meowstic-male-mega",
+    (678, "超级超能妙喵（雌性）"): "meowstic-female-mega",
+    (678, "超级超能妙喵"): "meowstic-male-mega",
+    (801, "500年前"): "magearna-original",
+    (801, "超级玛机雅娜（500年前）"): "magearna-original-mega",
+    (801, "超级玛机雅娜"): "magearna-mega",
+    (849, "低调"): "toxtricity-low-key",
+    (849, "超极巨化"): "toxtricity-amped-gmax",
+    (876, "雌性"): "indeedee-female",
+    (710, "小尺寸"): "pumpkaboo-small",
+    (710, "大尺寸"): "pumpkaboo-large",
+    (710, "特大尺寸"): "pumpkaboo-super",
+    (710, "小颗种"): "pumpkaboo-small",
+    (710, "大颗种"): "pumpkaboo-large",
+    (710, "巨颗种"): "pumpkaboo-super",
+    (711, "小尺寸"): "gourgeist-small",
+    (711, "大尺寸"): "gourgeist-large",
+    (711, "特大尺寸"): "gourgeist-super",
+    (711, "小颗种"): "gourgeist-small",
+    (711, "大颗种"): "gourgeist-large",
+    (711, "巨颗种"): "gourgeist-super",
+    (774, "核心"): "minior-red",
+    (774, "流星"): "minior-red-meteor",
+    (778, "现形"): "mimikyu-busted",
+    (746, "鱼群"): "wishiwashi-school",
+    (681, "刀剑"): "aegislash-blade",
+    (550, "蓝条纹"): "basculin-blue-striped",
+    (550, "白条纹"): "basculin-white-striped",
+    (875, "解冻"): "eiscue-noice",
+    (877, "空腹"): "morpeko-hangry",
+    (845, "一口吞"): "cramorant-gulping",
+    (845, "大口吞"): "cramorant-gorging",
+}
+
+_ZH_SEMANTIC_TOKENS: list[tuple[str, str]] = [
+    ("超级", "mega"),
+    ("超极巨化", "gmax"),
+    ("原始", "primal"),
+    ("阿罗拉", "alola"),
+    ("伽勒尔", "galar"),
+    ("洗翠", "hisui"),
+    ("帕底亚", "paldea"),
+    ("攻击", "attack"),
+    ("防御", "defense"),
+    ("速度", "speed"),
+    ("起源", "origin"),
+    ("天空", "sky"),
+    ("砂土", "sandy"),
+    ("垃圾", "trash"),
+    ("加热", "heat"),
+    ("清洗", "wash"),
+    ("结冰", "frost"),
+    ("旋转", "fan"),
+    ("切割", "mow"),
+    ("水井", "wellspring"),
+    ("火灶", "hearthflame"),
+    ("础石", "cornerstone"),
+    ("太晶", "terastal"),
+    ("星晶", "stellar"),
+    ("白马", "ice"),
+    ("黑马", "shadow"),
+    ("连击流", "rapid-strike"),
+    ("一击流", "single-strike"),
+    ("焰白", "white"),
+    ("暗黑", "black"),
+    ("舞步", "pirouette"),
+    ("灵兽", "therian"),
+    ("觉醒", "resolute"),
+    ("解封", "unbound"),
+    ("完全体", "complete"),
+    ("黄昏之翼", "dawn"),
+    ("黄昏", "dusk"),
+    ("拂晓", "dawn"),
+    ("黑夜", "midnight"),
+    ("究极", "ultra"),
+    ("剑之王", "crowned"),
+    ("盾之王", "crowned"),
+    ("无极巨化", "eternamax"),
+    ("达摩", "zen"),
+    ("赫月", "bloodmoon"),
+    ("雌性", "female"),
+    ("雄性", "male"),
+    ("斗战种", "combat"),
+    ("火炽种", "blaze"),
+    ("水澜种", "aqua"),
+    ("上弓", "curly"),
+    ("下垂", "droopy"),
+    ("平挺", "stretchy"),
+    ("蓝羽毛", "blue-plumage"),
+    ("黄羽毛", "yellow-plumage"),
+    ("白羽毛", "white-plumage"),
+    ("绿羽毛", "green-plumage"),
+    ("二节", "two-segment"),
+    ("三节", "three-segment"),
+    ("三只家庭", "family-of-three"),
+    ("四只家庭", "family-of-four"),
+    ("徒步", "roaming"),
+    ("全能", "hero"),
+    ("低调", "low-key"),
+    ("高调", "amped"),
+    ("小智", "ash"),
+    ("搭档", "starter"),
+    ("鱼群", "school"),
+    ("刀剑", "blade"),
+    ("现形", "busted"),
+    ("空腹", "hangry"),
+    ("解冻", "noice"),
+    ("一口吞", "gulping"),
+    ("大口吞", "gorging"),
+    ("小尺寸", "small"),
+    ("大尺寸", "large"),
+    ("特大尺寸", "super"),
+    ("500年前", "original"),
+    ("X", "x"),
+    ("Y", "y"),
+]
+
+
+def _extract_img_suffix_tokens(img_filename: str, base_en: str) -> str:
+    if not img_filename:
+        return ""
+    s = re.sub(r"\.[a-zA-Z0-9]+$", "", img_filename)
+    s = re.sub(r"^\d{3,4}", "", s)
+    s = s.replace("_Dream", "").replace("-Dream", "").replace("_artwork", "").replace("_HOME", "")
+    # 去掉基础英文名开头
+    base_clean = re.sub(r"[^a-zA-Z0-9]", "", base_en).lower()
+    s_low = s.lower()
+    for src, dst in _IMG_SUFFIX_NORMALIZE:
+        s_low = s_low.replace(src, dst)
+    # 切出物种名之后的后缀
+    m = re.match(r"^[a-z0-9']+[-_](.+)$", s_low)
+    if m:
+        suf = m.group(1)
+    else:
+        # 例如 "892Urshifu-Single_StrikeGigantamax"
+        stripped = re.sub(r"[^a-z0-9]", "", s_low)
+        if base_clean and stripped.startswith(base_clean) and len(stripped) > len(base_clean):
+            suf = stripped[len(base_clean):]
+        else:
+            suf = ""
+    suf = suf.replace("_form", "").replace("-form", "").replace("_rider", "").replace("-rider", "")
+    suf = re.sub(r"[-_]+", "-", suf).strip("-")
+    # 把 "single-strikegmax" 这类拼接拆分
+    suf = suf.replace("strikegmax", "strike-gmax").replace("megax", "mega-x").replace("megay", "mega-y")
+    return suf
+
+
+def _normalize_slug_cmp(s: str) -> str:
+    s = s.lower().replace("_", "-").replace(" ", "-")
+    s = re.sub(r"-(form|mode|cloak|rider|breed|plumage)$", "", s)
+    return re.sub(r"[^a-z0-9]", "", s)
+
+
+def _infer_form_kind(name_zh: str, pokeapi_slug: str | None, is_default: bool) -> str:
+    if is_default:
+        return "default"
+    sl = (pokeapi_slug or "").lower()
+    if any(k in name_zh for k in ("阿罗拉", "伽勒尔", "洗翠", "帕底亚")) or any(
+        t in sl for t in ("-alola", "-galar", "-hisui", "-paldea")
+    ):
+        return "regional"
+    if "超级" in name_zh or "-mega" in sl:
+        return "mega"
+    if "超极巨化" in name_zh or "-gmax" in sl:
+        return "gmax"
+    if "原始" in name_zh or "-primal" in sl:
+        return "primal"
+    return "form"
+
+
+def _match_form_to_pokeapi(
+    pid: int,
+    base_en: str,
+    form_name_zh: str,
+    img_filename: str,
+    candidates: list[dict[str, Any]],
+    used_ids: set[int],
+) -> dict[str, Any] | None:
+    if not candidates:
+        return None
+    base_kebab = make_kebab_slug(base_en)
+    avail = [c for c in candidates if c["id"] not in used_ids]
+    if not avail:
+        return None
+
+    # 层 4（优先检查精确特例字典以避免歧义，例如 1017/1024/892/678/801/978 等）
+    for (sp_pid, sp_kw), sp_slug in _SPECIAL_FORM_SLUG_MAP.items():
+        if sp_pid == pid and sp_kw in form_name_zh:
+            for c in avail:
+                if c["name"] == sp_slug:
+                    return c
+
+    # 层 1：52poke 英文官图后缀归一化匹配
+    suf = _extract_img_suffix_tokens(img_filename, base_en)
+    if suf:
+        suf_cmp = _normalize_slug_cmp(suf)
+        suf_tokens = set(t for t in suf.split("-") if t)
+        # 精确/归一化相等
+        for c in avail:
+            csuf = c["name"][len(base_kebab) + 1:] if c["name"].startswith(base_kebab + "-") else c["name"]
+            if _normalize_slug_cmp(csuf) == suf_cmp:
+                return c
+        # token 集合完全相等（无视顺序）
+        for c in avail:
+            csuf = c["name"][len(base_kebab) + 1:] if c["name"].startswith(base_kebab + "-") else c["name"]
+            ctoks = set(t for t in csuf.split("-") if t and t not in ("form", "mode", "cloak", "rider"))
+            if suf_tokens and suf_tokens == ctoks:
+                return c
+        # 前缀/包含匹配（优先长度最接近的）
+        partial = []
+        for c in avail:
+            csuf = c["name"][len(base_kebab) + 1:] if c["name"].startswith(base_kebab + "-") else c["name"]
+            if suf_cmp and (suf_cmp in _normalize_slug_cmp(csuf) or _normalize_slug_cmp(csuf) in suf_cmp):
+                partial.append((abs(len(csuf) - len(suf)), c))
+        if len(partial) == 1:
+            return partial[0][1]
+
+    # 层 2：中文形态名语义匹配
+    want_tokens: set[str] = set()
+    for zh_kw, en_tok in _ZH_SEMANTIC_TOKENS:
+        if zh_kw in form_name_zh:
+            # 防止 “超级” 误加或 “X/Y” 独立匹配
+            if en_tok in ("x", "y") and "mega" not in want_tokens:
+                continue
+            want_tokens.add(en_tok)
+    if want_tokens:
+        scored = []
+        for c in avail:
+            csuf = c["name"][len(base_kebab) + 1:] if c["name"].startswith(base_kebab + "-") else c["name"]
+            ctoks = set(csuf.split("-"))
+            inter = want_tokens & ctoks
+            if inter:
+                # 严格要求 mega-x / mega-y 区分
+                if ("x" in want_tokens) != ("x" in ctoks) and ("mega" in want_tokens and "mega" in ctoks):
+                    continue
+                if ("y" in want_tokens) != ("y" in ctoks) and ("mega" in want_tokens and "mega" in ctoks):
+                    continue
+                if ("gmax" in want_tokens) != ("gmax" in ctoks):
+                    continue
+                score = len(inter) * 10 - len(ctoks - want_tokens)
+                scored.append((score, c))
+        if scored:
+            scored.sort(key=lambda x: x[0], reverse=True)
+            if len(scored) == 1 or scored[0][0] > scored[1][0]:
+                return scored[0][1]
+
+    # 层 3：单候选唯一匹配（排除已知纯合集/装饰形态）
+    if len(avail) == 1 and not any(k in form_name_zh for k in ("换装", "帽子", "搭档", "外观")):
+        return avail[0]
+
+    return None
+
+
+def _match_best_index(form_name: str, is_default: bool, sets: list[dict[str, Any]], base_name: str = "") -> int:
+    if not sets:
+        return 0
+    if is_default or len(sets) == 1:
+        return 0
+    fn = clean_text(form_name, convert_simp=True)
+    # 精确匹配或去掉物种名后匹配
+    short_fn = fn.replace(base_name, "").strip()
+    for i, s in enumerate(sets):
+        lbl = clean_text(s.get("label", ""), convert_simp=True)
+        if not lbl:
+            continue
+        if lbl == fn or (short_fn and lbl == short_fn):
+            return i
+    # 关键词打分
+    keywords = ["超级", "超极巨", "洗翠", "阿罗拉", "伽勒尔", "帕底亚", "X", "Y", "攻击", "防御", "速度",
+                "加热", "清洗", "结冰", "旋转", "切割", "水井", "火灶", "础石", "太晶", "星晶",
+                "白马", "黑马", "起源", "天空", "灵兽", "达摩", "焰白", "暗黑", "完全体", "10%",
+                "赫月", "黄昏", "拂晓", "究极", "剑之王", "盾之王", "无极巨化", "全能", "一击", "连击"]
+    best_idx = 0
+    best_score = 0
+    for i, s in enumerate(sets):
+        lbl = clean_text(s.get("label", ""), convert_simp=True)
+        score = 0
+        for kw in keywords:
+            if kw in fn and kw in lbl:
+                score += 10
+        if ("X" in fn and "Y" in lbl) or ("Y" in fn and "X" in lbl):
+            score -= 20
+        if score > best_score:
+            best_score = score
+            best_idx = i
+    return best_idx
+
+
+def _find_form_infobox_table(tr: Tag) -> Tag | None:
+    """从 tr._toggle.formN 中选出外层完整信息框表格（兼容皮卡丘换装等内嵌子切换）。"""
+    # 优先找直接或较浅的 table.roundy.a-r.at-c
+    candidates = tr.find_all("table", class_=lambda cls: cls and "roundy" in cls and "at-c" in cls)
+    for tbl in candidates:
+        t_txt = clean_text(tbl.get_text(" ", strip=True), convert_simp=True)
+        if ("身高" in t_txt and "体重" in t_txt) or ("属性" in t_txt and "分类" in t_txt and "特性" in t_txt):
+            return tbl
+    return tr.find("table")
+
+
+def extract_all_forms(
+    content: Tag,
+    base_item: dict[str, Any],
+    default_infobox: dict[str, Any],
+    pokeapi_catalog_all: list[dict[str, Any]],
+    base_stats_sets: list[dict[str, Any]],
+    type_eff_sets: list[dict[str, Any]],
+    evo_forms: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    pid = base_item["id"]
+    name_zh = base_item["nameZh"]
+    name_en = base_item["nameEn"]
+    base_kebab = make_kebab_slug(name_en)
+
+    # 扫描首个 h2 之前的全部 _toggler_show-formN 与 tr._toggle.formN
+    tabs: dict[int, str] = {}
+    form_trs: dict[int, Tag] = {}
+    for ch in content.find_all(recursive=False):
+        if ch.name == "h2":
+            break
+        for el in ch.select('[class*="_toggler_show-form"]'):
+            cls = el.get("class") or []
+            if "hide" in cls:
+                continue
+            txt = clean_text(el.get_text(" ", strip=True), convert_simp=True)
+            if not txt:
+                continue
+            m = re.search(r"_toggler_show-form(\d+)", " ".join(cls))
+            if m:
+                fnum = int(m.group(1))
+                if fnum not in tabs:
+                    tabs[fnum] = txt
+        for tr in ch.select("tr._toggle"):
+            cls = tr.get("class") or []
+            for cl in cls:
+                m = re.fullmatch(r"form(\d+)", cl)
+                if m:
+                    fnum = int(m.group(1))
+                    if fnum not in form_trs:
+                        form_trs[fnum] = tr
+
+    # 描述索引（来自进化章节里的形态变化）
+    evo_desc_map: dict[str, str] = {}
+    for ef in evo_forms:
+        en_lbl = clean_text(ef.get("name", ""), convert_simp=True)
+        if en_lbl and ef.get("description"):
+            evo_desc_map[en_lbl] = ef["description"]
+
+    if len(tabs) <= 1:
+        return [{
+            "key": "default",
+            "name": tabs.get(1) or name_zh,
+            "kind": "default",
+            "mediaId": pid,
+            "hasDistinctMedia": True,
+            "types": default_infobox.get("types") or list(base_item["types"]),
+            "category": default_infobox["category"],
+            "abilitiesDetail": default_infobox["abilitiesDetail"],
+            "height": default_infobox["height"],
+            "weight": default_infobox["weight"],
+            "bodyShape": default_infobox["bodyShape"],
+            "color": default_infobox["color"],
+            "catchRate": default_infobox["catchRate"],
+            "genderRatio": default_infobox["genderRatio"],
+            "eggGroups": default_infobox["eggGroups"],
+            "hatchCycles": default_infobox["hatchCycles"],
+            "expAt100": default_infobox["expAt100"],
+            "evYield": default_infobox["evYield"],
+            "baseStatsIndex": 0,
+            "typeEffIndex": 0,
+        }]
+
+    candidates = _get_pokeapi_candidates(name_en, pokeapi_catalog_all)
+    used_ids: set[int] = set()
+    used_keys: set[str] = set()
+    forms: list[dict[str, Any]] = []
+
+    for idx, fnum in enumerate(sorted(tabs.keys())):
+        form_name = tabs[fnum]
+        is_default = idx == 0
+        tr = form_trs.get(fnum)
+        if tr is not None:
+            tbl = _find_form_infobox_table(tr)
+            f_info = parse_infobox_table(tbl, base_item["types"], pid=pid) if tbl is not None else default_infobox
+        else:
+            f_info = default_infobox
+
+        # 补齐空缺字段（某些形态仅覆写属性/身高/特性，其余同默认）
+        for field in ("category", "height", "weight", "bodyShape", "color", "catchRate", "genderRatio", "hatchCycles", "expAt100", "evYield"):
+            if not f_info.get(field):
+                f_info[field] = default_infobox.get(field, "")
+        if not f_info.get("eggGroups"):
+            f_info["eggGroups"] = default_infobox.get("eggGroups", [])
+        if not f_info.get("abilitiesDetail"):
+            f_info["abilitiesDetail"] = default_infobox.get("abilitiesDetail", [])
+
+        pokeapi_slug: str | None = None
+        media_id = pid
+        has_distinct_media = True
+
+        if not is_default:
+            matched = _match_form_to_pokeapi(
+                pid=pid,
+                base_en=name_en,
+                form_name_zh=form_name,
+                img_filename=f_info.get("imgFilename", ""),
+                candidates=candidates,
+                used_ids=used_ids,
+            )
+            if matched is not None:
+                media_id = matched["id"]
+                pokeapi_slug = matched["name"]
+                used_ids.add(media_id)
+                has_distinct_media = True
+            else:
+                has_distinct_media = False
+
+        kind = _infer_form_kind(form_name, pokeapi_slug, is_default)
+        if is_default:
+            form_key = "default"
+        elif pokeapi_slug and pokeapi_slug.startswith(base_kebab + "-"):
+            form_key = pokeapi_slug[len(base_kebab) + 1:]
+        else:
+            form_key = f"form{fnum}"
+        if form_key in used_keys:
+            form_key = f"{form_key}-{fnum}"
+        used_keys.add(form_key)
+
+        desc = evo_desc_map.get(form_name)
+        if not desc:
+            for k_d, v_d in evo_desc_map.items():
+                if k_d in form_name or form_name in k_d:
+                    desc = v_d
+                    break
+
+        entry: dict[str, Any] = {
+            "key": form_key,
+            "name": form_name,
+            "kind": kind,
+            "mediaId": media_id,
+            "hasDistinctMedia": has_distinct_media,
+            "types": f_info.get("types") or list(base_item["types"]),
+            "category": f_info["category"],
+            "abilitiesDetail": f_info["abilitiesDetail"],
+            "height": f_info["height"],
+            "weight": f_info["weight"],
+            "bodyShape": f_info["bodyShape"],
+            "color": f_info["color"],
+            "catchRate": f_info["catchRate"],
+            "genderRatio": f_info["genderRatio"],
+            "eggGroups": f_info["eggGroups"],
+            "hatchCycles": f_info["hatchCycles"],
+            "expAt100": f_info["expAt100"],
+            "evYield": f_info["evYield"],
+            "baseStatsIndex": _match_best_index(form_name, is_default, base_stats_sets, name_zh),
+            "typeEffIndex": _match_best_index(form_name, is_default, type_eff_sets, name_zh),
+        }
+        if pokeapi_slug:
+            entry["pokeapiSlug"] = pokeapi_slug
+        if desc:
+            entry["description"] = desc
+        forms.append(entry)
+
+    return forms
+
+
+# ---------------------------------------------------------------------------
+# 全量特性百科抽取（特性列表 318 项 + 独立词条详述 + holders 反向聚合）
+# ---------------------------------------------------------------------------
+_ABILITY_TABLE_GENS = [3, 4, 5, 6, 7, 8, 9, 9]
+
+
+def _extract_ability_page_details(zim: Archive, wiki_title: str, name_zh: str) -> dict[str, Any]:
+    candidates = [wiki_title, f"{name_zh}（特性）", name_zh]
+    raw_bytes = None
+    actual_title = wiki_title
+    for ct in candidates:
+        if ct and zim.has_entry_by_title(ct):
+            raw_bytes = bytes(zim.get_entry_by_title(ct).get_item().content)
+            actual_title = ct
+            break
+
+    if raw_bytes is None:
+        return {
+            "battleEffects": [],
+            "overworldEffects": [],
+            "affectedMoves": [],
+            "changes": [],
+            "wikiUrl": "",
+            "permalink": "",
+        }
+
+    wiki_url, permalink = _extract_source_links(actual_title, raw_bytes)
+    soup = BeautifulSoup(raw_bytes.decode("utf-8", "ignore"), "lxml")
+    c = soup.select_one("#mw-content-text .mw-parser-output") or soup.select_one(".mw-parser-output")
+    if c is None:
+        return {
+            "battleEffects": [],
+            "overworldEffects": [],
+            "affectedMoves": [],
+            "changes": [],
+            "wikiUrl": wiki_url,
+            "permalink": permalink,
+        }
+
+    battle_effects: list[str] = []
+    overworld_effects: list[str] = []
+    affected_moves: list[str] = []
+    changes: list[dict[str, str]] = []
+
+    def _collect_text_blocks(el: Tag, target: list[str]) -> None:
+        if el.name == "p":
+            txt = clean_text(el.get_text(" ", strip=True), convert_simp=True)
+            if txt and not has_junk(txt):
+                target.append(txt)
+        elif el.name == "ul":
+            for li in el.find_all("li", recursive=False):
+                txt = clean_text(li.get_text(" ", strip=True), convert_simp=True)
+                if txt and not has_junk(txt):
+                    target.append(txt)
+
+    # 1. 特性效果（对战中 / 对战外）
+    for h in c.find_all("h2"):
+        ht = clean_text(h.get_text(" ", strip=True), convert_simp=True)
+        if "特性效果" in ht:
+            mode = "battle"
+            sib = h.find_next_sibling()
+            while sib and sib.name != "h2":
+                if sib.name == "h3":
+                    st = clean_text(sib.get_text(" ", strip=True), convert_simp=True)
+                    if "对战外" in st:
+                        mode = "overworld"
+                    elif "对战中" in st:
+                        mode = "battle"
+                    else:
+                        mode = "ignore"
+                elif mode == "battle":
+                    _collect_text_blocks(sib, battle_effects)
+                elif mode == "overworld":
+                    _collect_text_blocks(sib, overworld_effects)
+                sib = sib.find_next_sibling()
+        elif "可以作用的招式" in ht or "受该特性影响" in ht:
+            sib = h.find_next_sibling()
+            seen_mv: set[str] = set()
+            while sib and sib.name != "h2":
+                if sib.name == "table":
+                    for tr in sib.find_all("tr")[1:]:
+                        tds = tr.find_all(["td", "th"], recursive=False)
+                        if not tds:
+                            continue
+                        mv_name = clean_text(tds[0].get_text(" ", strip=True), convert_simp=True)
+                        mv_name = re.sub(r"\s*\[[详詳]\]\s*", "", mv_name).strip()
+                        if not mv_name or mv_name in ("招式", "—") or has_junk(mv_name):
+                            continue
+                        if mv_name not in seen_mv:
+                            seen_mv.add(mv_name)
+                            affected_moves.append(mv_name)
+                sib = sib.find_next_sibling()
+        elif "特性变更" in ht:
+            cur_ver = ""
+            sib = h.find_next_sibling()
+            while sib and sib.name != "h2":
+                if sib.name == "h3":
+                    cur_ver = clean_text(sib.get_text(" ", strip=True), convert_simp=True)
+                elif sib.name in ("p", "ul"):
+                    items: list[str] = []
+                    _collect_text_blocks(sib, items)
+                    for it in items:
+                        if it:
+                            changes.append({"version": cur_ver or "历史变更", "text": it})
+                sib = sib.find_next_sibling()
+
+    return {
+        "battleEffects": battle_effects[:16],
+        "overworldEffects": overworld_effects[:10],
+        "affectedMoves": affected_moves[:60],
+        "changes": changes[:20],
+        "wikiUrl": wiki_url,
+        "permalink": permalink,
+    }
+
+
+def extract_all_abilities(zim: Archive, all_details: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    html = bytes(zim.get_entry_by_title(ABILITY_LIST_PAGE_TITLE).get_item().content).decode("utf-8", "ignore")
+    soup = BeautifulSoup(html, "lxml")
+    tables = soup.select("table.eplist")
+    raw_abilities: list[dict[str, Any]] = []
+    ab_by_name: dict[str, list[dict[str, Any]]] = {}
+
+    for ti, tbl in enumerate(tables):
+        gen = _ABILITY_TABLE_GENS[ti] if ti < len(_ABILITY_TABLE_GENS) else 9
+        for tr in tbl.find_all("tr"):
+            tds = tr.find_all("td", recursive=False)
+            if len(tds) < 5:
+                continue
+            m_id = re.search(r"(\d+)", tds[0].get_text(strip=True))
+            if not m_id:
+                continue
+            aid = int(m_id.group(1))
+            a_tag = tds[1].find("a")
+            name_zh = clean_text(a_tag.get_text(" ", strip=True) if a_tag else tds[1].get_text(" ", strip=True), convert_simp=True)
+            wiki_title = clean_text(a_tag.get("title") if a_tag and a_tag.get("title") else f"{name_zh}（特性）", convert_simp=False)
+            name_ja = clean_text(tds[2].get_text(" ", strip=True), convert_simp=False)
+            name_en = clean_text(tds[3].get_text(" ", strip=True), convert_simp=False)
+            short_desc = clean_text(tds[4].get_text(" ", strip=True), convert_simp=True)
+
+            if not name_zh or has_junk(name_zh):
+                continue
+
+            page_info = _extract_ability_page_details(zim, wiki_title, name_zh)
+            entry = {
+                "id": aid,
+                "nameZh": name_zh,
+                "nameJa": name_ja,
+                "nameEn": name_en,
+                "generation": gen,
+                "shortDesc": short_desc if not has_junk(short_desc) else "",
+                "battleEffects": page_info["battleEffects"],
+                "overworldEffects": page_info["overworldEffects"],
+                "affectedMoves": page_info["affectedMoves"],
+                "changes": page_info["changes"],
+                "holders": [],
+                "wikiUrl": page_info["wikiUrl"],
+                "permalink": page_info["permalink"],
+            }
+            raw_abilities.append(entry)
+            ab_by_name.setdefault(name_zh, []).append(entry)
+
+    # 遍历 1025 只宝可梦全部形态反向聚合 holders（同名多 ID 如面影辉映/人马一体均填充）
+    holder_seen: dict[str, set[tuple[int, str, int, bool]]] = {k: set() for k in ab_by_name}
+    for d in all_details:
+        pid = d["id"]
+        padded_id = d["paddedId"]
+        name_zh = d["nameZh"]
+        forms = d.get("forms") or []
+        for f in forms:
+            fkey = f.get("key", "default")
+            fname = f.get("name", name_zh)
+            fmedia = f.get("mediaId", pid)
+            for ab_ref in f.get("abilitiesDetail", []):
+                aname = clean_text(ab_ref.get("name", ""), convert_simp=True)
+                if not aname or aname not in ab_by_name:
+                    continue
+                is_hidden = bool(ab_ref.get("isHidden", False))
+                sig = (pid, fkey, fmedia, is_hidden)
+                if sig in holder_seen[aname]:
+                    continue
+                holder_seen[aname].add(sig)
+                h_obj: dict[str, Any] = {
+                    "id": pid,
+                    "paddedId": padded_id,
+                    "nameZh": name_zh,
+                    "mediaId": fmedia,
+                    "isHidden": is_hidden,
+                }
+                if fkey != "default":
+                    h_obj["formKey"] = fkey
+                    h_obj["formName"] = fname
+                for target_entry in ab_by_name[aname]:
+                    target_entry["holders"].append(h_obj)
+
+    for entry in raw_abilities:
+        entry["holders"].sort(key=lambda h: (h["id"], 0 if not h["isHidden"] else 1, h["mediaId"]))
+
+    raw_abilities.sort(key=lambda a: a["id"])
+    return raw_abilities
+
+
+# ---------------------------------------------------------------------------
 # 多进程 worker 状态
 # ---------------------------------------------------------------------------
 _WORKER_ZIM: Archive | None = None
 _WORKER_NAME_MAP: dict[str, int] = {}
+_WORKER_POKEAPI_ALL: list[dict[str, Any]] = []
 
 
-def _init_worker(zim_path: str, name_map: dict[str, int]) -> None:
-    global _WORKER_ZIM, _WORKER_NAME_MAP
+def _init_worker(zim_path: str, name_map: dict[str, int], pokeapi_all: list[dict[str, Any]]) -> None:
+    global _WORKER_ZIM, _WORKER_NAME_MAP, _WORKER_POKEAPI_ALL
     _WORKER_ZIM = Archive(zim_path)
     _WORKER_NAME_MAP = name_map
+    _WORKER_POKEAPI_ALL = pokeapi_all
 
 
 def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -2184,6 +3098,62 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
         self_types=base_item["types"],
     )
 
+    # 6.5 多形态完整信息框抽取与 PokeAPI mediaId 四层映射
+    forms = extract_all_forms(
+        content=content,
+        base_item=base_item,
+        default_infobox=infobox,
+        pokeapi_catalog_all=_WORKER_POKEAPI_ALL,
+        base_stats_sets=base_stats_sets,
+        type_eff_sets=type_eff_sets,
+        evo_forms=evolution["forms"],
+    )
+
+    # 聚合全部形态去重特性（过滤“无”/空占位）
+    all_abilities: list[str] = []
+    for ab in infobox["abilities"]:
+        if ab and ab not in ("无", "暂无", "—", "-") and ab not in all_abilities:
+            all_abilities.append(ab)
+    for f in forms:
+        for ab_ref in f.get("abilitiesDetail", []):
+            aname = clean_text(ab_ref.get("name", ""), convert_simp=True)
+            if aname and aname not in ("无", "暂无", "—", "-") and aname not in all_abilities:
+                all_abilities.append(aname)
+
+    # 为 regionalForms 关联 formKey 与 mediaId
+    enriched_regional_forms: list[dict[str, Any]] = []
+    regional_form_profiles = [f for f in forms if f.get("kind") == "regional"]
+    for rf in regional_forms:
+        rf_out: dict[str, Any] = {"name": rf["name"], "types": rf["types"]}
+        rf_norm = rf["name"].replace("的样子", "").replace("（", "").replace("）", "").replace(" ", "")
+        best_match = None
+        for fp in regional_form_profiles:
+            fp_norm = fp["name"].replace(base_item["nameZh"], "").replace("的样子", "").replace("（", "").replace("）", "").replace(" ", "")
+            if fp_norm and (fp_norm == rf_norm or fp_norm in rf_norm or rf_norm in fp_norm):
+                best_match = fp
+                break
+        if best_match is None:
+            # 再看区域关键词
+            for reg_kw in ("阿罗拉", "伽勒尔", "洗翠", "帕底亚", "斗战", "火炽", "水澜"):
+                if reg_kw in rf["name"]:
+                    for fp in regional_form_profiles:
+                        if reg_kw in fp["name"]:
+                            best_match = fp
+                            break
+                    if best_match:
+                        break
+        if best_match is not None:
+            rf_out["formKey"] = best_match["key"]
+            if best_match.get("hasDistinctMedia"):
+                rf_out["mediaId"] = best_match["mediaId"]
+        enriched_regional_forms.append(rf_out)
+
+    form_media_ids = sorted({
+        int(f["mediaId"])
+        for f in forms
+        if f.get("hasDistinctMedia") and isinstance(f.get("mediaId"), int) and f["mediaId"] > 1025
+    })
+
     # 7. 分世代招式表（优先读独立子页，缺失则兜底主页面）
     moves_by_gen: dict[str, dict[str, Any]] = {}
     for g in range(orig_gen, 10):
@@ -2227,11 +3197,13 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
         "originRegion": base_item["originRegion"],
         "types": base_item["types"],
         "category": infobox["category"],
-        "abilities": infobox["abilities"],
+        "abilities": all_abilities,
         "tags": tags,
-        "regionalForms": regional_forms,
+        "regionalForms": enriched_regional_forms,
         "regionalDex": infobox["regionalDex"],
         "baseStats": primary_stats,
+        "formCount": len(forms),
+        "formMediaIds": form_media_ids,
     }
 
     detail_item: dict[str, Any] = {
@@ -2266,6 +3238,7 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
         },
         "movesByGen": moves_by_gen,
         "lore": lore,
+        "forms": forms,
     }
     return index_item, detail_item
 
@@ -2400,6 +3373,11 @@ def main() -> None:
     if len(base_items) != 1025:
         raise RuntimeError(f"预期 1025 只宝可梦，实际解析出 {len(base_items)} 只")
 
+    pokeapi_catalog_all: list[dict[str, Any]] = []
+    if POKEAPI_FORMS_CATALOG_PATH.exists():
+        pokeapi_catalog_all = json.loads(POKEAPI_FORMS_CATALOG_PATH.read_text(encoding="utf-8"))
+        print(f"[extract] 已加载 PokeAPI 多形态目录: {len(pokeapi_catalog_all)} 个 (id>1025)")
+
     # 写出目录准备
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
     OUT_POKEMON_DIR.mkdir(parents=True, exist_ok=True)
@@ -2411,6 +3389,7 @@ def main() -> None:
 
     print(f"[extract] 开始并发抽取 {len(target_items)} 只（workers={workers}）...")
     index_list: list[dict[str, Any]] = []
+    all_details: list[dict[str, Any]] = []
     counts_by_gen: dict[str, int] = {str(g): 0 for g in range(1, 10)}
     cov = {
         "baseStats": 0,
@@ -2431,12 +3410,13 @@ def main() -> None:
     with ProcessPoolExecutor(
         max_workers=workers,
         initializer=_init_worker,
-        initargs=(str(ZIM_PATH), name_map),
+        initargs=(str(ZIM_PATH), name_map, pokeapi_catalog_all),
     ) as pool:
         for i, (idx_item, det_item) in enumerate(pool.map(_process_one, target_items, chunksize=16), start=1):
             out_file = OUT_POKEMON_DIR / f"{idx_item['paddedId']}.json"
             out_file.write_text(json.dumps(det_item, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             index_list.append(idx_item)
+            all_details.append(det_item)
             counts_by_gen[str(idx_item["generation"])] += 1
 
             if idx_item["baseStats"]["total"] > 0:
@@ -2471,7 +3451,48 @@ def main() -> None:
                 print(f"[extract] 进度 {i}/{len(target_items)} ({elapsed:.1f}s)")
 
     index_list.sort(key=lambda x: x["id"])
+    all_details.sort(key=lambda x: x["id"])
     OUT_INDEX_PATH.write_text(json.dumps(index_list, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    # 写出 forms-media-ids.json
+    multi_form_species_count = 0
+    extra_forms_count = 0
+    form_media_items: list[dict[str, Any]] = []
+    form_media_ids_set: set[int] = set()
+    for d in all_details:
+        forms = d.get("forms") or []
+        if len(forms) > 1:
+            multi_form_species_count += 1
+            extra_forms_count += len(forms) - 1
+        for f in forms:
+            mid = f.get("mediaId")
+            if f.get("hasDistinctMedia") and isinstance(mid, int) and mid > 1025:
+                if mid not in form_media_ids_set:
+                    form_media_ids_set.add(mid)
+                    form_media_items.append({
+                        "mediaId": mid,
+                        "pokemonId": d["id"],
+                        "paddedId": d["paddedId"],
+                        "nameZh": d["nameZh"],
+                        "formKey": f["key"],
+                        "formName": f["name"],
+                        "pokeapiSlug": f.get("pokeapiSlug", ""),
+                    })
+    form_media_items.sort(key=lambda x: x["mediaId"])
+    now_iso = datetime.now(timezone.utc).isoformat()
+    forms_media_payload = {
+        "generatedAt": now_iso,
+        "count": len(form_media_items),
+        "mediaIds": sorted(form_media_ids_set),
+        "items": form_media_items,
+    }
+    OUT_FORMS_MEDIA_PATH.write_text(json.dumps(forms_media_payload, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 抽取全部特性词条并写出 abilities.json
+    print("[extract] 开始抽取全量特性百科（特性列表 + 独立词条 + 反向聚合 holders）...")
+    abilities_list = extract_all_abilities(zim, all_details)
+    OUT_ABILITIES_PATH.write_text(json.dumps(abilities_list, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"[extract] 特性百科抽取完成: {len(abilities_list)} 条 -> {OUT_ABILITIES_PATH}")
 
     total = len(index_list)
     coverage_report: dict[str, Any] = {}
@@ -2483,13 +3504,17 @@ def main() -> None:
         "archiveDate": ARCHIVE_DATE,
         "total": total,
         "countsByGen": counts_by_gen,
-        "generatedAt": datetime.now(timezone.utc).isoformat(),
+        "generatedAt": now_iso,
+        "abilitiesCount": len(abilities_list),
+        "multiFormSpeciesCount": multi_form_species_count,
+        "extraFormsCount": extra_forms_count,
+        "mappedFormMediaCount": len(form_media_ids_set),
         "coverage": coverage_report,
     }
     OUT_META_PATH.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
     elapsed = time.perf_counter() - t0
-    print(f"[extract] 全部完成！数量={total}，耗时={elapsed:.2f}s")
+    print(f"[extract] 全部完成！数量={total}，多形态物种={multi_form_species_count}，额外形态={extra_forms_count}，已映射 mediaId={len(form_media_ids_set)}，特性={len(abilities_list)}，耗时={elapsed:.2f}s")
     print(f"[extract] 世代分布: {counts_by_gen}")
     print(f"[extract] 覆盖率: {json.dumps(coverage_report, ensure_ascii=False)}")
 

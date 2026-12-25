@@ -17,6 +17,13 @@ import { IMAGE_VARIANTS, IMAGE_VARIANT_NAMES, hasValidMediaMagic } from '../shar
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
 const DEFAULT_ZIP = path.join(ROOT_DIR, 'packs', 'pokemon-all-images-gen1-9.zip')
+const FORMS_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'forms-media-ids.json')
+const SPOT_FORM_IDS = [10242, 10034, 10035, 10196, 10103, 10001, 10008, 10273, 10276]
+const BASE_REQUIRED_VARIANTS = [
+  'artwork', 'artwork-shiny', 'home', 'home-shiny',
+  'sprite-gen1', 'sprite-gen2', 'sprite-gen3', 'sprite-gen4',
+  'sprite-gen5', 'sprite-gen6', 'sprite-gen7', 'sprite-gen8',
+]
 
 const SIG_EOCD = 0x06054b50
 const SIG_ZIP64_LOCATOR = 0x07064b50
@@ -183,7 +190,12 @@ async function main() {
 
     const mediaEntries = []
     const variantCounts = {}
+    const baseVariantCounts = {}
+    const formVariantCounts = {}
+    const artworkIds = new Set()
+    const entryByKey = new Map()
     let totalRawBytes = 0
+    let formFilesTotal = 0
     for (const e of entries) {
       if (e.name === 'manifest.json' || e.name.endsWith('/')) continue
       const m = e.name.match(/^image\/([a-z0-9-]+)\/([1-9]\d*)\.(png|gif|webp)$/)
@@ -192,27 +204,72 @@ async function main() {
         process.exit(1)
       }
       const v = m[1]
+      const idNum = Number.parseInt(m[2], 10)
       variantCounts[v] = (variantCounts[v] || 0) + 1
+      if (idNum <= 1025) {
+        baseVariantCounts[v] = (baseVariantCounts[v] || 0) + 1
+      } else {
+        formVariantCounts[v] = (formVariantCounts[v] || 0) + 1
+        formFilesTotal += 1
+      }
+      if (v === 'artwork') artworkIds.add(idNum)
+      entryByKey.set(`${v}/${idNum}`, e)
       totalRawBytes += e.uncompSize
       mediaEntries.push(e)
     }
 
     console.log('-'.repeat(68))
-    console.log(`变体统计（总图片=${mediaEntries.length}，原始大小=${formatBytes(totalRawBytes)}）:`)
+    console.log(`变体统计（总图片=${mediaEntries.length}，其中多形态=${formFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`)
     for (const v of IMAGE_VARIANT_NAMES) {
-      const cnt = variantCounts[v] || 0
+      const baseCnt = baseVariantCounts[v] || 0
+      const formCnt = formVariantCounts[v] || 0
       const maxId = IMAGE_VARIANTS[v].maxId
-      console.log(`  ${v.padEnd(16)} ${String(cnt).padStart(4)} / ${String(maxId).padStart(4)} (${((cnt / maxId) * 100).toFixed(1)}%)`)
+      const formNote = formCnt > 0 ? `  [+多形态 ${formCnt}]` : ''
+      console.log(`  ${v.padEnd(16)} 基础 ${String(baseCnt).padStart(4)}/${String(maxId).padStart(4)} (${((baseCnt / maxId) * 100).toFixed(1)}%)${formNote}`)
     }
 
-    // 校验核心 artwork 覆盖 1025/1025
     const errors = []
-    if ((variantCounts.artwork || 0) < 1025) {
-      errors.push(`artwork 覆盖不足: ${variantCounts.artwork || 0}/1025`)
+    for (const rv of BASE_REQUIRED_VARIANTS) {
+      const maxId = IMAGE_VARIANTS[rv].maxId
+      if ((baseVariantCounts[rv] || 0) < maxId) {
+        errors.push(`基础必齐变体 ${rv} 覆盖不足: ${baseVariantCounts[rv] || 0}/${maxId}`)
+      }
     }
-    if ((variantCounts['artwork-shiny'] || 0) < 1025) {
-      errors.push(`artwork-shiny 覆盖不足: ${variantCounts['artwork-shiny'] || 0}/1025`)
+
+    // 校验多形态 artwork 覆盖率与必抽 9 个形态 ID
+    if (fs.existsSync(FORMS_MEDIA_PATH)) {
+      const fm = JSON.parse(await fsp.readFile(FORMS_MEDIA_PATH, 'utf8'))
+      const fmIds = (fm.mediaIds || []).filter((x) => Number.isInteger(x) && x > 1025)
+      const presentFormArtwork = fmIds.filter((x) => artworkIds.has(x))
+      const missingFormArtwork = fmIds.filter((x) => !artworkIds.has(x))
+      console.log('-'.repeat(68))
+      console.log(
+        `多形态 artwork 覆盖: ${presentFormArtwork.length}/${fmIds.length} (${((presentFormArtwork.length / Math.max(1, fmIds.length)) * 100).toFixed(2)}%)` +
+        (missingFormArtwork.length ? ` | 缺失: ${missingFormArtwork.slice(0, 15).join(', ')}` : ''),
+      )
+      if (manifest.includesForms !== true) {
+        errors.push('manifest.includesForms 未设为 true')
+      }
     }
+
+    // 重点形态 ID 魔数抽检
+    let spotOk = 0
+    const spotDetails = []
+    for (const sid of SPOT_FORM_IDS) {
+      const ent = entryByKey.get(`artwork/${sid}`)
+      if (!ent) {
+        errors.push(`必抽多形态官图缺失: artwork/${sid}`)
+        continue
+      }
+      const buf = await readEntryBuffer(fh, ent)
+      if (buf.length >= 32 && hasValidMediaMagic('image', buf)) {
+        spotOk += 1
+        spotDetails.push(`${sid}(${formatBytes(buf.length)})`)
+      } else {
+        errors.push(`必抽多形态魔数失败: artwork/${sid} (${buf.length}B)`)
+      }
+    }
+    console.log(`重点形态 artwork 魔数抽检: ${spotOk}/${SPOT_FORM_IDS.length} -> ${spotDetails.join(', ')}`)
 
     // 3. 随机抽检 20 张图片魔数有效且 >= 32B
     const sampleSize = Math.min(20, mediaEntries.length)

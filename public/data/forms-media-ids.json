@@ -1,0 +1,2778 @@
+{
+  "generatedAt": "2026-12-25T05:46:41.202938+00:00",
+  "count": 277,
+  "mediaIds": [
+    10001,
+    10002,
+    10003,
+    10004,
+    10005,
+    10006,
+    10007,
+    10008,
+    10009,
+    10010,
+    10011,
+    10012,
+    10013,
+    10014,
+    10015,
+    10016,
+    10017,
+    10018,
+    10019,
+    10020,
+    10021,
+    10022,
+    10023,
+    10024,
+    10025,
+    10026,
+    10027,
+    10028,
+    10029,
+    10030,
+    10031,
+    10032,
+    10033,
+    10034,
+    10035,
+    10036,
+    10037,
+    10038,
+    10039,
+    10040,
+    10041,
+    10042,
+    10043,
+    10044,
+    10045,
+    10046,
+    10047,
+    10048,
+    10049,
+    10050,
+    10051,
+    10052,
+    10053,
+    10054,
+    10055,
+    10056,
+    10057,
+    10058,
+    10059,
+    10060,
+    10061,
+    10062,
+    10063,
+    10064,
+    10065,
+    10066,
+    10067,
+    10068,
+    10069,
+    10070,
+    10071,
+    10072,
+    10073,
+    10074,
+    10075,
+    10076,
+    10077,
+    10078,
+    10079,
+    10082,
+    10086,
+    10087,
+    10088,
+    10089,
+    10090,
+    10091,
+    10092,
+    10094,
+    10100,
+    10101,
+    10102,
+    10103,
+    10104,
+    10105,
+    10106,
+    10107,
+    10108,
+    10109,
+    10110,
+    10111,
+    10112,
+    10113,
+    10114,
+    10115,
+    10116,
+    10120,
+    10123,
+    10124,
+    10125,
+    10126,
+    10127,
+    10136,
+    10143,
+    10147,
+    10151,
+    10152,
+    10155,
+    10156,
+    10157,
+    10158,
+    10159,
+    10161,
+    10162,
+    10163,
+    10164,
+    10165,
+    10166,
+    10167,
+    10168,
+    10169,
+    10170,
+    10171,
+    10172,
+    10173,
+    10174,
+    10175,
+    10176,
+    10177,
+    10178,
+    10179,
+    10180,
+    10181,
+    10182,
+    10183,
+    10184,
+    10185,
+    10186,
+    10187,
+    10188,
+    10189,
+    10190,
+    10191,
+    10192,
+    10193,
+    10194,
+    10195,
+    10196,
+    10197,
+    10198,
+    10199,
+    10200,
+    10201,
+    10202,
+    10203,
+    10204,
+    10205,
+    10206,
+    10207,
+    10208,
+    10209,
+    10210,
+    10211,
+    10212,
+    10213,
+    10214,
+    10215,
+    10216,
+    10217,
+    10218,
+    10219,
+    10220,
+    10221,
+    10222,
+    10223,
+    10224,
+    10225,
+    10226,
+    10227,
+    10229,
+    10230,
+    10231,
+    10232,
+    10233,
+    10234,
+    10235,
+    10236,
+    10237,
+    10238,
+    10239,
+    10240,
+    10241,
+    10242,
+    10243,
+    10244,
+    10245,
+    10246,
+    10247,
+    10248,
+    10249,
+    10250,
+    10251,
+    10252,
+    10253,
+    10254,
+    10255,
+    10256,
+    10257,
+    10258,
+    10259,
+    10260,
+    10261,
+    10262,
+    10263,
+    10272,
+    10273,
+    10274,
+    10275,
+    10276,
+    10277,
+    10278,
+    10279,
+    10280,
+    10281,
+    10282,
+    10283,
+    10284,
+    10285,
+    10286,
+    10287,
+    10288,
+    10289,
+    10290,
+    10291,
+    10292,
+    10293,
+    10294,
+    10295,
+    10296,
+    10297,
+    10298,
+    10299,
+    10300,
+    10301,
+    10302,
+    10303,
+    10304,
+    10305,
+    10306,
+    10307,
+    10308,
+    10309,
+    10310,
+    10311,
+    10312,
+    10313,
+    10314,
+    10315,
+    10316,
+    10317,
+    10318,
+    10319,
+    10320,
+    10321,
+    10322,
+    10323,
+    10324,
+    10325
+  ],
+  "items": [
+    {
+      "mediaId": 10001,
+      "pokemonId": 386,
+      "paddedId": "0386",
+      "nameZh": "代欧奇希斯",
+      "formKey": "attack",
+      "formName": "攻击形态",
+      "pokeapiSlug": "deoxys-attack"
+    },
+    {
+      "mediaId": 10002,
+      "pokemonId": 386,
+      "paddedId": "0386",
+      "nameZh": "代欧奇希斯",
+      "formKey": "defense",
+      "formName": "防御形态",
+      "pokeapiSlug": "deoxys-defense"
+    },
+    {
+      "mediaId": 10003,
+      "pokemonId": 386,
+      "paddedId": "0386",
+      "nameZh": "代欧奇希斯",
+      "formKey": "speed",
+      "formName": "速度形态",
+      "pokeapiSlug": "deoxys-speed"
+    },
+    {
+      "mediaId": 10004,
+      "pokemonId": 413,
+      "paddedId": "0413",
+      "nameZh": "结草贵妇",
+      "formKey": "sandy",
+      "formName": "砂土蓑衣",
+      "pokeapiSlug": "wormadam-sandy"
+    },
+    {
+      "mediaId": 10005,
+      "pokemonId": 413,
+      "paddedId": "0413",
+      "nameZh": "结草贵妇",
+      "formKey": "trash",
+      "formName": "垃圾蓑衣",
+      "pokeapiSlug": "wormadam-trash"
+    },
+    {
+      "mediaId": 10006,
+      "pokemonId": 492,
+      "paddedId": "0492",
+      "nameZh": "谢米",
+      "formKey": "sky",
+      "formName": "天空形态",
+      "pokeapiSlug": "shaymin-sky"
+    },
+    {
+      "mediaId": 10007,
+      "pokemonId": 487,
+      "paddedId": "0487",
+      "nameZh": "骑拉帝纳",
+      "formKey": "origin",
+      "formName": "起源形态",
+      "pokeapiSlug": "giratina-origin"
+    },
+    {
+      "mediaId": 10008,
+      "pokemonId": 479,
+      "paddedId": "0479",
+      "nameZh": "洛托姆",
+      "formKey": "heat",
+      "formName": "加热洛托姆",
+      "pokeapiSlug": "rotom-heat"
+    },
+    {
+      "mediaId": 10009,
+      "pokemonId": 479,
+      "paddedId": "0479",
+      "nameZh": "洛托姆",
+      "formKey": "wash",
+      "formName": "清洗洛托姆",
+      "pokeapiSlug": "rotom-wash"
+    },
+    {
+      "mediaId": 10010,
+      "pokemonId": 479,
+      "paddedId": "0479",
+      "nameZh": "洛托姆",
+      "formKey": "frost",
+      "formName": "结冰洛托姆",
+      "pokeapiSlug": "rotom-frost"
+    },
+    {
+      "mediaId": 10011,
+      "pokemonId": 479,
+      "paddedId": "0479",
+      "nameZh": "洛托姆",
+      "formKey": "fan",
+      "formName": "旋转洛托姆",
+      "pokeapiSlug": "rotom-fan"
+    },
+    {
+      "mediaId": 10012,
+      "pokemonId": 479,
+      "paddedId": "0479",
+      "nameZh": "洛托姆",
+      "formKey": "mow",
+      "formName": "切割洛托姆",
+      "pokeapiSlug": "rotom-mow"
+    },
+    {
+      "mediaId": 10013,
+      "pokemonId": 351,
+      "paddedId": "0351",
+      "nameZh": "飘浮泡泡",
+      "formKey": "sunny",
+      "formName": "太阳的样子",
+      "pokeapiSlug": "castform-sunny"
+    },
+    {
+      "mediaId": 10014,
+      "pokemonId": 351,
+      "paddedId": "0351",
+      "nameZh": "飘浮泡泡",
+      "formKey": "rainy",
+      "formName": "雨水的样子",
+      "pokeapiSlug": "castform-rainy"
+    },
+    {
+      "mediaId": 10015,
+      "pokemonId": 351,
+      "paddedId": "0351",
+      "nameZh": "飘浮泡泡",
+      "formKey": "snowy",
+      "formName": "雪云的样子",
+      "pokeapiSlug": "castform-snowy"
+    },
+    {
+      "mediaId": 10016,
+      "pokemonId": 550,
+      "paddedId": "0550",
+      "nameZh": "野蛮鲈鱼",
+      "formKey": "blue-striped",
+      "formName": "蓝条紋的样子",
+      "pokeapiSlug": "basculin-blue-striped"
+    },
+    {
+      "mediaId": 10017,
+      "pokemonId": 555,
+      "paddedId": "0555",
+      "nameZh": "达摩狒狒",
+      "formKey": "zen",
+      "formName": "达摩狒狒 （达摩模式）",
+      "pokeapiSlug": "darmanitan-zen"
+    },
+    {
+      "mediaId": 10018,
+      "pokemonId": 648,
+      "paddedId": "0648",
+      "nameZh": "美洛耶塔",
+      "formKey": "pirouette",
+      "formName": "舞步形态",
+      "pokeapiSlug": "meloetta-pirouette"
+    },
+    {
+      "mediaId": 10019,
+      "pokemonId": 641,
+      "paddedId": "0641",
+      "nameZh": "龙卷云",
+      "formKey": "therian",
+      "formName": "灵兽形态",
+      "pokeapiSlug": "tornadus-therian"
+    },
+    {
+      "mediaId": 10020,
+      "pokemonId": 642,
+      "paddedId": "0642",
+      "nameZh": "雷电云",
+      "formKey": "therian",
+      "formName": "灵兽形态",
+      "pokeapiSlug": "thundurus-therian"
+    },
+    {
+      "mediaId": 10021,
+      "pokemonId": 645,
+      "paddedId": "0645",
+      "nameZh": "土地云",
+      "formKey": "therian",
+      "formName": "灵兽形态",
+      "pokeapiSlug": "landorus-therian"
+    },
+    {
+      "mediaId": 10022,
+      "pokemonId": 646,
+      "paddedId": "0646",
+      "nameZh": "酋雷姆",
+      "formKey": "black",
+      "formName": "暗黑酋雷姆",
+      "pokeapiSlug": "kyurem-black"
+    },
+    {
+      "mediaId": 10023,
+      "pokemonId": 646,
+      "paddedId": "0646",
+      "nameZh": "酋雷姆",
+      "formKey": "white",
+      "formName": "焰白酋雷姆",
+      "pokeapiSlug": "kyurem-white"
+    },
+    {
+      "mediaId": 10024,
+      "pokemonId": 647,
+      "paddedId": "0647",
+      "nameZh": "凯路迪欧",
+      "formKey": "resolute",
+      "formName": "觉悟的样子",
+      "pokeapiSlug": "keldeo-resolute"
+    },
+    {
+      "mediaId": 10025,
+      "pokemonId": 678,
+      "paddedId": "0678",
+      "nameZh": "超能妙喵",
+      "formKey": "female",
+      "formName": "雌性的样子",
+      "pokeapiSlug": "meowstic-female"
+    },
+    {
+      "mediaId": 10026,
+      "pokemonId": 681,
+      "paddedId": "0681",
+      "nameZh": "坚盾剑怪",
+      "formKey": "blade",
+      "formName": "刀剑形态",
+      "pokeapiSlug": "aegislash-blade"
+    },
+    {
+      "mediaId": 10027,
+      "pokemonId": 710,
+      "paddedId": "0710",
+      "nameZh": "南瓜精",
+      "formKey": "small",
+      "formName": "小颗种",
+      "pokeapiSlug": "pumpkaboo-small"
+    },
+    {
+      "mediaId": 10028,
+      "pokemonId": 710,
+      "paddedId": "0710",
+      "nameZh": "南瓜精",
+      "formKey": "large",
+      "formName": "大颗种",
+      "pokeapiSlug": "pumpkaboo-large"
+    },
+    {
+      "mediaId": 10029,
+      "pokemonId": 710,
+      "paddedId": "0710",
+      "nameZh": "南瓜精",
+      "formKey": "super",
+      "formName": "巨颗种",
+      "pokeapiSlug": "pumpkaboo-super"
+    },
+    {
+      "mediaId": 10030,
+      "pokemonId": 711,
+      "paddedId": "0711",
+      "nameZh": "南瓜怪人",
+      "formKey": "small",
+      "formName": "小颗种",
+      "pokeapiSlug": "gourgeist-small"
+    },
+    {
+      "mediaId": 10031,
+      "pokemonId": 711,
+      "paddedId": "0711",
+      "nameZh": "南瓜怪人",
+      "formKey": "large",
+      "formName": "大颗种",
+      "pokeapiSlug": "gourgeist-large"
+    },
+    {
+      "mediaId": 10032,
+      "pokemonId": 711,
+      "paddedId": "0711",
+      "nameZh": "南瓜怪人",
+      "formKey": "super",
+      "formName": "巨颗种",
+      "pokeapiSlug": "gourgeist-super"
+    },
+    {
+      "mediaId": 10033,
+      "pokemonId": 3,
+      "paddedId": "0003",
+      "nameZh": "妙蛙花",
+      "formKey": "mega",
+      "formName": "超级妙蛙花",
+      "pokeapiSlug": "venusaur-mega"
+    },
+    {
+      "mediaId": 10034,
+      "pokemonId": 6,
+      "paddedId": "0006",
+      "nameZh": "喷火龙",
+      "formKey": "mega-x",
+      "formName": "超级喷火龙X",
+      "pokeapiSlug": "charizard-mega-x"
+    },
+    {
+      "mediaId": 10035,
+      "pokemonId": 6,
+      "paddedId": "0006",
+      "nameZh": "喷火龙",
+      "formKey": "mega-y",
+      "formName": "超级喷火龙Y",
+      "pokeapiSlug": "charizard-mega-y"
+    },
+    {
+      "mediaId": 10036,
+      "pokemonId": 9,
+      "paddedId": "0009",
+      "nameZh": "水箭龟",
+      "formKey": "mega",
+      "formName": "超级水箭龟",
+      "pokeapiSlug": "blastoise-mega"
+    },
+    {
+      "mediaId": 10037,
+      "pokemonId": 65,
+      "paddedId": "0065",
+      "nameZh": "胡地",
+      "formKey": "mega",
+      "formName": "超级胡地",
+      "pokeapiSlug": "alakazam-mega"
+    },
+    {
+      "mediaId": 10038,
+      "pokemonId": 94,
+      "paddedId": "0094",
+      "nameZh": "耿鬼",
+      "formKey": "mega",
+      "formName": "超级耿鬼",
+      "pokeapiSlug": "gengar-mega"
+    },
+    {
+      "mediaId": 10039,
+      "pokemonId": 115,
+      "paddedId": "0115",
+      "nameZh": "袋兽",
+      "formKey": "mega",
+      "formName": "超级袋兽",
+      "pokeapiSlug": "kangaskhan-mega"
+    },
+    {
+      "mediaId": 10040,
+      "pokemonId": 127,
+      "paddedId": "0127",
+      "nameZh": "凯罗斯",
+      "formKey": "mega",
+      "formName": "超级凱罗斯",
+      "pokeapiSlug": "pinsir-mega"
+    },
+    {
+      "mediaId": 10041,
+      "pokemonId": 130,
+      "paddedId": "0130",
+      "nameZh": "暴鲤龙",
+      "formKey": "mega",
+      "formName": "超级暴鲤龙",
+      "pokeapiSlug": "gyarados-mega"
+    },
+    {
+      "mediaId": 10042,
+      "pokemonId": 142,
+      "paddedId": "0142",
+      "nameZh": "化石翼龙",
+      "formKey": "mega",
+      "formName": "超级化石翼龙",
+      "pokeapiSlug": "aerodactyl-mega"
+    },
+    {
+      "mediaId": 10043,
+      "pokemonId": 150,
+      "paddedId": "0150",
+      "nameZh": "超梦",
+      "formKey": "mega-x",
+      "formName": "超级超梦X",
+      "pokeapiSlug": "mewtwo-mega-x"
+    },
+    {
+      "mediaId": 10044,
+      "pokemonId": 150,
+      "paddedId": "0150",
+      "nameZh": "超梦",
+      "formKey": "mega-y",
+      "formName": "超级超梦Y",
+      "pokeapiSlug": "mewtwo-mega-y"
+    },
+    {
+      "mediaId": 10045,
+      "pokemonId": 181,
+      "paddedId": "0181",
+      "nameZh": "电龙",
+      "formKey": "mega",
+      "formName": "超级电龙",
+      "pokeapiSlug": "ampharos-mega"
+    },
+    {
+      "mediaId": 10046,
+      "pokemonId": 212,
+      "paddedId": "0212",
+      "nameZh": "巨钳螳螂",
+      "formKey": "mega",
+      "formName": "超级巨钳螳螂",
+      "pokeapiSlug": "scizor-mega"
+    },
+    {
+      "mediaId": 10047,
+      "pokemonId": 214,
+      "paddedId": "0214",
+      "nameZh": "赫拉克罗斯",
+      "formKey": "mega",
+      "formName": "超级赫拉克罗斯",
+      "pokeapiSlug": "heracross-mega"
+    },
+    {
+      "mediaId": 10048,
+      "pokemonId": 229,
+      "paddedId": "0229",
+      "nameZh": "黑鲁加",
+      "formKey": "mega",
+      "formName": "超级黑鲁加",
+      "pokeapiSlug": "houndoom-mega"
+    },
+    {
+      "mediaId": 10049,
+      "pokemonId": 248,
+      "paddedId": "0248",
+      "nameZh": "班基拉斯",
+      "formKey": "mega",
+      "formName": "超级班基拉斯",
+      "pokeapiSlug": "tyranitar-mega"
+    },
+    {
+      "mediaId": 10050,
+      "pokemonId": 257,
+      "paddedId": "0257",
+      "nameZh": "火焰鸡",
+      "formKey": "mega",
+      "formName": "超级火焰鸡",
+      "pokeapiSlug": "blaziken-mega"
+    },
+    {
+      "mediaId": 10051,
+      "pokemonId": 282,
+      "paddedId": "0282",
+      "nameZh": "沙奈朵",
+      "formKey": "mega",
+      "formName": "超级沙奈朵",
+      "pokeapiSlug": "gardevoir-mega"
+    },
+    {
+      "mediaId": 10052,
+      "pokemonId": 303,
+      "paddedId": "0303",
+      "nameZh": "大嘴娃",
+      "formKey": "mega",
+      "formName": "超级大嘴娃",
+      "pokeapiSlug": "mawile-mega"
+    },
+    {
+      "mediaId": 10053,
+      "pokemonId": 306,
+      "paddedId": "0306",
+      "nameZh": "波士可多拉",
+      "formKey": "mega",
+      "formName": "超级波士可多拉",
+      "pokeapiSlug": "aggron-mega"
+    },
+    {
+      "mediaId": 10054,
+      "pokemonId": 308,
+      "paddedId": "0308",
+      "nameZh": "恰雷姆",
+      "formKey": "mega",
+      "formName": "超级恰雷姆",
+      "pokeapiSlug": "medicham-mega"
+    },
+    {
+      "mediaId": 10055,
+      "pokemonId": 310,
+      "paddedId": "0310",
+      "nameZh": "雷电兽",
+      "formKey": "mega",
+      "formName": "超级雷电兽",
+      "pokeapiSlug": "manectric-mega"
+    },
+    {
+      "mediaId": 10056,
+      "pokemonId": 354,
+      "paddedId": "0354",
+      "nameZh": "诅咒娃娃",
+      "formKey": "mega",
+      "formName": "超级诅咒娃娃",
+      "pokeapiSlug": "banette-mega"
+    },
+    {
+      "mediaId": 10057,
+      "pokemonId": 359,
+      "paddedId": "0359",
+      "nameZh": "阿勃梭鲁",
+      "formKey": "mega",
+      "formName": "超级阿勃梭鲁",
+      "pokeapiSlug": "absol-mega"
+    },
+    {
+      "mediaId": 10058,
+      "pokemonId": 445,
+      "paddedId": "0445",
+      "nameZh": "烈咬陆鲨",
+      "formKey": "mega",
+      "formName": "超级烈咬陆鲨",
+      "pokeapiSlug": "garchomp-mega"
+    },
+    {
+      "mediaId": 10059,
+      "pokemonId": 448,
+      "paddedId": "0448",
+      "nameZh": "路卡利欧",
+      "formKey": "mega",
+      "formName": "超级路卡利欧",
+      "pokeapiSlug": "lucario-mega"
+    },
+    {
+      "mediaId": 10060,
+      "pokemonId": 460,
+      "paddedId": "0460",
+      "nameZh": "暴雪王",
+      "formKey": "mega",
+      "formName": "超级暴雪王",
+      "pokeapiSlug": "abomasnow-mega"
+    },
+    {
+      "mediaId": 10061,
+      "pokemonId": 670,
+      "paddedId": "0670",
+      "nameZh": "花叶蒂",
+      "formKey": "eternal",
+      "formName": "永恒之花",
+      "pokeapiSlug": "floette-eternal"
+    },
+    {
+      "mediaId": 10062,
+      "pokemonId": 380,
+      "paddedId": "0380",
+      "nameZh": "拉帝亚斯",
+      "formKey": "mega",
+      "formName": "超级拉帝亚斯",
+      "pokeapiSlug": "latias-mega"
+    },
+    {
+      "mediaId": 10063,
+      "pokemonId": 381,
+      "paddedId": "0381",
+      "nameZh": "拉帝欧斯",
+      "formKey": "mega",
+      "formName": "超级拉帝欧斯",
+      "pokeapiSlug": "latios-mega"
+    },
+    {
+      "mediaId": 10064,
+      "pokemonId": 260,
+      "paddedId": "0260",
+      "nameZh": "巨沼怪",
+      "formKey": "mega",
+      "formName": "超级巨沼怪",
+      "pokeapiSlug": "swampert-mega"
+    },
+    {
+      "mediaId": 10065,
+      "pokemonId": 254,
+      "paddedId": "0254",
+      "nameZh": "蜥蜴王",
+      "formKey": "mega",
+      "formName": "超级蜥蜴王",
+      "pokeapiSlug": "sceptile-mega"
+    },
+    {
+      "mediaId": 10066,
+      "pokemonId": 302,
+      "paddedId": "0302",
+      "nameZh": "勾魂眼",
+      "formKey": "mega",
+      "formName": "超级勾魂眼",
+      "pokeapiSlug": "sableye-mega"
+    },
+    {
+      "mediaId": 10067,
+      "pokemonId": 334,
+      "paddedId": "0334",
+      "nameZh": "七夕青鸟",
+      "formKey": "mega",
+      "formName": "超级七夕青鸟",
+      "pokeapiSlug": "altaria-mega"
+    },
+    {
+      "mediaId": 10068,
+      "pokemonId": 475,
+      "paddedId": "0475",
+      "nameZh": "艾路雷朵",
+      "formKey": "mega",
+      "formName": "超级艾路雷朵",
+      "pokeapiSlug": "gallade-mega"
+    },
+    {
+      "mediaId": 10069,
+      "pokemonId": 531,
+      "paddedId": "0531",
+      "nameZh": "差不多娃娃",
+      "formKey": "mega",
+      "formName": "超级差不多娃娃",
+      "pokeapiSlug": "audino-mega"
+    },
+    {
+      "mediaId": 10070,
+      "pokemonId": 319,
+      "paddedId": "0319",
+      "nameZh": "巨牙鲨",
+      "formKey": "mega",
+      "formName": "超级巨牙鲨",
+      "pokeapiSlug": "sharpedo-mega"
+    },
+    {
+      "mediaId": 10071,
+      "pokemonId": 80,
+      "paddedId": "0080",
+      "nameZh": "呆壳兽",
+      "formKey": "mega",
+      "formName": "超级呆壳兽",
+      "pokeapiSlug": "slowbro-mega"
+    },
+    {
+      "mediaId": 10072,
+      "pokemonId": 208,
+      "paddedId": "0208",
+      "nameZh": "大钢蛇",
+      "formKey": "mega",
+      "formName": "超级大钢蛇",
+      "pokeapiSlug": "steelix-mega"
+    },
+    {
+      "mediaId": 10073,
+      "pokemonId": 18,
+      "paddedId": "0018",
+      "nameZh": "大比鸟",
+      "formKey": "mega",
+      "formName": "超级大比鸟",
+      "pokeapiSlug": "pidgeot-mega"
+    },
+    {
+      "mediaId": 10074,
+      "pokemonId": 362,
+      "paddedId": "0362",
+      "nameZh": "冰鬼护",
+      "formKey": "mega",
+      "formName": "超级冰鬼护",
+      "pokeapiSlug": "glalie-mega"
+    },
+    {
+      "mediaId": 10075,
+      "pokemonId": 719,
+      "paddedId": "0719",
+      "nameZh": "蒂安希",
+      "formKey": "mega",
+      "formName": "超级蒂安希",
+      "pokeapiSlug": "diancie-mega"
+    },
+    {
+      "mediaId": 10076,
+      "pokemonId": 376,
+      "paddedId": "0376",
+      "nameZh": "巨金怪",
+      "formKey": "mega",
+      "formName": "超级巨金怪",
+      "pokeapiSlug": "metagross-mega"
+    },
+    {
+      "mediaId": 10077,
+      "pokemonId": 382,
+      "paddedId": "0382",
+      "nameZh": "盖欧卡",
+      "formKey": "primal",
+      "formName": "原始盖欧卡",
+      "pokeapiSlug": "kyogre-primal"
+    },
+    {
+      "mediaId": 10078,
+      "pokemonId": 383,
+      "paddedId": "0383",
+      "nameZh": "固拉多",
+      "formKey": "primal",
+      "formName": "原始固拉多",
+      "pokeapiSlug": "groudon-primal"
+    },
+    {
+      "mediaId": 10079,
+      "pokemonId": 384,
+      "paddedId": "0384",
+      "nameZh": "烈空坐",
+      "formKey": "mega",
+      "formName": "超级烈空坐",
+      "pokeapiSlug": "rayquaza-mega"
+    },
+    {
+      "mediaId": 10082,
+      "pokemonId": 25,
+      "paddedId": "0025",
+      "nameZh": "皮卡丘",
+      "formKey": "pop-star",
+      "formName": "换装皮卡丘",
+      "pokeapiSlug": "pikachu-pop-star"
+    },
+    {
+      "mediaId": 10086,
+      "pokemonId": 720,
+      "paddedId": "0720",
+      "nameZh": "胡帕",
+      "formKey": "unbound",
+      "formName": "解放胡帕",
+      "pokeapiSlug": "hoopa-unbound"
+    },
+    {
+      "mediaId": 10087,
+      "pokemonId": 323,
+      "paddedId": "0323",
+      "nameZh": "喷火驼",
+      "formKey": "mega",
+      "formName": "超级喷火驼",
+      "pokeapiSlug": "camerupt-mega"
+    },
+    {
+      "mediaId": 10088,
+      "pokemonId": 428,
+      "paddedId": "0428",
+      "nameZh": "长耳兔",
+      "formKey": "mega",
+      "formName": "超级长耳兔",
+      "pokeapiSlug": "lopunny-mega"
+    },
+    {
+      "mediaId": 10089,
+      "pokemonId": 373,
+      "paddedId": "0373",
+      "nameZh": "暴飞龙",
+      "formKey": "mega",
+      "formName": "超级暴飞龙",
+      "pokeapiSlug": "salamence-mega"
+    },
+    {
+      "mediaId": 10090,
+      "pokemonId": 15,
+      "paddedId": "0015",
+      "nameZh": "大针蜂",
+      "formKey": "mega",
+      "formName": "超级大针蜂",
+      "pokeapiSlug": "beedrill-mega"
+    },
+    {
+      "mediaId": 10091,
+      "pokemonId": 19,
+      "paddedId": "0019",
+      "nameZh": "小拉达",
+      "formKey": "alola",
+      "formName": "阿罗拉小拉达",
+      "pokeapiSlug": "rattata-alola"
+    },
+    {
+      "mediaId": 10092,
+      "pokemonId": 20,
+      "paddedId": "0020",
+      "nameZh": "拉达",
+      "formKey": "alola",
+      "formName": "阿罗拉拉达",
+      "pokeapiSlug": "raticate-alola"
+    },
+    {
+      "mediaId": 10094,
+      "pokemonId": 25,
+      "paddedId": "0025",
+      "nameZh": "皮卡丘",
+      "formKey": "original-cap",
+      "formName": "戴着帽子的皮卡丘",
+      "pokeapiSlug": "pikachu-original-cap"
+    },
+    {
+      "mediaId": 10100,
+      "pokemonId": 26,
+      "paddedId": "0026",
+      "nameZh": "雷丘",
+      "formKey": "alola",
+      "formName": "阿罗拉雷丘",
+      "pokeapiSlug": "raichu-alola"
+    },
+    {
+      "mediaId": 10101,
+      "pokemonId": 27,
+      "paddedId": "0027",
+      "nameZh": "穿山鼠",
+      "formKey": "alola",
+      "formName": "阿罗拉穿山鼠",
+      "pokeapiSlug": "sandshrew-alola"
+    },
+    {
+      "mediaId": 10102,
+      "pokemonId": 28,
+      "paddedId": "0028",
+      "nameZh": "穿山王",
+      "formKey": "alola",
+      "formName": "阿罗拉穿山王",
+      "pokeapiSlug": "sandslash-alola"
+    },
+    {
+      "mediaId": 10103,
+      "pokemonId": 37,
+      "paddedId": "0037",
+      "nameZh": "六尾",
+      "formKey": "alola",
+      "formName": "阿罗拉六尾",
+      "pokeapiSlug": "vulpix-alola"
+    },
+    {
+      "mediaId": 10104,
+      "pokemonId": 38,
+      "paddedId": "0038",
+      "nameZh": "九尾",
+      "formKey": "alola",
+      "formName": "阿罗拉九尾",
+      "pokeapiSlug": "ninetales-alola"
+    },
+    {
+      "mediaId": 10105,
+      "pokemonId": 50,
+      "paddedId": "0050",
+      "nameZh": "地鼠",
+      "formKey": "alola",
+      "formName": "阿罗拉地鼠",
+      "pokeapiSlug": "diglett-alola"
+    },
+    {
+      "mediaId": 10106,
+      "pokemonId": 51,
+      "paddedId": "0051",
+      "nameZh": "三地鼠",
+      "formKey": "alola",
+      "formName": "阿罗拉三地鼠",
+      "pokeapiSlug": "dugtrio-alola"
+    },
+    {
+      "mediaId": 10107,
+      "pokemonId": 52,
+      "paddedId": "0052",
+      "nameZh": "喵喵",
+      "formKey": "alola",
+      "formName": "阿罗拉喵喵",
+      "pokeapiSlug": "meowth-alola"
+    },
+    {
+      "mediaId": 10108,
+      "pokemonId": 53,
+      "paddedId": "0053",
+      "nameZh": "猫老大",
+      "formKey": "alola",
+      "formName": "阿罗拉猫老大",
+      "pokeapiSlug": "persian-alola"
+    },
+    {
+      "mediaId": 10109,
+      "pokemonId": 74,
+      "paddedId": "0074",
+      "nameZh": "小拳石",
+      "formKey": "alola",
+      "formName": "阿罗拉小拳石",
+      "pokeapiSlug": "geodude-alola"
+    },
+    {
+      "mediaId": 10110,
+      "pokemonId": 75,
+      "paddedId": "0075",
+      "nameZh": "隆隆石",
+      "formKey": "alola",
+      "formName": "阿罗拉隆隆石",
+      "pokeapiSlug": "graveler-alola"
+    },
+    {
+      "mediaId": 10111,
+      "pokemonId": 76,
+      "paddedId": "0076",
+      "nameZh": "隆隆岩",
+      "formKey": "alola",
+      "formName": "阿罗拉隆隆岩",
+      "pokeapiSlug": "golem-alola"
+    },
+    {
+      "mediaId": 10112,
+      "pokemonId": 88,
+      "paddedId": "0088",
+      "nameZh": "臭泥",
+      "formKey": "alola",
+      "formName": "阿罗拉臭泥",
+      "pokeapiSlug": "grimer-alola"
+    },
+    {
+      "mediaId": 10113,
+      "pokemonId": 89,
+      "paddedId": "0089",
+      "nameZh": "臭臭泥",
+      "formKey": "alola",
+      "formName": "阿罗拉臭臭泥",
+      "pokeapiSlug": "muk-alola"
+    },
+    {
+      "mediaId": 10114,
+      "pokemonId": 103,
+      "paddedId": "0103",
+      "nameZh": "椰蛋树",
+      "formKey": "alola",
+      "formName": "阿罗拉椰蛋树",
+      "pokeapiSlug": "exeggutor-alola"
+    },
+    {
+      "mediaId": 10115,
+      "pokemonId": 105,
+      "paddedId": "0105",
+      "nameZh": "嘎啦嘎啦",
+      "formKey": "alola",
+      "formName": "阿罗拉嘎啦嘎啦",
+      "pokeapiSlug": "marowak-alola"
+    },
+    {
+      "mediaId": 10116,
+      "pokemonId": 658,
+      "paddedId": "0658",
+      "nameZh": "甲贺忍蛙",
+      "formKey": "battle-bond",
+      "formName": "牵绊变身甲贺忍蛙",
+      "pokeapiSlug": "greninja-battle-bond"
+    },
+    {
+      "mediaId": 10120,
+      "pokemonId": 718,
+      "paddedId": "0718",
+      "nameZh": "基格尔德",
+      "formKey": "complete",
+      "formName": "完全体形态",
+      "pokeapiSlug": "zygarde-complete"
+    },
+    {
+      "mediaId": 10123,
+      "pokemonId": 741,
+      "paddedId": "0741",
+      "nameZh": "花舞鸟",
+      "formKey": "pom-pom",
+      "formName": "啪滋啪滋风格",
+      "pokeapiSlug": "oricorio-pom-pom"
+    },
+    {
+      "mediaId": 10124,
+      "pokemonId": 741,
+      "paddedId": "0741",
+      "nameZh": "花舞鸟",
+      "formKey": "pau",
+      "formName": "呼拉呼拉风格",
+      "pokeapiSlug": "oricorio-pau"
+    },
+    {
+      "mediaId": 10125,
+      "pokemonId": 741,
+      "paddedId": "0741",
+      "nameZh": "花舞鸟",
+      "formKey": "sensu",
+      "formName": "轻盈轻盈风格",
+      "pokeapiSlug": "oricorio-sensu"
+    },
+    {
+      "mediaId": 10126,
+      "pokemonId": 745,
+      "paddedId": "0745",
+      "nameZh": "鬃岩狼人",
+      "formKey": "midnight",
+      "formName": "黑夜的样子",
+      "pokeapiSlug": "lycanroc-midnight"
+    },
+    {
+      "mediaId": 10127,
+      "pokemonId": 746,
+      "paddedId": "0746",
+      "nameZh": "弱丁鱼",
+      "formKey": "school",
+      "formName": "鱼群的样子",
+      "pokeapiSlug": "wishiwashi-school"
+    },
+    {
+      "mediaId": 10136,
+      "pokemonId": 774,
+      "paddedId": "0774",
+      "nameZh": "小陨星",
+      "formKey": "red",
+      "formName": "核心",
+      "pokeapiSlug": "minior-red"
+    },
+    {
+      "mediaId": 10143,
+      "pokemonId": 778,
+      "paddedId": "0778",
+      "nameZh": "谜拟Ｑ",
+      "formKey": "busted",
+      "formName": "现形的样子",
+      "pokeapiSlug": "mimikyu-busted"
+    },
+    {
+      "mediaId": 10147,
+      "pokemonId": 801,
+      "paddedId": "0801",
+      "nameZh": "玛机雅娜",
+      "formKey": "original",
+      "formName": "500年前的颜色",
+      "pokeapiSlug": "magearna-original"
+    },
+    {
+      "mediaId": 10151,
+      "pokemonId": 744,
+      "paddedId": "0744",
+      "nameZh": "岩狗狗",
+      "formKey": "own-tempo",
+      "formName": "特殊岩狗狗",
+      "pokeapiSlug": "rockruff-own-tempo"
+    },
+    {
+      "mediaId": 10152,
+      "pokemonId": 745,
+      "paddedId": "0745",
+      "nameZh": "鬃岩狼人",
+      "formKey": "dusk",
+      "formName": "黄昏的样子",
+      "pokeapiSlug": "lycanroc-dusk"
+    },
+    {
+      "mediaId": 10155,
+      "pokemonId": 800,
+      "paddedId": "0800",
+      "nameZh": "奈克洛兹玛",
+      "formKey": "dusk",
+      "formName": "黄昏之鬃",
+      "pokeapiSlug": "necrozma-dusk"
+    },
+    {
+      "mediaId": 10156,
+      "pokemonId": 800,
+      "paddedId": "0800",
+      "nameZh": "奈克洛兹玛",
+      "formKey": "dawn",
+      "formName": "拂曉之翼",
+      "pokeapiSlug": "necrozma-dawn"
+    },
+    {
+      "mediaId": 10157,
+      "pokemonId": 800,
+      "paddedId": "0800",
+      "nameZh": "奈克洛兹玛",
+      "formKey": "ultra",
+      "formName": "究极奈克洛兹玛",
+      "pokeapiSlug": "necrozma-ultra"
+    },
+    {
+      "mediaId": 10158,
+      "pokemonId": 25,
+      "paddedId": "0025",
+      "nameZh": "皮卡丘",
+      "formKey": "starter",
+      "formName": "搭档皮卡丘",
+      "pokeapiSlug": "pikachu-starter"
+    },
+    {
+      "mediaId": 10159,
+      "pokemonId": 133,
+      "paddedId": "0133",
+      "nameZh": "伊布",
+      "formKey": "starter",
+      "formName": "搭档伊布",
+      "pokeapiSlug": "eevee-starter"
+    },
+    {
+      "mediaId": 10161,
+      "pokemonId": 52,
+      "paddedId": "0052",
+      "nameZh": "喵喵",
+      "formKey": "galar",
+      "formName": "伽勒尔喵喵",
+      "pokeapiSlug": "meowth-galar"
+    },
+    {
+      "mediaId": 10162,
+      "pokemonId": 77,
+      "paddedId": "0077",
+      "nameZh": "小火马",
+      "formKey": "galar",
+      "formName": "伽勒尔小火马",
+      "pokeapiSlug": "ponyta-galar"
+    },
+    {
+      "mediaId": 10163,
+      "pokemonId": 78,
+      "paddedId": "0078",
+      "nameZh": "烈焰马",
+      "formKey": "galar",
+      "formName": "伽勒尔烈焰马",
+      "pokeapiSlug": "rapidash-galar"
+    },
+    {
+      "mediaId": 10164,
+      "pokemonId": 79,
+      "paddedId": "0079",
+      "nameZh": "呆呆兽",
+      "formKey": "galar",
+      "formName": "伽勒尔呆呆兽",
+      "pokeapiSlug": "slowpoke-galar"
+    },
+    {
+      "mediaId": 10165,
+      "pokemonId": 80,
+      "paddedId": "0080",
+      "nameZh": "呆壳兽",
+      "formKey": "galar",
+      "formName": "伽勒尔呆壳兽",
+      "pokeapiSlug": "slowbro-galar"
+    },
+    {
+      "mediaId": 10166,
+      "pokemonId": 83,
+      "paddedId": "0083",
+      "nameZh": "大葱鸭",
+      "formKey": "galar",
+      "formName": "伽勒尔大葱鸭",
+      "pokeapiSlug": "farfetchd-galar"
+    },
+    {
+      "mediaId": 10167,
+      "pokemonId": 110,
+      "paddedId": "0110",
+      "nameZh": "双弹瓦斯",
+      "formKey": "galar",
+      "formName": "伽勒尔双弹瓦斯",
+      "pokeapiSlug": "weezing-galar"
+    },
+    {
+      "mediaId": 10168,
+      "pokemonId": 122,
+      "paddedId": "0122",
+      "nameZh": "魔墙人偶",
+      "formKey": "galar",
+      "formName": "伽勒尔魔墙人偶",
+      "pokeapiSlug": "mr-mime-galar"
+    },
+    {
+      "mediaId": 10169,
+      "pokemonId": 144,
+      "paddedId": "0144",
+      "nameZh": "急冻鸟",
+      "formKey": "galar",
+      "formName": "伽勒尔急冻鸟",
+      "pokeapiSlug": "articuno-galar"
+    },
+    {
+      "mediaId": 10170,
+      "pokemonId": 145,
+      "paddedId": "0145",
+      "nameZh": "闪电鸟",
+      "formKey": "galar",
+      "formName": "伽勒尔闪电鸟",
+      "pokeapiSlug": "zapdos-galar"
+    },
+    {
+      "mediaId": 10171,
+      "pokemonId": 146,
+      "paddedId": "0146",
+      "nameZh": "火焰鸟",
+      "formKey": "galar",
+      "formName": "伽勒尔火焰鸟",
+      "pokeapiSlug": "moltres-galar"
+    },
+    {
+      "mediaId": 10172,
+      "pokemonId": 199,
+      "paddedId": "0199",
+      "nameZh": "呆呆王",
+      "formKey": "galar",
+      "formName": "伽勒尔呆呆王",
+      "pokeapiSlug": "slowking-galar"
+    },
+    {
+      "mediaId": 10173,
+      "pokemonId": 222,
+      "paddedId": "0222",
+      "nameZh": "太阳珊瑚",
+      "formKey": "galar",
+      "formName": "伽勒尔太阳珊瑚",
+      "pokeapiSlug": "corsola-galar"
+    },
+    {
+      "mediaId": 10174,
+      "pokemonId": 263,
+      "paddedId": "0263",
+      "nameZh": "蛇纹熊",
+      "formKey": "galar",
+      "formName": "伽勒尔蛇纹熊",
+      "pokeapiSlug": "zigzagoon-galar"
+    },
+    {
+      "mediaId": 10175,
+      "pokemonId": 264,
+      "paddedId": "0264",
+      "nameZh": "直冲熊",
+      "formKey": "galar",
+      "formName": "伽勒尔直冲熊",
+      "pokeapiSlug": "linoone-galar"
+    },
+    {
+      "mediaId": 10176,
+      "pokemonId": 554,
+      "paddedId": "0554",
+      "nameZh": "火红不倒翁",
+      "formKey": "galar",
+      "formName": "伽勒尔火红不倒翁",
+      "pokeapiSlug": "darumaka-galar"
+    },
+    {
+      "mediaId": 10177,
+      "pokemonId": 555,
+      "paddedId": "0555",
+      "nameZh": "达摩狒狒",
+      "formKey": "galar-standard",
+      "formName": "伽勒尔达摩狒狒 （普通模式）",
+      "pokeapiSlug": "darmanitan-galar-standard"
+    },
+    {
+      "mediaId": 10178,
+      "pokemonId": 555,
+      "paddedId": "0555",
+      "nameZh": "达摩狒狒",
+      "formKey": "galar-zen",
+      "formName": "伽勒尔达摩狒狒 （达摩模式）",
+      "pokeapiSlug": "darmanitan-galar-zen"
+    },
+    {
+      "mediaId": 10179,
+      "pokemonId": 562,
+      "paddedId": "0562",
+      "nameZh": "哭哭面具",
+      "formKey": "galar",
+      "formName": "伽勒尔哭哭面具",
+      "pokeapiSlug": "yamask-galar"
+    },
+    {
+      "mediaId": 10180,
+      "pokemonId": 618,
+      "paddedId": "0618",
+      "nameZh": "泥巴鱼",
+      "formKey": "galar",
+      "formName": "伽勒尔泥巴鱼",
+      "pokeapiSlug": "stunfisk-galar"
+    },
+    {
+      "mediaId": 10181,
+      "pokemonId": 718,
+      "paddedId": "0718",
+      "nameZh": "基格尔德",
+      "formKey": "10",
+      "formName": "10％形态",
+      "pokeapiSlug": "zygarde-10"
+    },
+    {
+      "mediaId": 10182,
+      "pokemonId": 845,
+      "paddedId": "0845",
+      "nameZh": "古月鸟",
+      "formKey": "gulping",
+      "formName": "一口吞的样子",
+      "pokeapiSlug": "cramorant-gulping"
+    },
+    {
+      "mediaId": 10183,
+      "pokemonId": 845,
+      "paddedId": "0845",
+      "nameZh": "古月鸟",
+      "formKey": "gorging",
+      "formName": "大口吞的样子",
+      "pokeapiSlug": "cramorant-gorging"
+    },
+    {
+      "mediaId": 10184,
+      "pokemonId": 849,
+      "paddedId": "0849",
+      "nameZh": "颤弦蝾螈",
+      "formKey": "low-key",
+      "formName": "低调的样子",
+      "pokeapiSlug": "toxtricity-low-key"
+    },
+    {
+      "mediaId": 10185,
+      "pokemonId": 875,
+      "paddedId": "0875",
+      "nameZh": "冰砌鹅",
+      "formKey": "noice",
+      "formName": "解冻头",
+      "pokeapiSlug": "eiscue-noice"
+    },
+    {
+      "mediaId": 10186,
+      "pokemonId": 876,
+      "paddedId": "0876",
+      "nameZh": "爱管侍",
+      "formKey": "female",
+      "formName": "雌性的样子",
+      "pokeapiSlug": "indeedee-female"
+    },
+    {
+      "mediaId": 10187,
+      "pokemonId": 877,
+      "paddedId": "0877",
+      "nameZh": "莫鲁贝可",
+      "formKey": "hangry",
+      "formName": "空腹花纹",
+      "pokeapiSlug": "morpeko-hangry"
+    },
+    {
+      "mediaId": 10188,
+      "pokemonId": 888,
+      "paddedId": "0888",
+      "nameZh": "苍响",
+      "formKey": "crowned",
+      "formName": "剑之王",
+      "pokeapiSlug": "zacian-crowned"
+    },
+    {
+      "mediaId": 10189,
+      "pokemonId": 889,
+      "paddedId": "0889",
+      "nameZh": "藏玛然特",
+      "formKey": "crowned",
+      "formName": "盾之王",
+      "pokeapiSlug": "zamazenta-crowned"
+    },
+    {
+      "mediaId": 10190,
+      "pokemonId": 890,
+      "paddedId": "0890",
+      "nameZh": "无极汰那",
+      "formKey": "eternamax",
+      "formName": "无极巨化无极汰那",
+      "pokeapiSlug": "eternatus-eternamax"
+    },
+    {
+      "mediaId": 10191,
+      "pokemonId": 892,
+      "paddedId": "0892",
+      "nameZh": "武道熊师",
+      "formKey": "rapid-strike",
+      "formName": "连击流",
+      "pokeapiSlug": "urshifu-rapid-strike"
+    },
+    {
+      "mediaId": 10192,
+      "pokemonId": 893,
+      "paddedId": "0893",
+      "nameZh": "萨戮德",
+      "formKey": "dada",
+      "formName": "阿爸",
+      "pokeapiSlug": "zarude-dada"
+    },
+    {
+      "mediaId": 10193,
+      "pokemonId": 898,
+      "paddedId": "0898",
+      "nameZh": "蕾冠王",
+      "formKey": "ice",
+      "formName": "骑白马的样子",
+      "pokeapiSlug": "calyrex-ice"
+    },
+    {
+      "mediaId": 10194,
+      "pokemonId": 898,
+      "paddedId": "0898",
+      "nameZh": "蕾冠王",
+      "formKey": "shadow",
+      "formName": "骑黑马的样子",
+      "pokeapiSlug": "calyrex-shadow"
+    },
+    {
+      "mediaId": 10195,
+      "pokemonId": 3,
+      "paddedId": "0003",
+      "nameZh": "妙蛙花",
+      "formKey": "gmax",
+      "formName": "超极巨化妙蛙花",
+      "pokeapiSlug": "venusaur-gmax"
+    },
+    {
+      "mediaId": 10196,
+      "pokemonId": 6,
+      "paddedId": "0006",
+      "nameZh": "喷火龙",
+      "formKey": "gmax",
+      "formName": "超极巨化喷火龙",
+      "pokeapiSlug": "charizard-gmax"
+    },
+    {
+      "mediaId": 10197,
+      "pokemonId": 9,
+      "paddedId": "0009",
+      "nameZh": "水箭龟",
+      "formKey": "gmax",
+      "formName": "超极巨化水箭龟",
+      "pokeapiSlug": "blastoise-gmax"
+    },
+    {
+      "mediaId": 10198,
+      "pokemonId": 12,
+      "paddedId": "0012",
+      "nameZh": "巴大蝶",
+      "formKey": "gmax",
+      "formName": "超极巨化巴大蝶",
+      "pokeapiSlug": "butterfree-gmax"
+    },
+    {
+      "mediaId": 10199,
+      "pokemonId": 25,
+      "paddedId": "0025",
+      "nameZh": "皮卡丘",
+      "formKey": "gmax",
+      "formName": "超极巨化皮卡丘",
+      "pokeapiSlug": "pikachu-gmax"
+    },
+    {
+      "mediaId": 10200,
+      "pokemonId": 52,
+      "paddedId": "0052",
+      "nameZh": "喵喵",
+      "formKey": "gmax",
+      "formName": "超极巨化喵喵",
+      "pokeapiSlug": "meowth-gmax"
+    },
+    {
+      "mediaId": 10201,
+      "pokemonId": 68,
+      "paddedId": "0068",
+      "nameZh": "怪力",
+      "formKey": "gmax",
+      "formName": "超极巨化怪力",
+      "pokeapiSlug": "machamp-gmax"
+    },
+    {
+      "mediaId": 10202,
+      "pokemonId": 94,
+      "paddedId": "0094",
+      "nameZh": "耿鬼",
+      "formKey": "gmax",
+      "formName": "超极巨化耿鬼",
+      "pokeapiSlug": "gengar-gmax"
+    },
+    {
+      "mediaId": 10203,
+      "pokemonId": 99,
+      "paddedId": "0099",
+      "nameZh": "巨钳蟹",
+      "formKey": "gmax",
+      "formName": "超极巨化巨钳蟹",
+      "pokeapiSlug": "kingler-gmax"
+    },
+    {
+      "mediaId": 10204,
+      "pokemonId": 131,
+      "paddedId": "0131",
+      "nameZh": "拉普拉斯",
+      "formKey": "gmax",
+      "formName": "超极巨化拉普拉斯",
+      "pokeapiSlug": "lapras-gmax"
+    },
+    {
+      "mediaId": 10205,
+      "pokemonId": 133,
+      "paddedId": "0133",
+      "nameZh": "伊布",
+      "formKey": "gmax",
+      "formName": "超极巨化伊布",
+      "pokeapiSlug": "eevee-gmax"
+    },
+    {
+      "mediaId": 10206,
+      "pokemonId": 143,
+      "paddedId": "0143",
+      "nameZh": "卡比兽",
+      "formKey": "gmax",
+      "formName": "超极巨化卡比兽",
+      "pokeapiSlug": "snorlax-gmax"
+    },
+    {
+      "mediaId": 10207,
+      "pokemonId": 569,
+      "paddedId": "0569",
+      "nameZh": "灰尘山",
+      "formKey": "gmax",
+      "formName": "超极巨化灰尘山",
+      "pokeapiSlug": "garbodor-gmax"
+    },
+    {
+      "mediaId": 10208,
+      "pokemonId": 809,
+      "paddedId": "0809",
+      "nameZh": "美录梅塔",
+      "formKey": "gmax",
+      "formName": "超极巨化的样子",
+      "pokeapiSlug": "melmetal-gmax"
+    },
+    {
+      "mediaId": 10209,
+      "pokemonId": 812,
+      "paddedId": "0812",
+      "nameZh": "轰擂金刚猩",
+      "formKey": "gmax",
+      "formName": "超极巨化轰擂金刚猩",
+      "pokeapiSlug": "rillaboom-gmax"
+    },
+    {
+      "mediaId": 10210,
+      "pokemonId": 815,
+      "paddedId": "0815",
+      "nameZh": "闪焰王牌",
+      "formKey": "gmax",
+      "formName": "超极巨化闪焰王牌",
+      "pokeapiSlug": "cinderace-gmax"
+    },
+    {
+      "mediaId": 10211,
+      "pokemonId": 818,
+      "paddedId": "0818",
+      "nameZh": "千面避役",
+      "formKey": "gmax",
+      "formName": "超极巨化千面避役",
+      "pokeapiSlug": "inteleon-gmax"
+    },
+    {
+      "mediaId": 10212,
+      "pokemonId": 823,
+      "paddedId": "0823",
+      "nameZh": "钢铠鸦",
+      "formKey": "gmax",
+      "formName": "超极巨化钢铠鸦",
+      "pokeapiSlug": "corviknight-gmax"
+    },
+    {
+      "mediaId": 10213,
+      "pokemonId": 826,
+      "paddedId": "0826",
+      "nameZh": "以欧路普",
+      "formKey": "gmax",
+      "formName": "超极巨化以欧路普",
+      "pokeapiSlug": "orbeetle-gmax"
+    },
+    {
+      "mediaId": 10214,
+      "pokemonId": 834,
+      "paddedId": "0834",
+      "nameZh": "暴噬龟",
+      "formKey": "gmax",
+      "formName": "超极巨化暴噬龟",
+      "pokeapiSlug": "drednaw-gmax"
+    },
+    {
+      "mediaId": 10215,
+      "pokemonId": 839,
+      "paddedId": "0839",
+      "nameZh": "巨炭山",
+      "formKey": "gmax",
+      "formName": "超极巨化巨炭山",
+      "pokeapiSlug": "coalossal-gmax"
+    },
+    {
+      "mediaId": 10216,
+      "pokemonId": 841,
+      "paddedId": "0841",
+      "nameZh": "苹裹龙",
+      "formKey": "gmax",
+      "formName": "超极巨化苹裹龙",
+      "pokeapiSlug": "flapple-gmax"
+    },
+    {
+      "mediaId": 10217,
+      "pokemonId": 842,
+      "paddedId": "0842",
+      "nameZh": "丰蜜龙",
+      "formKey": "gmax",
+      "formName": "超极巨化丰蜜龙",
+      "pokeapiSlug": "appletun-gmax"
+    },
+    {
+      "mediaId": 10218,
+      "pokemonId": 844,
+      "paddedId": "0844",
+      "nameZh": "沙螺蟒",
+      "formKey": "gmax",
+      "formName": "超极巨化沙螺蟒",
+      "pokeapiSlug": "sandaconda-gmax"
+    },
+    {
+      "mediaId": 10219,
+      "pokemonId": 849,
+      "paddedId": "0849",
+      "nameZh": "颤弦蝾螈",
+      "formKey": "amped-gmax",
+      "formName": "超极巨化颤弦蝾螈",
+      "pokeapiSlug": "toxtricity-amped-gmax"
+    },
+    {
+      "mediaId": 10220,
+      "pokemonId": 851,
+      "paddedId": "0851",
+      "nameZh": "焚焰蚣",
+      "formKey": "gmax",
+      "formName": "超极巨化焚焰蚣",
+      "pokeapiSlug": "centiskorch-gmax"
+    },
+    {
+      "mediaId": 10221,
+      "pokemonId": 858,
+      "paddedId": "0858",
+      "nameZh": "布莉姆温",
+      "formKey": "gmax",
+      "formName": "超极巨化布莉姆温",
+      "pokeapiSlug": "hatterene-gmax"
+    },
+    {
+      "mediaId": 10222,
+      "pokemonId": 861,
+      "paddedId": "0861",
+      "nameZh": "长毛巨魔",
+      "formKey": "gmax",
+      "formName": "超极巨化长毛巨魔",
+      "pokeapiSlug": "grimmsnarl-gmax"
+    },
+    {
+      "mediaId": 10223,
+      "pokemonId": 869,
+      "paddedId": "0869",
+      "nameZh": "霜奶仙",
+      "formKey": "gmax",
+      "formName": "超极巨化霜奶仙",
+      "pokeapiSlug": "alcremie-gmax"
+    },
+    {
+      "mediaId": 10224,
+      "pokemonId": 879,
+      "paddedId": "0879",
+      "nameZh": "大王铜象",
+      "formKey": "gmax",
+      "formName": "超极巨化大王铜象",
+      "pokeapiSlug": "copperajah-gmax"
+    },
+    {
+      "mediaId": 10225,
+      "pokemonId": 884,
+      "paddedId": "0884",
+      "nameZh": "铝钢龙",
+      "formKey": "gmax",
+      "formName": "超极巨化铝钢龙",
+      "pokeapiSlug": "duraludon-gmax"
+    },
+    {
+      "mediaId": 10226,
+      "pokemonId": 892,
+      "paddedId": "0892",
+      "nameZh": "武道熊师",
+      "formKey": "single-strike-gmax",
+      "formName": "超极巨化武道熊师 一击流",
+      "pokeapiSlug": "urshifu-single-strike-gmax"
+    },
+    {
+      "mediaId": 10227,
+      "pokemonId": 892,
+      "paddedId": "0892",
+      "nameZh": "武道熊师",
+      "formKey": "rapid-strike-gmax",
+      "formName": "超极巨化武道熊师 连击流",
+      "pokeapiSlug": "urshifu-rapid-strike-gmax"
+    },
+    {
+      "mediaId": 10229,
+      "pokemonId": 58,
+      "paddedId": "0058",
+      "nameZh": "卡蒂狗",
+      "formKey": "hisui",
+      "formName": "洗翠卡蒂狗",
+      "pokeapiSlug": "growlithe-hisui"
+    },
+    {
+      "mediaId": 10230,
+      "pokemonId": 59,
+      "paddedId": "0059",
+      "nameZh": "风速狗",
+      "formKey": "hisui",
+      "formName": "洗翠风速狗",
+      "pokeapiSlug": "arcanine-hisui"
+    },
+    {
+      "mediaId": 10231,
+      "pokemonId": 100,
+      "paddedId": "0100",
+      "nameZh": "霹雳电球",
+      "formKey": "hisui",
+      "formName": "洗翠霹雳电球",
+      "pokeapiSlug": "voltorb-hisui"
+    },
+    {
+      "mediaId": 10232,
+      "pokemonId": 101,
+      "paddedId": "0101",
+      "nameZh": "顽皮雷弹",
+      "formKey": "hisui",
+      "formName": "洗翠顽皮雷弹",
+      "pokeapiSlug": "electrode-hisui"
+    },
+    {
+      "mediaId": 10233,
+      "pokemonId": 157,
+      "paddedId": "0157",
+      "nameZh": "火暴兽",
+      "formKey": "hisui",
+      "formName": "洗翠火暴兽",
+      "pokeapiSlug": "typhlosion-hisui"
+    },
+    {
+      "mediaId": 10234,
+      "pokemonId": 211,
+      "paddedId": "0211",
+      "nameZh": "千针鱼",
+      "formKey": "hisui",
+      "formName": "洗翠千针鱼",
+      "pokeapiSlug": "qwilfish-hisui"
+    },
+    {
+      "mediaId": 10235,
+      "pokemonId": 215,
+      "paddedId": "0215",
+      "nameZh": "狃拉",
+      "formKey": "hisui",
+      "formName": "洗翠狃拉",
+      "pokeapiSlug": "sneasel-hisui"
+    },
+    {
+      "mediaId": 10236,
+      "pokemonId": 503,
+      "paddedId": "0503",
+      "nameZh": "大剑鬼",
+      "formKey": "hisui",
+      "formName": "洗翠大剑鬼",
+      "pokeapiSlug": "samurott-hisui"
+    },
+    {
+      "mediaId": 10237,
+      "pokemonId": 549,
+      "paddedId": "0549",
+      "nameZh": "裙儿小姐",
+      "formKey": "hisui",
+      "formName": "洗翠裙儿小姐",
+      "pokeapiSlug": "lilligant-hisui"
+    },
+    {
+      "mediaId": 10238,
+      "pokemonId": 570,
+      "paddedId": "0570",
+      "nameZh": "索罗亚",
+      "formKey": "hisui",
+      "formName": "洗翠索罗亚",
+      "pokeapiSlug": "zorua-hisui"
+    },
+    {
+      "mediaId": 10239,
+      "pokemonId": 571,
+      "paddedId": "0571",
+      "nameZh": "索罗亚克",
+      "formKey": "hisui",
+      "formName": "洗翠索罗亚克",
+      "pokeapiSlug": "zoroark-hisui"
+    },
+    {
+      "mediaId": 10240,
+      "pokemonId": 628,
+      "paddedId": "0628",
+      "nameZh": "勇士雄鹰",
+      "formKey": "hisui",
+      "formName": "洗翠勇士雄鹰",
+      "pokeapiSlug": "braviary-hisui"
+    },
+    {
+      "mediaId": 10241,
+      "pokemonId": 705,
+      "paddedId": "0705",
+      "nameZh": "黏美儿",
+      "formKey": "hisui",
+      "formName": "洗翠黏美儿",
+      "pokeapiSlug": "sliggoo-hisui"
+    },
+    {
+      "mediaId": 10242,
+      "pokemonId": 706,
+      "paddedId": "0706",
+      "nameZh": "黏美龙",
+      "formKey": "hisui",
+      "formName": "洗翠黏美龙",
+      "pokeapiSlug": "goodra-hisui"
+    },
+    {
+      "mediaId": 10243,
+      "pokemonId": 713,
+      "paddedId": "0713",
+      "nameZh": "冰岩怪",
+      "formKey": "hisui",
+      "formName": "洗翠冰岩怪",
+      "pokeapiSlug": "avalugg-hisui"
+    },
+    {
+      "mediaId": 10244,
+      "pokemonId": 724,
+      "paddedId": "0724",
+      "nameZh": "狙射树枭",
+      "formKey": "hisui",
+      "formName": "洗翠狙射树枭",
+      "pokeapiSlug": "decidueye-hisui"
+    },
+    {
+      "mediaId": 10245,
+      "pokemonId": 483,
+      "paddedId": "0483",
+      "nameZh": "帝牙卢卡",
+      "formKey": "origin",
+      "formName": "起源形态",
+      "pokeapiSlug": "dialga-origin"
+    },
+    {
+      "mediaId": 10246,
+      "pokemonId": 484,
+      "paddedId": "0484",
+      "nameZh": "帕路奇亚",
+      "formKey": "origin",
+      "formName": "起源形态",
+      "pokeapiSlug": "palkia-origin"
+    },
+    {
+      "mediaId": 10247,
+      "pokemonId": 550,
+      "paddedId": "0550",
+      "nameZh": "野蛮鲈鱼",
+      "formKey": "white-striped",
+      "formName": "白条纹的样子",
+      "pokeapiSlug": "basculin-white-striped"
+    },
+    {
+      "mediaId": 10248,
+      "pokemonId": 902,
+      "paddedId": "0902",
+      "nameZh": "幽尾玄鱼",
+      "formKey": "female",
+      "formName": "雌性的样子",
+      "pokeapiSlug": "basculegion-female"
+    },
+    {
+      "mediaId": 10249,
+      "pokemonId": 905,
+      "paddedId": "0905",
+      "nameZh": "眷恋云",
+      "formKey": "therian",
+      "formName": "灵兽形态",
+      "pokeapiSlug": "enamorus-therian"
+    },
+    {
+      "mediaId": 10250,
+      "pokemonId": 128,
+      "paddedId": "0128",
+      "nameZh": "肯泰罗",
+      "formKey": "paldea-combat-breed",
+      "formName": "帕底亚的样子 斗战种",
+      "pokeapiSlug": "tauros-paldea-combat-breed"
+    },
+    {
+      "mediaId": 10251,
+      "pokemonId": 128,
+      "paddedId": "0128",
+      "nameZh": "肯泰罗",
+      "formKey": "paldea-blaze-breed",
+      "formName": "帕底亚的样子 火炽种",
+      "pokeapiSlug": "tauros-paldea-blaze-breed"
+    },
+    {
+      "mediaId": 10252,
+      "pokemonId": 128,
+      "paddedId": "0128",
+      "nameZh": "肯泰罗",
+      "formKey": "paldea-aqua-breed",
+      "formName": "帕底亚的样子 水澜种",
+      "pokeapiSlug": "tauros-paldea-aqua-breed"
+    },
+    {
+      "mediaId": 10253,
+      "pokemonId": 194,
+      "paddedId": "0194",
+      "nameZh": "乌波",
+      "formKey": "paldea",
+      "formName": "帕底亚乌波",
+      "pokeapiSlug": "wooper-paldea"
+    },
+    {
+      "mediaId": 10254,
+      "pokemonId": 916,
+      "paddedId": "0916",
+      "nameZh": "飘香豚",
+      "formKey": "female",
+      "formName": "雌性的样子",
+      "pokeapiSlug": "oinkologne-female"
+    },
+    {
+      "mediaId": 10255,
+      "pokemonId": 982,
+      "paddedId": "0982",
+      "nameZh": "土龙节节",
+      "formKey": "three-segment",
+      "formName": "三节形态",
+      "pokeapiSlug": "dudunsparce-three-segment"
+    },
+    {
+      "mediaId": 10256,
+      "pokemonId": 964,
+      "paddedId": "0964",
+      "nameZh": "海豚侠",
+      "formKey": "hero",
+      "formName": "全能形态",
+      "pokeapiSlug": "palafin-hero"
+    },
+    {
+      "mediaId": 10257,
+      "pokemonId": 925,
+      "paddedId": "0925",
+      "nameZh": "一家鼠",
+      "formKey": "family-of-three",
+      "formName": "四只家庭",
+      "pokeapiSlug": "maushold-family-of-three"
+    },
+    {
+      "mediaId": 10258,
+      "pokemonId": 978,
+      "paddedId": "0978",
+      "nameZh": "米立龙",
+      "formKey": "droopy",
+      "formName": "下垂姿势",
+      "pokeapiSlug": "tatsugiri-droopy"
+    },
+    {
+      "mediaId": 10259,
+      "pokemonId": 978,
+      "paddedId": "0978",
+      "nameZh": "米立龙",
+      "formKey": "stretchy",
+      "formName": "平挺姿势",
+      "pokeapiSlug": "tatsugiri-stretchy"
+    },
+    {
+      "mediaId": 10260,
+      "pokemonId": 931,
+      "paddedId": "0931",
+      "nameZh": "怒鹦哥",
+      "formKey": "blue-plumage",
+      "formName": "蓝羽毛",
+      "pokeapiSlug": "squawkabilly-blue-plumage"
+    },
+    {
+      "mediaId": 10261,
+      "pokemonId": 931,
+      "paddedId": "0931",
+      "nameZh": "怒鹦哥",
+      "formKey": "yellow-plumage",
+      "formName": "黄羽毛",
+      "pokeapiSlug": "squawkabilly-yellow-plumage"
+    },
+    {
+      "mediaId": 10262,
+      "pokemonId": 931,
+      "paddedId": "0931",
+      "nameZh": "怒鹦哥",
+      "formKey": "white-plumage",
+      "formName": "白羽毛",
+      "pokeapiSlug": "squawkabilly-white-plumage"
+    },
+    {
+      "mediaId": 10263,
+      "pokemonId": 999,
+      "paddedId": "0999",
+      "nameZh": "索财灵",
+      "formKey": "roaming",
+      "formName": "徒步形态",
+      "pokeapiSlug": "gimmighoul-roaming"
+    },
+    {
+      "mediaId": 10272,
+      "pokemonId": 901,
+      "paddedId": "0901",
+      "nameZh": "月月熊",
+      "formKey": "bloodmoon",
+      "formName": "赫月",
+      "pokeapiSlug": "ursaluna-bloodmoon"
+    },
+    {
+      "mediaId": 10273,
+      "pokemonId": 1017,
+      "paddedId": "1017",
+      "nameZh": "厄诡椪",
+      "formKey": "wellspring-mask",
+      "formName": "水井面具",
+      "pokeapiSlug": "ogerpon-wellspring-mask"
+    },
+    {
+      "mediaId": 10274,
+      "pokemonId": 1017,
+      "paddedId": "1017",
+      "nameZh": "厄诡椪",
+      "formKey": "hearthflame-mask",
+      "formName": "火灶面具",
+      "pokeapiSlug": "ogerpon-hearthflame-mask"
+    },
+    {
+      "mediaId": 10275,
+      "pokemonId": 1017,
+      "paddedId": "1017",
+      "nameZh": "厄诡椪",
+      "formKey": "cornerstone-mask",
+      "formName": "础石面具",
+      "pokeapiSlug": "ogerpon-cornerstone-mask"
+    },
+    {
+      "mediaId": 10276,
+      "pokemonId": 1024,
+      "paddedId": "1024",
+      "nameZh": "太乐巴戈斯",
+      "formKey": "terastal",
+      "formName": "太晶形态",
+      "pokeapiSlug": "terapagos-terastal"
+    },
+    {
+      "mediaId": 10277,
+      "pokemonId": 1024,
+      "paddedId": "1024",
+      "nameZh": "太乐巴戈斯",
+      "formKey": "stellar",
+      "formName": "星晶形态",
+      "pokeapiSlug": "terapagos-stellar"
+    },
+    {
+      "mediaId": 10278,
+      "pokemonId": 36,
+      "paddedId": "0036",
+      "nameZh": "皮可西",
+      "formKey": "mega",
+      "formName": "超级皮可西",
+      "pokeapiSlug": "clefable-mega"
+    },
+    {
+      "mediaId": 10279,
+      "pokemonId": 71,
+      "paddedId": "0071",
+      "nameZh": "大食花",
+      "formKey": "mega",
+      "formName": "超级大食花",
+      "pokeapiSlug": "victreebel-mega"
+    },
+    {
+      "mediaId": 10280,
+      "pokemonId": 121,
+      "paddedId": "0121",
+      "nameZh": "宝石海星",
+      "formKey": "mega",
+      "formName": "超级宝石海星",
+      "pokeapiSlug": "starmie-mega"
+    },
+    {
+      "mediaId": 10281,
+      "pokemonId": 149,
+      "paddedId": "0149",
+      "nameZh": "快龙",
+      "formKey": "mega",
+      "formName": "超级快龙",
+      "pokeapiSlug": "dragonite-mega"
+    },
+    {
+      "mediaId": 10282,
+      "pokemonId": 154,
+      "paddedId": "0154",
+      "nameZh": "大竺葵",
+      "formKey": "mega",
+      "formName": "超级大竺葵",
+      "pokeapiSlug": "meganium-mega"
+    },
+    {
+      "mediaId": 10283,
+      "pokemonId": 160,
+      "paddedId": "0160",
+      "nameZh": "大力鳄",
+      "formKey": "mega",
+      "formName": "超级大力鳄",
+      "pokeapiSlug": "feraligatr-mega"
+    },
+    {
+      "mediaId": 10284,
+      "pokemonId": 227,
+      "paddedId": "0227",
+      "nameZh": "盔甲鸟",
+      "formKey": "mega",
+      "formName": "超级盔甲鸟",
+      "pokeapiSlug": "skarmory-mega"
+    },
+    {
+      "mediaId": 10285,
+      "pokemonId": 478,
+      "paddedId": "0478",
+      "nameZh": "雪妖女",
+      "formKey": "mega",
+      "formName": "超级雪妖女",
+      "pokeapiSlug": "froslass-mega"
+    },
+    {
+      "mediaId": 10286,
+      "pokemonId": 500,
+      "paddedId": "0500",
+      "nameZh": "炎武王",
+      "formKey": "mega",
+      "formName": "超级炎武王",
+      "pokeapiSlug": "emboar-mega"
+    },
+    {
+      "mediaId": 10287,
+      "pokemonId": 530,
+      "paddedId": "0530",
+      "nameZh": "龙头地鼠",
+      "formKey": "mega",
+      "formName": "超级龙头地鼠",
+      "pokeapiSlug": "excadrill-mega"
+    },
+    {
+      "mediaId": 10288,
+      "pokemonId": 545,
+      "paddedId": "0545",
+      "nameZh": "蜈蚣王",
+      "formKey": "mega",
+      "formName": "超级蜈蚣王",
+      "pokeapiSlug": "scolipede-mega"
+    },
+    {
+      "mediaId": 10289,
+      "pokemonId": 560,
+      "paddedId": "0560",
+      "nameZh": "头巾混混",
+      "formKey": "mega",
+      "formName": "超级头巾混混",
+      "pokeapiSlug": "scrafty-mega"
+    },
+    {
+      "mediaId": 10290,
+      "pokemonId": 604,
+      "paddedId": "0604",
+      "nameZh": "麻麻鳗鱼王",
+      "formKey": "mega",
+      "formName": "超级麻麻鳗鱼王",
+      "pokeapiSlug": "eelektross-mega"
+    },
+    {
+      "mediaId": 10291,
+      "pokemonId": 609,
+      "paddedId": "0609",
+      "nameZh": "水晶灯火灵",
+      "formKey": "mega",
+      "formName": "超级水晶灯火灵",
+      "pokeapiSlug": "chandelure-mega"
+    },
+    {
+      "mediaId": 10292,
+      "pokemonId": 652,
+      "paddedId": "0652",
+      "nameZh": "布里卡隆",
+      "formKey": "mega",
+      "formName": "超级布里卡隆",
+      "pokeapiSlug": "chesnaught-mega"
+    },
+    {
+      "mediaId": 10293,
+      "pokemonId": 655,
+      "paddedId": "0655",
+      "nameZh": "妖火红狐",
+      "formKey": "mega",
+      "formName": "超级妖火红狐",
+      "pokeapiSlug": "delphox-mega"
+    },
+    {
+      "mediaId": 10294,
+      "pokemonId": 658,
+      "paddedId": "0658",
+      "nameZh": "甲贺忍蛙",
+      "formKey": "mega",
+      "formName": "超级甲贺忍蛙",
+      "pokeapiSlug": "greninja-mega"
+    },
+    {
+      "mediaId": 10295,
+      "pokemonId": 668,
+      "paddedId": "0668",
+      "nameZh": "火炎狮",
+      "formKey": "mega",
+      "formName": "超级火炎狮",
+      "pokeapiSlug": "pyroar-mega"
+    },
+    {
+      "mediaId": 10296,
+      "pokemonId": 670,
+      "paddedId": "0670",
+      "nameZh": "花叶蒂",
+      "formKey": "mega",
+      "formName": "超级花叶蒂",
+      "pokeapiSlug": "floette-mega"
+    },
+    {
+      "mediaId": 10297,
+      "pokemonId": 687,
+      "paddedId": "0687",
+      "nameZh": "乌贼王",
+      "formKey": "mega",
+      "formName": "超级乌贼王",
+      "pokeapiSlug": "malamar-mega"
+    },
+    {
+      "mediaId": 10298,
+      "pokemonId": 689,
+      "paddedId": "0689",
+      "nameZh": "龟足巨铠",
+      "formKey": "mega",
+      "formName": "超级龟足巨铠",
+      "pokeapiSlug": "barbaracle-mega"
+    },
+    {
+      "mediaId": 10299,
+      "pokemonId": 691,
+      "paddedId": "0691",
+      "nameZh": "毒藻龙",
+      "formKey": "mega",
+      "formName": "超级毒藻龙",
+      "pokeapiSlug": "dragalge-mega"
+    },
+    {
+      "mediaId": 10300,
+      "pokemonId": 701,
+      "paddedId": "0701",
+      "nameZh": "摔角鹰人",
+      "formKey": "mega",
+      "formName": "超级摔角鹰人",
+      "pokeapiSlug": "hawlucha-mega"
+    },
+    {
+      "mediaId": 10301,
+      "pokemonId": 718,
+      "paddedId": "0718",
+      "nameZh": "基格尔德",
+      "formKey": "mega",
+      "formName": "超级基格尔德",
+      "pokeapiSlug": "zygarde-mega"
+    },
+    {
+      "mediaId": 10302,
+      "pokemonId": 780,
+      "paddedId": "0780",
+      "nameZh": "老翁龙",
+      "formKey": "mega",
+      "formName": "超级老翁龙",
+      "pokeapiSlug": "drampa-mega"
+    },
+    {
+      "mediaId": 10303,
+      "pokemonId": 870,
+      "paddedId": "0870",
+      "nameZh": "列阵兵",
+      "formKey": "mega",
+      "formName": "超级列陣兵",
+      "pokeapiSlug": "falinks-mega"
+    },
+    {
+      "mediaId": 10304,
+      "pokemonId": 26,
+      "paddedId": "0026",
+      "nameZh": "雷丘",
+      "formKey": "mega-x",
+      "formName": "超级雷丘X",
+      "pokeapiSlug": "raichu-mega-x"
+    },
+    {
+      "mediaId": 10305,
+      "pokemonId": 26,
+      "paddedId": "0026",
+      "nameZh": "雷丘",
+      "formKey": "mega-y",
+      "formName": "超级雷丘Y",
+      "pokeapiSlug": "raichu-mega-y"
+    },
+    {
+      "mediaId": 10306,
+      "pokemonId": 358,
+      "paddedId": "0358",
+      "nameZh": "风铃铃",
+      "formKey": "mega",
+      "formName": "超级风铃铃",
+      "pokeapiSlug": "chimecho-mega"
+    },
+    {
+      "mediaId": 10307,
+      "pokemonId": 359,
+      "paddedId": "0359",
+      "nameZh": "阿勃梭鲁",
+      "formKey": "mega-z",
+      "formName": "超级阿勃梭鲁Z",
+      "pokeapiSlug": "absol-mega-z"
+    },
+    {
+      "mediaId": 10308,
+      "pokemonId": 398,
+      "paddedId": "0398",
+      "nameZh": "姆克鹰",
+      "formKey": "mega",
+      "formName": "超级姆克鹰",
+      "pokeapiSlug": "staraptor-mega"
+    },
+    {
+      "mediaId": 10309,
+      "pokemonId": 445,
+      "paddedId": "0445",
+      "nameZh": "烈咬陆鲨",
+      "formKey": "mega-z",
+      "formName": "超级烈咬陆鲨Z",
+      "pokeapiSlug": "garchomp-mega-z"
+    },
+    {
+      "mediaId": 10310,
+      "pokemonId": 448,
+      "paddedId": "0448",
+      "nameZh": "路卡利欧",
+      "formKey": "mega-z",
+      "formName": "超级路卡利欧Z",
+      "pokeapiSlug": "lucario-mega-z"
+    },
+    {
+      "mediaId": 10311,
+      "pokemonId": 485,
+      "paddedId": "0485",
+      "nameZh": "席多蓝恩",
+      "formKey": "mega",
+      "formName": "超级席多蓝恩",
+      "pokeapiSlug": "heatran-mega"
+    },
+    {
+      "mediaId": 10312,
+      "pokemonId": 491,
+      "paddedId": "0491",
+      "nameZh": "达克莱伊",
+      "formKey": "mega",
+      "formName": "超级达克莱伊",
+      "pokeapiSlug": "darkrai-mega"
+    },
+    {
+      "mediaId": 10313,
+      "pokemonId": 623,
+      "paddedId": "0623",
+      "nameZh": "泥偶巨人",
+      "formKey": "mega",
+      "formName": "超级泥偶巨人",
+      "pokeapiSlug": "golurk-mega"
+    },
+    {
+      "mediaId": 10314,
+      "pokemonId": 678,
+      "paddedId": "0678",
+      "nameZh": "超能妙喵",
+      "formKey": "male-mega",
+      "formName": "超级超能妙喵",
+      "pokeapiSlug": "meowstic-male-mega"
+    },
+    {
+      "mediaId": 10315,
+      "pokemonId": 740,
+      "paddedId": "0740",
+      "nameZh": "好胜毛蟹",
+      "formKey": "mega",
+      "formName": "超级好胜毛蟹",
+      "pokeapiSlug": "crabominable-mega"
+    },
+    {
+      "mediaId": 10316,
+      "pokemonId": 768,
+      "paddedId": "0768",
+      "nameZh": "具甲武者",
+      "formKey": "mega",
+      "formName": "超级具甲武者",
+      "pokeapiSlug": "golisopod-mega"
+    },
+    {
+      "mediaId": 10317,
+      "pokemonId": 801,
+      "paddedId": "0801",
+      "nameZh": "玛机雅娜",
+      "formKey": "mega",
+      "formName": "超级玛机雅娜（现在的颜色）",
+      "pokeapiSlug": "magearna-mega"
+    },
+    {
+      "mediaId": 10318,
+      "pokemonId": 801,
+      "paddedId": "0801",
+      "nameZh": "玛机雅娜",
+      "formKey": "original-mega",
+      "formName": "超级玛机雅娜（500年前的颜色）",
+      "pokeapiSlug": "magearna-original-mega"
+    },
+    {
+      "mediaId": 10319,
+      "pokemonId": 807,
+      "paddedId": "0807",
+      "nameZh": "捷拉奥拉",
+      "formKey": "mega",
+      "formName": "超级捷拉奥拉",
+      "pokeapiSlug": "zeraora-mega"
+    },
+    {
+      "mediaId": 10320,
+      "pokemonId": 952,
+      "paddedId": "0952",
+      "nameZh": "狠辣椒",
+      "formKey": "mega",
+      "formName": "超级狠辣椒",
+      "pokeapiSlug": "scovillain-mega"
+    },
+    {
+      "mediaId": 10321,
+      "pokemonId": 970,
+      "paddedId": "0970",
+      "nameZh": "晶光花",
+      "formKey": "mega",
+      "formName": "超级晶光花",
+      "pokeapiSlug": "glimmora-mega"
+    },
+    {
+      "mediaId": 10322,
+      "pokemonId": 978,
+      "paddedId": "0978",
+      "nameZh": "米立龙",
+      "formKey": "curly-mega",
+      "formName": "超级米立龙（上弓姿势）",
+      "pokeapiSlug": "tatsugiri-curly-mega"
+    },
+    {
+      "mediaId": 10323,
+      "pokemonId": 978,
+      "paddedId": "0978",
+      "nameZh": "米立龙",
+      "formKey": "droopy-mega",
+      "formName": "超级米立龙（下垂姿势）",
+      "pokeapiSlug": "tatsugiri-droopy-mega"
+    },
+    {
+      "mediaId": 10324,
+      "pokemonId": 978,
+      "paddedId": "0978",
+      "nameZh": "米立龙",
+      "formKey": "stretchy-mega",
+      "formName": "超级米立龙（平挺姿势）",
+      "pokeapiSlug": "tatsugiri-stretchy-mega"
+    },
+    {
+      "mediaId": 10325,
+      "pokemonId": 998,
+      "paddedId": "0998",
+      "nameZh": "戟脊龙",
+      "formKey": "mega",
+      "formName": "超级戟脊龙",
+      "pokeapiSlug": "baxcalibur-mega"
+    }
+  ]
+}

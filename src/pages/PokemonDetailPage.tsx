@@ -37,6 +37,7 @@ import { usePokedexIndex, usePokemonDetail } from '@/hooks/usePokedexData'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { padPokemonId } from '@/lib/dataLoader'
 import { getProgressSnapshot } from '@/lib/storage'
+import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 const MIN_DEX_ID = 1
 const MAX_DEX_ID = 1025
@@ -76,6 +77,52 @@ function resolveTabParam(raw: string | null): DetailTabKey {
   return 'profile'
 }
 
+function buildFallbackForm(detail: PokemonDetail): PokemonFormProfile {
+  return {
+    key: 'default',
+    name: '默认形态',
+    kind: 'default',
+    mediaId: detail.id,
+    hasDistinctMedia: true,
+    types: detail.types ?? ['一般'],
+    category: detail.category || '',
+    abilitiesDetail: detail.profile?.abilitiesDetail ?? [],
+    height: detail.profile?.height || '',
+    weight: detail.profile?.weight || '',
+    bodyShape: detail.profile?.bodyShape || '',
+    color: detail.profile?.color || '',
+    catchRate: detail.profile?.catchRate || '',
+    genderRatio: detail.profile?.genderRatio || '',
+    eggGroups: detail.profile?.eggGroups ?? [],
+    hatchCycles: detail.profile?.hatchCycles || '',
+    expAt100: detail.profile?.expAt100 || '',
+    evYield: detail.profile?.evYield || '',
+    baseStatsIndex: 0,
+    typeEffIndex: 0,
+  }
+}
+
+function resolveForms(detail: PokemonDetail | null): PokemonFormProfile[] {
+  if (!detail) return []
+  const raw = detail.forms ?? []
+  if (raw.length === 0) return [buildFallbackForm(detail)]
+  return raw.map((form, idx) => ({
+    ...form,
+    key: form.key || (idx === 0 ? 'default' : `form-${idx}`),
+    name: form.name || (idx === 0 ? '默认形态' : `形态 ${idx + 1}`),
+    kind: form.kind || (idx === 0 ? 'default' : 'form'),
+    mediaId:
+      typeof form.mediaId === 'number' && Number.isFinite(form.mediaId) && form.mediaId > 0
+        ? form.mediaId
+        : detail.id,
+    hasDistinctMedia: typeof form.hasDistinctMedia === 'boolean' ? form.hasDistinctMedia : true,
+    types: form.types?.length ? form.types : detail.types ?? ['一般'],
+    category: form.category || detail.category || '',
+    abilitiesDetail:
+      form.abilitiesDetail?.length ? form.abilitiesDetail : detail.profile?.abilitiesDetail ?? [],
+  }))
+}
+
 export default function PokemonDetailPage() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
@@ -98,11 +145,33 @@ export default function PokemonDetailPage() {
   } = useTrainerProgress()
 
   const activeTab = resolveTabParam(searchParams.get('tab'))
+  const formParam = searchParams.get('form')
+
+  const forms = useMemo(() => resolveForms(detail), [detail])
+  const activeForm = useMemo<PokemonFormProfile | null>(() => {
+    if (forms.length === 0) return null
+    if (formParam) {
+      const matched = forms.find((f) => f.key === formParam)
+      if (matched) return matched
+    }
+    return forms[0]
+  }, [forms, formParam])
 
   const setActiveTab = (next: DetailTabKey) => {
     const params = new URLSearchParams(searchParams)
     if (next === 'profile') params.delete('tab')
     else params.set('tab', next)
+    setSearchParams(params, { replace: true })
+  }
+
+  const handleSelectForm = (nextFormKey: string) => {
+    const params = new URLSearchParams(searchParams)
+    const defaultKey = forms[0]?.key ?? 'default'
+    if (!nextFormKey || nextFormKey === defaultKey || nextFormKey === 'default') {
+      params.delete('form')
+    } else {
+      params.set('form', nextFormKey)
+    }
     setSearchParams(params, { replace: true })
   }
 
@@ -394,11 +463,17 @@ export default function PokemonDetailPage() {
         </div>
       )}
 
-      {!loading && !error && detail && (
+      {!loading && !error && detail && activeForm && (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,410px)_minmax(0,1fr)] xl:gap-5">
           {/* 左侧：主观测视窗（桌面端吸附随屏） */}
           <div className="lg:sticky lg:top-4">
-            <HeroViewport key={detail.id} detail={detail} />
+            <HeroViewport
+              key={detail.id}
+              detail={detail}
+              forms={forms}
+              activeForm={activeForm}
+              onSelectForm={handleSelectForm}
+            />
           </div>
 
           {/* 右侧：7 标签深度资料区 */}
@@ -519,12 +594,34 @@ export default function PokemonDetailPage() {
               aria-live="polite"
               className="min-w-0 rounded-[26px] border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4 sm:p-5"
             >
-              {activeTab === 'profile' && <ProfileTab detail={detail} />}
-              {activeTab === 'distribution' && <DistributionTab detail={detail} />}
-              {activeTab === 'evolution' && <EvolutionTab detail={detail} />}
-              {activeTab === 'battle' && <BattleTab detail={detail} />}
-              {activeTab === 'moves' && <MovesTab detail={detail} />}
-              {activeTab === 'gallery' && <GalleryTab detail={detail} />}
+              {activeTab === 'profile' && (
+                <ProfileTab
+                  detail={detail}
+                  forms={forms}
+                  activeForm={activeForm}
+                  onSelectForm={handleSelectForm}
+                />
+              )}
+              {activeTab === 'distribution' && (
+                <DistributionTab detail={detail} activeForm={activeForm} />
+              )}
+              {activeTab === 'evolution' && (
+                <EvolutionTab
+                  detail={detail}
+                  forms={forms}
+                  activeForm={activeForm}
+                  onSelectForm={handleSelectForm}
+                />
+              )}
+              {activeTab === 'battle' && (
+                <BattleTab detail={detail} activeForm={activeForm} />
+              )}
+              {activeTab === 'moves' && (
+                <MovesTab detail={detail} activeForm={activeForm} />
+              )}
+              {activeTab === 'gallery' && (
+                <GalleryTab detail={detail} activeForm={activeForm} />
+              )}
               {activeTab === 'lore' && <LoreTab detail={detail} />}
             </section>
           </div>

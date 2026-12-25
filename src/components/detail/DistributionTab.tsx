@@ -6,13 +6,22 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAudioActivity } from '@/components/AudioControls'
 import { isSpeechSupported, speakDexText, stopSpeaking } from '@/lib/speech'
 import { GENERATIONS } from '@/lib/typeColors'
-import type { PokemonDetail } from '@/types/pokemon'
+import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 interface DistributionTabProps {
   detail: PokemonDetail
+  activeForm: PokemonFormProfile
 }
 
-export function DistributionTab({ detail }: DistributionTabProps) {
+function getFormFilterKeyword(form: PokemonFormProfile): string {
+  if (form.key === 'default' || !form.name) return ''
+  const cleaned = form.name
+    .replace(/的样子|形态|面具|模样|状态$/g, '')
+    .trim()
+  return cleaned || form.name.trim()
+}
+
+export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
   const dexList = detail.distributions?.regionalDexList ?? []
   const availabilityByGen = useMemo(
     () =>
@@ -51,6 +60,24 @@ export function DistributionTab({ detail }: DistributionTabProps) {
   const [speakingKey, setSpeakingKey] = useState<string | null>(null)
   const audioActivity = useAudioActivity()
   const speechAvailable = isSpeechSupported()
+
+  const formKeyword = getFormFilterKeyword(activeForm)
+
+  const matchingFormAvailCount = useMemo(() => {
+    if (!formKeyword) return 0
+    const kw = formKeyword.toLowerCase()
+    let count = 0
+    for (const g of availabilityByGen) {
+      for (const row of g.rows ?? []) {
+        const hay = [row.form, row.versions, row.location, row.method, row.note]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase()
+        if (hay.includes(kw)) count++
+      }
+    }
+    return count
+  }, [availabilityByGen, formKeyword])
 
   const flattenedAvailRows = useMemo(() => {
     const targetGens =
@@ -116,6 +143,10 @@ export function DistributionTab({ detail }: DistributionTabProps) {
     }
   }
 
+  const isFilteredByCurrentForm =
+    Boolean(formKeyword) &&
+    availKeyword.trim().toLowerCase() === formKeyword.toLowerCase()
+
   return (
     <div className="flex flex-col gap-6">
       {/* 上半部：地区图鉴编号网格 */}
@@ -177,6 +208,30 @@ export function DistributionTab({ detail }: DistributionTabProps) {
             aria-label="过滤获得方式与地点"
           />
         </div>
+
+        {/* 若当前为非默认形态且表格中命中形态备注，提示支持一键筛选 */}
+        {formKeyword && matchingFormAvailCount > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-300/70 bg-sky-50/75 px-3.5 py-2 text-xs text-sky-950 dark:border-sky-700/70 dark:bg-sky-950/40 dark:text-sky-100">
+            <span>
+              检测到与「<strong className="font-semibold">{activeForm.name}</strong>」相关的{' '}
+              <strong className="lg-num font-semibold">{matchingFormAvailCount}</strong> 条获得方式记录
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                if (isFilteredByCurrentForm) {
+                  setAvailKeyword('')
+                } else {
+                  setSelectedAvailGen(0)
+                  setAvailKeyword(formKeyword)
+                }
+              }}
+              className="shrink-0 cursor-pointer rounded-full border border-sky-400/80 bg-white/90 px-2.5 py-0.5 font-semibold text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-600 dark:bg-slate-900/80 dark:text-sky-200 dark:hover:bg-sky-900/60"
+            >
+              {isFilteredByCurrentForm ? '查看全部记录' : '仅看该形态'}
+            </button>
+          </div>
+        )}
 
         {/* 世代快捷切换条（1～9 代 + 全部） */}
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="选择获得方式世代">

@@ -19,9 +19,10 @@ interface MediaImageProps {
   eager?: boolean
   pixelated?: boolean
   fallbackVariant?: ImageVariant
+  fallbackId?: number
 }
 
-type LoadStage = 'proxy' | 'fallback-variant' | 'blob' | 'error'
+type LoadStage = 'proxy' | 'fallback-variant' | 'blob' | 'fallback-id' | 'fallback-id-blob' | 'error'
 
 function PokeballSilhouette({ label }: { label: string }) {
   return (
@@ -56,14 +57,26 @@ export function MediaImage({
   imgClassName = '',
   eager = false,
   pixelated = false,
-  fallbackVariant = 'home',
+  fallbackVariant,
+  fallbackId,
 }: MediaImageProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
   const packVersion = useSyncExternalStore(subscribeMediaPackVersion, getMediaPackVersion, () => 0)
+  // 对多形态（如 10242）优先回退同 id 的 artwork，再考虑 fallbackId 的 artwork
+  const effectiveFallbackVariant: ImageVariant | undefined =
+    fallbackVariant ??
+    (fallbackId && fallbackId !== id
+      ? variant === 'artwork'
+        ? undefined
+        : 'artwork'
+      : variant === 'artwork'
+        ? 'home'
+        : 'artwork')
+
   const [visible, setVisible] = useState(eager)
   const [retryKey, setRetryKey] = useState(0)
-  const requestKey = `${id}:${variant}:${retryKey}:${packVersion}`
+  const requestKey = `${id}:${variant}:${fallbackId ?? ''}:${retryKey}:${packVersion}`
   const [trackedKey, setTrackedKey] = useState(requestKey)
   const [stage, setStage] = useState<LoadStage>('proxy')
   const [src, setSrc] = useState<string>(() => buildMediaUrl('image', id, variant, undefined, packVersion))
@@ -90,7 +103,7 @@ export function MediaImage({
     return () => {
       cancelled = true
     }
-  }, [id, variant, retryKey, packVersion])
+  }, [id, variant, fallbackId, retryKey, packVersion])
 
   useEffect(() => {
     if (!visible || stage === 'error') return
@@ -121,36 +134,57 @@ export function MediaImage({
   }, [eager, visible])
 
   useEffect(() => {
-    if (!visible || stage !== 'blob') return
+    if (!visible) return
+    if (stage !== 'blob' && stage !== 'fallback-id-blob') return
     let cancelled = false
-    void resolveMediaFallbackBlobUrl('image', id, variant).then((blobUrl) => {
-      if (cancelled) return
-      if (blobUrl) {
-        setSrc(blobUrl)
-        return
-      }
-      if (fallbackVariant && fallbackVariant !== variant) {
-        return resolveMediaFallbackBlobUrl('image', id, fallbackVariant).then((altBlob) => {
+
+    const run = async () => {
+      if (stage === 'blob') {
+        const blobUrl = await resolveMediaFallbackBlobUrl('image', id, variant)
+        if (cancelled) return
+        if (blobUrl) {
+          setSrc(blobUrl)
+          return
+        }
+        if (effectiveFallbackVariant && effectiveFallbackVariant !== variant) {
+          const altBlob = await resolveMediaFallbackBlobUrl('image', id, effectiveFallbackVariant)
           if (cancelled) return
           if (altBlob) {
             setSrc(altBlob)
-          } else {
-            setStage('error')
+            return
           }
-        })
+        }
+        if (fallbackId && fallbackId !== id) {
+          setStage('fallback-id')
+          setSrc(buildMediaUrl('image', fallbackId, 'artwork', undefined, packVersion))
+          return
+        }
+        setStage('error')
+        return
       }
-      setStage('error')
-    })
+
+      if (stage === 'fallback-id-blob' && fallbackId && fallbackId !== id) {
+        const baseBlob = await resolveMediaFallbackBlobUrl('image', fallbackId, 'artwork')
+        if (cancelled) return
+        if (baseBlob) {
+          setSrc(baseBlob)
+        } else {
+          setStage('error')
+        }
+      }
+    }
+
+    void run()
     return () => {
       cancelled = true
     }
-  }, [visible, stage, id, variant, fallbackVariant, retryKey, packVersion])
+  }, [visible, stage, id, variant, effectiveFallbackVariant, fallbackId, retryKey, packVersion])
 
   const handleError = () => {
     if (stage === 'proxy') {
-      if (fallbackVariant && fallbackVariant !== variant) {
+      if (effectiveFallbackVariant && effectiveFallbackVariant !== variant) {
         setStage('fallback-variant')
-        setSrc(buildMediaUrl('image', id, fallbackVariant, undefined, packVersion))
+        setSrc(buildMediaUrl('image', id, effectiveFallbackVariant, undefined, packVersion))
         return
       }
       setStage('blob')
@@ -158,6 +192,10 @@ export function MediaImage({
     }
     if (stage === 'fallback-variant') {
       setStage('blob')
+      return
+    }
+    if (stage === 'fallback-id') {
+      setStage('fallback-id-blob')
       return
     }
     setStage('error')
