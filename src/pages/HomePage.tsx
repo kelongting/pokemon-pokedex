@@ -653,7 +653,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   className="flex flex-1 flex-col p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3291FF]"
                 >
                   {/* 编号 + 极短角标 */}
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="relative z-20 flex items-center justify-between gap-2">
                     <span className="lg-num text-xs font-bold tracking-wider text-[var(--dex-text-muted)]">
                       {p.dexNumber}
                     </span>
@@ -668,20 +668,60 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                           地区形态
                         </span>
                       )}
-                      <span className="lg-num text-xs font-semibold text-[var(--dex-text-muted)]">
-                        {p.baseStats?.total ?? '—'}
+                      <span
+                        className="group/bst relative inline-flex cursor-help items-center"
+                        aria-label={
+                          p.baseStats?.total != null
+                            ? `种族值总和 ${p.baseStats.total}`
+                            : '暂无种族值数据'
+                        }
+                      >
+                        <span className="lg-num text-xs font-semibold text-[var(--dex-text-muted)]">
+                          {p.baseStats?.total ?? '—'}
+                        </span>
+                        <span
+                          role="tooltip"
+                          className="pointer-events-none invisible absolute right-0 top-full z-30 mt-1.5 w-max max-w-[200px] rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1.5 text-left text-[11px] leading-snug text-[var(--dex-text)] opacity-0 shadow-xl transition-opacity duration-150 group-hover/bst:visible group-hover/bst:opacity-100"
+                        >
+                          {p.baseStats?.total != null ? (
+                            <>
+                              <span className="block font-semibold">
+                                种族值总和 {p.baseStats.total}
+                              </span>
+                              <span className="lg-num mt-0.5 block text-[10px] text-[var(--dex-text-muted)]">
+                                HP {p.baseStats.hp} · 攻 {p.baseStats.atk} · 防 {p.baseStats.def}
+                              </span>
+                              <span className="lg-num block text-[10px] text-[var(--dex-text-muted)]">
+                                特攻 {p.baseStats.spa} · 特防 {p.baseStats.spd} · 速 {p.baseStats.spe}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="block text-[var(--dex-text-muted)]">
+                              暂无种族值数据
+                            </span>
+                          )}
+                        </span>
                       </span>
                     </div>
                   </div>
 
-                  {/* 官方立绘（懒加载 + 同源缓存回退） */}
-                  <MediaImage
-                    id={p.id}
-                    variant="artwork"
-                    alt={`${p.nameZh} 官方立绘`}
-                    className="mx-auto my-2 size-36 sm:size-40"
-                    imgClassName="drop-shadow-[0_10px_14px_rgba(0,0,0,0.14)]"
-                  />
+                  {/* 官方立绘（使用柔和地面阴影替代 filter drop-shadow，避免 Chromium 悬停重绘降采样模糊） */}
+                  <div className="relative mx-auto my-2 size-36 sm:size-40">
+                    <span
+                      aria-hidden
+                      className="pointer-events-none absolute bottom-1.5 left-1/2 h-4 w-28 -translate-x-1/2 rounded-full"
+                      style={{
+                        background:
+                          'radial-gradient(ellipse at center, rgba(0,0,0,0.16) 0%, transparent 72%)',
+                      }}
+                    />
+                    <MediaImage
+                      id={p.id}
+                      variant="artwork"
+                      alt={`${p.nameZh} 官方立绘`}
+                      className="relative z-10 size-full"
+                    />
+                  </div>
 
                   {/* 三语名 */}
                   <div className="mt-1 flex flex-col gap-0.5">
