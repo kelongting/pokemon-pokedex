@@ -39,7 +39,9 @@ function getDisplayName(entry: BattleRosterEntry): string {
   if (entry.isDefault || !entry.formName || entry.formName === entry.speciesName) {
     return entry.speciesName
   }
-  return entry.formName
+  return entry.formName.includes(entry.speciesName)
+    ? entry.formName
+    : `${entry.speciesName}（${entry.formName}）`
 }
 
 function buildEntrySearchNames(entry: BattleRosterEntry): {

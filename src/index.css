@@ -164,6 +164,12 @@ body {
   opacity: 0.55;
 }
 
+/* 解除液态玻璃下拉框展开期间的滚动锁定，点开即可立即滚动 */
+[data-glass-popup][data-glass-arriving] :is([role="listbox"], [role="menu"], [data-glass-list]) {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
 /* ============================================================================
  * 「我是谁？」内置小游戏中心专用舞台样式与动效（统一前缀 .quiz-）
  * 兼容明暗双主题与 prefers-reduced-motion

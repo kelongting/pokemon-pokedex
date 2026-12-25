@@ -18,15 +18,18 @@ import {
   ABILITY_DEFENSE_MODIFIERS,
   calculateDefenseMatchups,
   DEFENSE_EXTREME_PRESETS,
+  enrichCounterRecommendations,
   ERA_ACTIVE_TYPES,
   ERA_LABELS,
   recommendCounters,
+  sortCounterRecommendations,
   TERRAIN_RULES,
   WEATHER_RULES,
 } from '@/lib/battleEngine'
-import { getEffectivenessStyle } from '@/lib/typeColors'
+import { getEffectivenessStyle, getTypeStyle } from '@/lib/typeColors'
 import type {
   BattleRosterEntry,
+  CounterSortMode,
   TerrainKind,
   TypeChartEra,
   WeatherKind,
@@ -96,6 +99,16 @@ const BUCKET_META = [
   { key: '0x' as const, label: '0× 免疫', cls: 'bg-slate-800 text-white' },
 ]
 
+const BATCH_SIZE = 24
+const LEGENDARY_TAGS = new Set<string>(['传说的宝可梦', '幻之宝可梦'])
+
+const SORT_OPTIONS: Array<{ value: CounterSortMode; label: string }> = [
+  { value: 'balanced', label: '综合推荐' },
+  { value: 'defense', label: '最扛打优先' },
+  { value: 'offense', label: '暴力输出优先' },
+  { value: 'speed', label: '速度抢先手' },
+]
+
 export function CounterLabPanel({
   roster,
   selectedTypes,
@@ -126,12 +139,14 @@ export function CounterLabPanel({
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [showAllHints, setShowAllHints] = useState(false)
 
-  // 打手顶部 4 枚一键开关胶囊
+  // 打手顶部 4 枚一键开关胶囊 + 方案 A（弱点属性快筛 / 4 档大白话排序）
   const [finalEvoOnly, setFinalEvoOnly] = useState(true)
   const [excludeLegendary, setExcludeLegendary] = useState(true)
   const [caughtOnly, setCaughtOnly] = useState(false)
   const [genPoolEnabled, setGenPoolEnabled] = useState(false)
   const [genPoolValue, setGenPoolValue] = useState<number>(9)
+  const [sortMode, setSortMode] = useState<CounterSortMode>('balanced')
+  const [selectedWeakType, setSelectedWeakType] = useState<PokemonTypeZh | null>(null)
 
   // 切换目标宝可梦时自动把默认防御修正特性对齐至其自带的特性（若命中修正表则高亮）
   const prevEntryKeyRef = useRef<string | null>(selectedEntry?.key ?? null)
@@ -207,7 +222,7 @@ export function CounterLabPanel({
     })
   }, [hasTarget, defendTypes, era, weather, terrain, selectedAbility, ignoreTargetAbility])
 
-  const recommendations = useMemo(() => {
+  const baseRecommendations = useMemo(() => {
     if (!hasTarget || roster.length === 0) return []
     return recommendCounters(
       {
@@ -230,9 +245,8 @@ export function CounterLabPanel({
         caughtSet,
         genFilter: genPoolEnabled ? genPoolValue : null,
         referenceGen: genPoolEnabled ? genPoolValue : null,
-        limit: 48,
-        movesMap: movesMap ?? undefined,
-        learnsetData: learnsetIndex ?? undefined,
+        effectiveOnly: true,
+        limit: Number.POSITIVE_INFINITY,
       },
     )
   }, [
@@ -252,15 +266,128 @@ export function CounterLabPanel({
     caughtSet,
     genPoolEnabled,
     genPoolValue,
+  ])
+
+  const weakTypeOptions = useMemo<Array<{ type: PokemonTypeZh; multiplier: 4 | 2 }>>(() => {
+    if (!matchupResult) return []
+    const out: Array<{ type: PokemonTypeZh; multiplier: 4 | 2 }> = []
+    for (const t of matchupResult.buckets['4x']) out.push({ type: t, multiplier: 4 })
+    for (const t of matchupResult.buckets['2x']) out.push({ type: t, multiplier: 2 })
+    return out
+  }, [matchupResult])
+
+  const activeWeakType = useMemo<PokemonTypeZh | null>(
+    () =>
+      selectedWeakType && weakTypeOptions.some((w) => w.type === selectedWeakType)
+        ? selectedWeakType
+        : null,
+    [selectedWeakType, weakTypeOptions],
+  )
+
+  const filteredByWeakType = useMemo(() => {
+    if (!activeWeakType) return baseRecommendations
+    return baseRecommendations.filter(
+      (r) => r.entry.types.includes(activeWeakType) || r.bestAttackType === activeWeakType,
+    )
+  }, [baseRecommendations, activeWeakType])
+
+  const sortedRecommendations = useMemo(
+    () => sortCounterRecommendations(filteredByWeakType, sortMode),
+    [filteredByWeakType, sortMode],
+  )
+
+  const [visibleCount, setVisibleCount] = useState(BATCH_SIZE)
+  const listKey = useMemo(
+    () =>
+      `${sortedRecommendations.length}:${sortedRecommendations[0]?.entry.key ?? ''}:${finalEvoOnly ? 1 : 0}:${excludeLegendary ? 1 : 0}:${caughtOnly ? 1 : 0}:${genPoolEnabled ? genPoolValue : 0}:${era}:${weather}:${terrain}:${selectedAbility ?? ''}:${ignoreTargetAbility ? 1 : 0}:${activeWeakType ?? ''}:${sortMode}`,
+    [
+      sortedRecommendations,
+      finalEvoOnly,
+      excludeLegendary,
+      caughtOnly,
+      genPoolEnabled,
+      genPoolValue,
+      era,
+      weather,
+      terrain,
+      selectedAbility,
+      ignoreTargetAbility,
+      activeWeakType,
+      sortMode,
+    ],
+  )
+  const [trackedListKey, setTrackedListKey] = useState(listKey)
+  if (trackedListKey !== listKey) {
+    setTrackedListKey(listKey)
+    setVisibleCount(BATCH_SIZE)
+  }
+
+  // 仅对当前展开批次按需懒查实招，兼顾全部结果可翻阅与切换零卡顿
+  const recommendations = useMemo(() => {
+    if (sortedRecommendations.length === 0) return []
+    if (!movesMap || !learnsetIndex) return sortedRecommendations
+    const headCount = Math.min(sortedRecommendations.length, visibleCount)
+    const enrichedHead = enrichCounterRecommendations(
+      sortedRecommendations.slice(0, headCount),
+      {
+        types: origTypes.length > 0 ? origTypes : defendTypes,
+        teraType: activeTera,
+        ability: selectedAbility,
+      },
+      {
+        env: {
+          era,
+          weather,
+          terrain,
+          targetAbility: selectedAbility,
+          ignoreTargetAbility,
+        },
+        genFilter: genPoolEnabled ? genPoolValue : null,
+        movesMap,
+        learnsetData: learnsetIndex,
+        maxMoves: 2,
+      },
+    )
+    if (headCount === sortedRecommendations.length) return enrichedHead
+    return [...enrichedHead, ...sortedRecommendations.slice(headCount)]
+  }, [
+    sortedRecommendations,
+    visibleCount,
     movesMap,
     learnsetIndex,
+    origTypes,
+    defendTypes,
+    activeTera,
+    selectedAbility,
+    era,
+    weather,
+    terrain,
+    ignoreTargetAbility,
+    genPoolEnabled,
+    genPoolValue,
   ])
+
+  const { nonFinalCount, legendaryCount, isNeutralFallback } = useMemo(() => {
+    let nonFinal = 0
+    let legendary = 0
+    for (const r of sortedRecommendations) {
+      if (!r.entry.isFinalEvo) nonFinal += 1
+      if (r.entry.tags.some((t) => LEGENDARY_TAGS.has(t))) legendary += 1
+    }
+    const neutralFallback =
+      baseRecommendations.length > 0 && baseRecommendations[0].bestAttackMultiplier < 2
+    return {
+      nonFinalCount: nonFinal,
+      legendaryCount: legendary,
+      isNeutralFallback: neutralFallback,
+    }
+  }, [sortedRecommendations, baseRecommendations])
 
   // 首次出推荐结果后静默按需拉取实招数据
   const autoRequestedMovesRef = useRef(false)
   useEffect(() => {
     if (
-      recommendations.length > 0 &&
+      baseRecommendations.length > 0 &&
       (!movesMap || !learnsetIndex) &&
       !loadingMoves &&
       !autoRequestedMovesRef.current
@@ -268,7 +395,7 @@ export function CounterLabPanel({
       autoRequestedMovesRef.current = true
       onEnsureMoveData()
     }
-  }, [recommendations.length, movesMap, learnsetIndex, loadingMoves, onEnsureMoveData])
+  }, [baseRecommendations.length, movesMap, learnsetIndex, loadingMoves, onEnsureMoveData])
 
   const gridItems = useMemo<CounterCardItem[]>(
     () => recommendations.map((rec) => ({ recommendation: rec })),
@@ -561,9 +688,29 @@ export function CounterLabPanel({
                     {m.label}
                   </span>
                   <div className="flex flex-wrap gap-1">
-                    {matchupResult.buckets[m.key].map((t) => (
-                      <TypeBadge key={t} type={t} size="sm" />
-                    ))}
+                    {matchupResult.buckets[m.key].map((t) => {
+                      const isWeakBucket = m.key === '4x' || m.key === '2x'
+                      if (!isWeakBucket) {
+                        return <TypeBadge key={t} type={t} size="sm" />
+                      }
+                      const isActive = activeWeakType === t
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          aria-pressed={isActive}
+                          title={isActive ? '再次点击恢复显示全部弱点打手' : `点击仅看${t}系克制打手`}
+                          onClick={() => setSelectedWeakType(isActive ? null : t)}
+                          className={`inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 leading-none transition-shadow ${
+                            isActive
+                              ? 'ring-2 ring-sky-500 ring-offset-1 ring-offset-[var(--dex-panel-bg)]'
+                              : 'hover:opacity-90'
+                          }`}
+                        >
+                          <TypeBadge type={t} size="sm" />
+                        </button>
+                      )
+                    })}
                   </div>
                 </div>
               ))}
@@ -636,17 +783,19 @@ export function CounterLabPanel({
                   推荐克制打手
                 </h2>
                 <span className="lg-num rounded-full bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--dex-text-muted)]">
-                  共 {recommendations.length} 只
+                  {isNeutralFallback
+                    ? `共 ${sortedRecommendations.length} 只 · 无直接弱点，按稳健等倍推荐`
+                    : `共 ${sortedRecommendations.length} 只${activeWeakType ? ` · 仅看${activeWeakType}系` : ''}${!finalEvoOnly && nonFinalCount > 0 ? ` · 含 ${nonFinalCount} 只未进化` : ''}${!excludeLegendary && legendaryCount > 0 ? ` · 含 ${legendaryCount} 只神兽` : ''}`}
                 </span>
               </div>
 
-              {/* 顶部仅 4 枚一键胶囊 + 实招加载状态 */}
+              {/* 顶部 4 枚一键胶囊 + 极简 4 档排序 + 实招加载状态 */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   aria-pressed={finalEvoOnly}
                   onClick={() => setFinalEvoOnly((p) => !p)}
-                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  className={`inline-flex h-7 cursor-pointer items-center rounded-full border px-3 text-xs font-semibold transition-colors ${
                     finalEvoOnly
                       ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
                       : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
@@ -657,8 +806,9 @@ export function CounterLabPanel({
                 <button
                   type="button"
                   aria-pressed={excludeLegendary}
+                  title="排除传说的宝可梦与幻之宝可梦（悖谬宝可梦与究极异兽按官方分类保留）"
                   onClick={() => setExcludeLegendary((p) => !p)}
-                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  className={`inline-flex h-7 cursor-pointer items-center rounded-full border px-3 text-xs font-semibold transition-colors ${
                     excludeLegendary
                       ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
                       : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
@@ -670,7 +820,7 @@ export function CounterLabPanel({
                   type="button"
                   aria-pressed={caughtOnly}
                   onClick={() => setCaughtOnly((p) => !p)}
-                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  className={`inline-flex h-7 cursor-pointer items-center rounded-full border px-3 text-xs font-semibold transition-colors ${
                     caughtOnly
                       ? 'border-emerald-500/80 bg-emerald-500/15 text-emerald-900 dark:border-emerald-400/60 dark:bg-emerald-500/25 dark:text-emerald-100'
                       : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
@@ -683,7 +833,7 @@ export function CounterLabPanel({
                     type="button"
                     aria-pressed={genPoolEnabled}
                     onClick={() => setGenPoolEnabled((p) => !p)}
-                    className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    className={`inline-flex h-7 cursor-pointer items-center rounded-full border px-3 text-xs font-semibold transition-colors ${
                       genPoolEnabled
                         ? 'border-amber-500/80 bg-amber-500/15 text-amber-900 dark:border-amber-400/60 dark:bg-amber-500/25 dark:text-amber-100'
                         : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
@@ -692,19 +842,44 @@ export function CounterLabPanel({
                     世代过签池
                   </button>
                   {genPoolEnabled && (
-                    <select
-                      aria-label="选择过签世代"
-                      value={genPoolValue}
-                      onChange={(e) => setGenPoolValue(Number(e.target.value))}
-                      className="h-7 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 text-xs font-semibold text-[var(--dex-text)] outline-none"
-                    >
-                      {[9, 8, 7, 6, 5, 4, 3, 2, 1].map((g) => (
-                        <option key={g} value={g}>
-                          第 {g} 代
-                        </option>
-                      ))}
-                    </select>
+                    <div className="relative inline-flex items-center">
+                      <select
+                        aria-label="选择过签世代"
+                        value={genPoolValue}
+                        onChange={(e) => setGenPoolValue(Number(e.target.value))}
+                        className="h-7 cursor-pointer appearance-none rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 pl-3 pr-7 text-xs font-semibold text-[var(--dex-text)] outline-none transition-colors hover:border-sky-400/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+                      >
+                        {[9, 8, 7, 6, 5, 4, 3, 2, 1].map((g) => (
+                          <option key={g} value={g}>
+                            第 {g} 代
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown
+                        aria-hidden
+                        className="pointer-events-none absolute right-2 size-3.5 text-[var(--dex-text-muted)]"
+                      />
+                    </div>
                   )}
+                </div>
+
+                <div className="relative inline-flex items-center">
+                  <select
+                    aria-label="排序方式"
+                    value={sortMode}
+                    onChange={(e) => setSortMode(e.target.value as CounterSortMode)}
+                    className="h-7 cursor-pointer appearance-none rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 pl-3 pr-7 text-xs font-semibold text-[var(--dex-text)] outline-none transition-colors hover:border-sky-400/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+                  >
+                    {SORT_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden
+                    className="pointer-events-none absolute right-2 size-3.5 text-[var(--dex-text-muted)]"
+                  />
                 </div>
 
                 {!hasRealMoves && (
@@ -721,9 +896,57 @@ export function CounterLabPanel({
               </div>
             </div>
 
+            {/* 弱点属性快筛条（仅当对手有 2+ 个弱点且非无弱点回退时显示） */}
+            {!isNeutralFallback && weakTypeOptions.length >= 2 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-1">
+                <span className="mr-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+                  按弱点筛：
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={activeWeakType === null}
+                  onClick={() => setSelectedWeakType(null)}
+                  className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+                    activeWeakType === null
+                      ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                  }`}
+                >
+                  全部
+                </button>
+                {weakTypeOptions.map(({ type, multiplier }) => {
+                  const active = activeWeakType === type
+                  const typeStyle = getTypeStyle(type)
+                  return (
+                    <button
+                      key={type}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelectedWeakType(active ? null : type)}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                      }`}
+                    >
+                      <span
+                        aria-hidden
+                        className="size-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: typeStyle.hex }}
+                      />
+                      <span>{type}</span>
+                      <span className="lg-num text-[10.5px] opacity-80">{multiplier}×</span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+
             <CounterCardGrid
               items={gridItems}
-              initialBatchSize={24}
+              initialBatchSize={BATCH_SIZE}
+              visibleCount={visibleCount}
+              onLoadMore={() => setVisibleCount((prev) => prev + BATCH_SIZE)}
               backTo={backTo}
               backLabel="返回对战工坊"
               loadingMoves={loadingMoves}

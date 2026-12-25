@@ -14,6 +14,7 @@ import type {
   BossTeamTypeHeat,
   CounterMoveHint,
   CounterRecommendation,
+  CounterSortMode,
   CounterTargetSpec,
   CoverageAdditionSuggestion,
   CoverageResult,
@@ -1347,6 +1348,148 @@ function evaluateCounterCore(
   }
 }
 
+export interface EnrichCounterOptions {
+  env?: BattleEnvOptions
+  genFilter?: number | null
+  movesMap?: ReadonlyMap<string, MoveDictLike>
+  learnsetData?: MoveLearnsetLike
+  maxMoves?: number
+}
+
+/**
+ * 为已排序的推荐打手批次按需补充可学克制实招与破格回写信息。
+ * 不修改传入数组中的原始对象，返回新数组与浅拷贝条目。
+ */
+export function enrichCounterRecommendations(
+  items: readonly CounterRecommendation[],
+  target: CounterTargetSpec,
+  options: EnrichCounterOptions = {},
+): CounterRecommendation[] {
+  if (!options.movesMap || !options.learnsetData || items.length === 0) {
+    return [...items]
+  }
+  const env = options.env ?? {}
+  const era: TypeChartEra = env.era ?? 'gen6+'
+  const weather: WeatherKind = env.weather ?? 'none'
+  const terrain: TerrainKind = env.terrain ?? 'none'
+  const ignoreTargetAbility = Boolean(env.ignoreTargetAbility)
+  const grounded = Boolean(env.grounded)
+  const genFilter = options.genFilter ?? null
+  const maxMoves = options.maxMoves ?? 2
+
+  const activeSet = new Set(ERA_ACTIVE_TYPES[era])
+  const defendTypes =
+    target.teraType && activeSet.has(target.teraType)
+      ? [target.teraType]
+      : normalizeUniqueTypes(target.types, era)
+  if (defendTypes.length === 0) return [...items]
+
+  const targetAbilityName = target.ability ?? env.targetAbility ?? null
+  const targetAbilityRule = targetAbilityName
+    ? ABILITY_DEFENSE_MODIFIER_MAP.get(targetAbilityName.trim()) ?? null
+    : null
+
+  return items.map((src) => {
+    const item: CounterRecommendation = {
+      ...src,
+      highlights: [...src.highlights],
+    }
+    const moves = lookupTopCounterMoves(
+      item.entry,
+      defendTypes,
+      era,
+      targetAbilityRule,
+      { weather, terrain, grounded, ignoreTargetAbility },
+      options.movesMap!,
+      options.learnsetData!,
+      genFilter,
+      maxMoves,
+    )
+    item.recommendedMoves = moves
+    if (moves.length > 0 && moves[0].multiplier > item.bestAttackMultiplier) {
+      item.bestAttackType = moves[0].type
+      item.bestAttackMultiplier = moves[0].multiplier
+      item.isStabBest = moves[0].isStab
+      const moldInfo = findMoldBreakerAbility(item.entry)
+      if (
+        !ignoreTargetAbility &&
+        moldInfo &&
+        targetAbilityRule?.ignorableByMoldBreaker
+      ) {
+        const rawMoveMult = calculateMoveMultiplier(moves[0].type, defendTypes, era, {
+          moveName: moves[0].nameZh,
+          grounded,
+        })
+        const blockedMoveMult = applyAbilityDefenseMultiplier(
+          rawMoveMult,
+          moves[0].type,
+          targetAbilityRule,
+          false,
+        )
+        const piercedMoveMult = applyAbilityDefenseMultiplier(
+          rawMoveMult,
+          moves[0].type,
+          targetAbilityRule,
+          true,
+        )
+        if (piercedMoveMult > blockedMoveMult) {
+          item.matchedAbility = moldInfo.name
+          item.matchedAbilityIsHidden = moldInfo.isHidden
+          const pierceTag = `${moldInfo.name}穿${targetAbilityRule.nameZh}`
+          if (!item.highlights.includes(pierceTag)) {
+            item.highlights = [pierceTag, ...item.highlights].slice(0, 3)
+          }
+        }
+      }
+      if (!moves[0].isStab && item.highlights.length < 3) {
+        item.highlights.push(`补盲${moves[0].type}`)
+      }
+    }
+    return item
+  })
+}
+
+/**
+ * 按指定战术维度对推荐打手列表排序（返回新数组，不修改传入数组）。
+ */
+export function sortCounterRecommendations(
+  items: readonly CounterRecommendation[],
+  sortMode: CounterSortMode,
+): CounterRecommendation[] {
+  const next = [...items]
+  switch (sortMode) {
+    case 'defense':
+      next.sort(
+        (a, b) =>
+          b.defenseScore - a.defenseScore ||
+          a.worstIncomingMultiplier - b.worstIncomingMultiplier ||
+          b.score - a.score,
+      )
+      break
+    case 'offense':
+      next.sort(
+        (a, b) =>
+          b.bestAttackMultiplier - a.bestAttackMultiplier ||
+          b.offenseScore - a.offenseScore ||
+          b.score - a.score,
+      )
+      break
+    case 'speed':
+      next.sort(
+        (a, b) =>
+          b.entry.baseStats.spe - a.entry.baseStats.spe ||
+          b.bestAttackMultiplier - a.bestAttackMultiplier ||
+          b.score - a.score,
+      )
+      break
+    case 'balanced':
+    default:
+      next.sort((a, b) => b.score - a.score || b.entry.baseStats.total - a.entry.baseStats.total)
+      break
+  }
+  return next
+}
+
 export function recommendCounters(
   target: CounterTargetSpec,
   roster: readonly BattleRosterEntry[],
@@ -1364,6 +1507,7 @@ export function recommendCounters(
   const genFilter = options.genFilter ?? null
   const referenceGen = options.referenceGen ?? genFilter
   const limit = options.limit ?? 48
+  const effectiveOnly = options.effectiveOnly ?? false
   const ignoreTargetAbility = Boolean(env.ignoreTargetAbility)
   const grounded = Boolean(env.grounded)
 
@@ -1411,62 +1555,37 @@ export function recommendCounters(
   }))
 
   prelim.sort((a, b) => b.score - a.score || b.entry.baseStats.total - a.entry.baseStats.total)
-  const topSlice = prelim.slice(0, limit)
+
+  let pool = prelim
+  if (effectiveOnly) {
+    const effective = prelim.filter((r) => r.bestAttackMultiplier >= 2)
+    pool = effective.length > 0 ? effective : prelim.slice(0, 48)
+  }
+
+  const topSlice = Number.isFinite(limit) ? pool.slice(0, limit) : pool
 
   if (options.movesMap && options.learnsetData) {
-    for (const item of topSlice) {
-      const moves = lookupTopCounterMoves(
-        item.entry,
-        defendTypes,
-        era,
-        targetAbilityRule,
-        { weather, terrain, grounded, ignoreTargetAbility },
-        options.movesMap,
-        options.learnsetData,
+    const lookupCount =
+      options.moveLookupLimit !== undefined && Number.isFinite(options.moveLookupLimit)
+        ? Math.max(0, Math.min(topSlice.length, options.moveLookupLimit))
+        : topSlice.length
+    if (lookupCount === topSlice.length) {
+      return enrichCounterRecommendations(topSlice, target, {
+        env,
         genFilter,
-        2,
-      )
-      item.recommendedMoves = moves
-      if (moves.length > 0 && moves[0].multiplier > item.bestAttackMultiplier) {
-        item.bestAttackType = moves[0].type
-        item.bestAttackMultiplier = moves[0].multiplier
-        item.isStabBest = moves[0].isStab
-        const moldInfo = findMoldBreakerAbility(item.entry)
-        if (
-          !ignoreTargetAbility &&
-          moldInfo &&
-          targetAbilityRule?.ignorableByMoldBreaker
-        ) {
-          const rawMoveMult = calculateMoveMultiplier(moves[0].type, defendTypes, era, {
-            moveName: moves[0].nameZh,
-            grounded,
-          })
-          const blockedMoveMult = applyAbilityDefenseMultiplier(
-            rawMoveMult,
-            moves[0].type,
-            targetAbilityRule,
-            false,
-          )
-          const piercedMoveMult = applyAbilityDefenseMultiplier(
-            rawMoveMult,
-            moves[0].type,
-            targetAbilityRule,
-            true,
-          )
-          if (piercedMoveMult > blockedMoveMult) {
-            item.matchedAbility = moldInfo.name
-            item.matchedAbilityIsHidden = moldInfo.isHidden
-            const pierceTag = `${moldInfo.name}穿${targetAbilityRule.nameZh}`
-            if (!item.highlights.includes(pierceTag)) {
-              item.highlights = [pierceTag, ...item.highlights].slice(0, 3)
-            }
-          }
-        }
-        if (!moves[0].isStab && item.highlights.length < 3) {
-          item.highlights.push(`补盲${moves[0].type}`)
-        }
-      }
+        movesMap: options.movesMap,
+        learnsetData: options.learnsetData,
+        maxMoves: 2,
+      })
     }
+    const enrichedHead = enrichCounterRecommendations(topSlice.slice(0, lookupCount), target, {
+      env,
+      genFilter,
+      movesMap: options.movesMap,
+      learnsetData: options.learnsetData,
+      maxMoves: 2,
+    })
+    return [...enrichedHead, ...topSlice.slice(lookupCount)]
   }
 
   return topSlice

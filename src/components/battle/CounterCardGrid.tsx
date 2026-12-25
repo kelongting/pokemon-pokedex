@@ -18,6 +18,8 @@ export interface CounterCardItem {
 export interface CounterCardGridProps {
   items: CounterCardItem[]
   initialBatchSize?: number // 默认 24
+  visibleCount?: number
+  onLoadMore?: () => void
   backTo?: string
   backLabel?: string
   loadingMoves?: boolean
@@ -30,7 +32,9 @@ function getEntryTitle(entry: BattleRosterEntry): string {
   if (entry.isDefault || !entry.formName || entry.formName === entry.speciesName) {
     return entry.speciesName
   }
-  return entry.formName
+  return entry.formName.includes(entry.speciesName)
+    ? entry.formName
+    : `${entry.speciesName}（${entry.formName}）`
 }
 
 function buildPlainHighlight(rec: CounterRecommendation): string {
@@ -62,6 +66,8 @@ function buildPlainHighlight(rec: CounterRecommendation): string {
 export function CounterCardGrid({
   items,
   initialBatchSize = 24,
+  visibleCount: controlledVisibleCount,
+  onLoadMore,
   backTo = '/battle',
   backLabel = '返回对战工坊',
   loadingMoves = false,
@@ -70,7 +76,7 @@ export function CounterCardGrid({
   emptyText = '当前筛选条件下暂无推荐打手，可尝试放宽「排除神兽 / 仅已收服 / 世代过签」开关。',
 }: CounterCardGridProps) {
   const { compareEntrySet, toggleCompare } = useTrainerProgress()
-  const [visibleCount, setVisibleCount] = useState(initialBatchSize)
+  const [internalVisibleCount, setInternalVisibleCount] = useState(initialBatchSize)
 
   const listKey = useMemo(
     () => `${items.length}:${items[0]?.recommendation.entry.key ?? ''}:${initialBatchSize}`,
@@ -79,7 +85,9 @@ export function CounterCardGrid({
   const [trackedKey, setTrackedKey] = useState(listKey)
   if (trackedKey !== listKey) {
     setTrackedKey(listKey)
-    setVisibleCount(initialBatchSize)
+    if (controlledVisibleCount === undefined) {
+      setInternalVisibleCount(initialBatchSize)
+    }
   }
 
   if (items.length === 0) {
@@ -90,7 +98,8 @@ export function CounterCardGrid({
     )
   }
 
-  const displayed = items.slice(0, visibleCount)
+  const effectiveVisibleCount = controlledVisibleCount ?? internalVisibleCount
+  const displayed = items.slice(0, effectiveVisibleCount)
   const remaining = items.length - displayed.length
 
   const handleDefaultCompare = (entry: BattleRosterEntry) => {
@@ -170,6 +179,11 @@ export function CounterCardGrid({
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--dex-text-muted)]">
                         <span className="lg-num">#{paddedId}</span>
                         <span className="lg-num">种族 {entry.baseStats.total}</span>
+                        {!entry.isFinalEvo && (
+                          <span className="rounded bg-black/[0.06] px-1 py-0.5 text-[10px] font-medium text-[var(--dex-text-muted)] dark:bg-white/[0.09]">
+                            未进化
+                          </span>
+                        )}
                         {!rec.isInGen && (
                           <span className="rounded bg-amber-100 px-1 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                             未过签
@@ -319,7 +333,13 @@ export function CounterCardGrid({
         <div className="flex justify-center pt-1">
           <button
             type="button"
-            onClick={() => setVisibleCount((prev) => prev + initialBatchSize)}
+            onClick={() => {
+              if (onLoadMore) {
+                onLoadMore()
+              } else {
+                setInternalVisibleCount((prev) => prev + initialBatchSize)
+              }
+            }}
             className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-5 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400/60 hover:bg-[var(--dex-panel-subtle)]"
           >
             <ChevronDown className="size-4" />

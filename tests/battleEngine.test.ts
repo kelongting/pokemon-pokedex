@@ -14,8 +14,10 @@ import {
   analyzeOffensiveCoverage,
   calculateDefenseMatchups,
   calculateMoveMultiplier,
+  enrichCounterRecommendations,
   getEffectiveMultiplier,
   recommendCounters,
+  sortCounterRecommendations,
 } from '../src/lib/battleEngine.ts'
 import type {
   BattleRosterEntry,
@@ -643,6 +645,132 @@ describe('推荐打手引擎（太晶攻防分离 / 过滤 / 招式特例）', (
     })
     assert.equal(ninetalesRes[0].recommendedMoves.some((m) => m.nameZh === '喷射火焰'), false)
     assert.ok(ninetalesRes[0].recommendedMoves.some((m) => m.nameZh === '冰冻光束'))
+  })
+
+  it('effectiveOnly + limit: Infinity 下切换仅最终进化/排除神兽会真实改变总数（不再截死 48）', () => {
+    const raw = fs.readFileSync(path.resolve('public/data/battle-roster.json'), 'utf8')
+    const roster = (JSON.parse(raw) as { entries: BattleRosterEntry[] }).entries
+
+    const base = recommendCounters(
+      { types: ['格斗', '毒'] },
+      roster,
+      { finalEvoOnly: true, excludeLegendary: true, effectiveOnly: true, limit: Number.POSITIVE_INFINITY },
+    )
+    const withPreEvo = recommendCounters(
+      { types: ['格斗', '毒'] },
+      roster,
+      { finalEvoOnly: false, excludeLegendary: true, effectiveOnly: true, limit: Number.POSITIVE_INFINITY },
+    )
+    const withLegend = recommendCounters(
+      { types: ['格斗', '毒'] },
+      roster,
+      { finalEvoOnly: true, excludeLegendary: false, effectiveOnly: true, limit: Number.POSITIVE_INFINITY },
+    )
+    const withAll = recommendCounters(
+      { types: ['格斗', '毒'] },
+      roster,
+      { finalEvoOnly: false, excludeLegendary: false, effectiveOnly: true, limit: Number.POSITIVE_INFINITY },
+    )
+
+    assert.ok(base.length > 48, `默认有效克制打手应超过 48 只，实际 ${base.length}`)
+    assert.ok(withPreEvo.length > base.length, '关闭仅最终进化后总数应明显增加')
+    assert.ok(withPreEvo.some((r) => !r.entry.isFinalEvo), '关闭仅最终进化后应包含未进化形态')
+    assert.ok(withLegend.length > base.length, '关闭排除神兽后总数应明显增加')
+    assert.ok(withAll.length > withPreEvo.length && withAll.length > withLegend.length)
+    assert.ok(base.every((r) => r.bestAttackMultiplier >= 2))
+  })
+
+  it('无直接弱点（或极窄池无 2× 克制者）时 effectiveOnly 自动回退至稳健等倍推荐', () => {
+    const res = recommendCounters(
+      { types: ['电'], ability: '飘浮' },
+      SAMPLE_ROSTER.filter((e) => e.id === 149 || e.id === 131), // 快龙、拉普拉斯均无 2× 本系克制
+      { effectiveOnly: true, limit: Number.POSITIVE_INFINITY },
+    )
+    assert.equal(res.length, 2)
+    assert.ok(res.every((r) => r.bestAttackMultiplier < 2))
+  })
+
+  it('enrichCounterRecommendations 按需补齐实招与破格回写且不污染原对象', () => {
+    const excadrill = makeRosterEntry({
+      id: 530,
+      speciesName: '龙头地鼠',
+      types: ['地面', '钢'],
+      abilities: { normal: ['拨沙', '沙之力'], hidden: ['破格'] },
+      gens: [5, 6, 7, 8, 9],
+      baseStats: { hp: 110, atk: 135, def: 60, spa: 50, spd: 65, spe: 88, total: 508 },
+    })
+    const base = recommendCounters(
+      { types: ['电'], ability: '飘浮' },
+      [excadrill],
+      { finalEvoOnly: true, effectiveOnly: false, limit: Number.POSITIVE_INFINITY },
+    )
+    const beforeMovesLen = base[0].recommendedMoves.length
+    const movesMap = new Map<string, MoveDictLike>([
+      ['地震', { id: 89, nameZh: '地震', type: '地面', category: '物理', power: '100', accuracy: '100' }],
+    ])
+    const learnsetData: MoveLearnsetLike = {
+      version: 1,
+      formKeys: [''],
+      byMove: {
+        '89': [[530, 0, 9, 2, 'TM149']],
+      },
+    }
+    const enriched = enrichCounterRecommendations(base, { types: ['电'], ability: '飘浮' }, {
+      genFilter: 9,
+      movesMap,
+      learnsetData,
+    })
+    assert.equal(beforeMovesLen, 0)
+    assert.equal(base[0].recommendedMoves.length, 0, '不应原地修改原始推荐数组中的对象')
+    assert.equal(enriched[0].recommendedMoves[0]?.nameZh, '地震')
+    assert.equal(enriched[0].matchedAbility, '破格')
+    assert.equal(enriched[0].matchedAbilityIsHidden, true)
+  })
+
+  it('sortCounterRecommendations 支持 4 档战术排序且不原地修改原数组', () => {
+    const base = recommendCounters(
+      { types: ['格斗', '毒'] },
+      [
+        makeRosterEntry({
+          id: 1,
+          speciesName: '铁壁怪',
+          types: ['钢', '超能力'],
+          baseStats: { hp: 130, atk: 60, def: 140, spa: 60, spd: 140, spe: 30, total: 560 },
+        }),
+        makeRosterEntry({
+          id: 2,
+          speciesName: '重炮手',
+          types: ['超能力'],
+          baseStats: { hp: 60, atk: 160, def: 50, spa: 160, spd: 50, spe: 60, total: 540 },
+        }),
+        makeRosterEntry({
+          id: 3,
+          speciesName: '极速手',
+          types: ['地面'],
+          baseStats: { hp: 70, atk: 90, def: 70, spa: 90, spd: 70, spe: 150, total: 540 },
+        }),
+      ],
+      { finalEvoOnly: true, excludeLegendary: true, effectiveOnly: true, limit: Number.POSITIVE_INFINITY },
+    )
+    const snapshot = base.map((r) => r.entry.speciesName)
+
+    const byDefense = sortCounterRecommendations(base, 'defense')
+    assert.equal(byDefense[0].entry.speciesName, '铁壁怪')
+
+    const byOffense = sortCounterRecommendations(base, 'offense')
+    assert.equal(byOffense[0].entry.speciesName, '重炮手')
+
+    const bySpeed = sortCounterRecommendations(base, 'speed')
+    assert.equal(bySpeed[0].entry.speciesName, '极速手')
+
+    const byBalanced = sortCounterRecommendations(base, 'balanced')
+    assert.equal(byBalanced.length, 3)
+
+    assert.deepEqual(
+      base.map((r) => r.entry.speciesName),
+      snapshot,
+      'sortCounterRecommendations 不应原地修改原数组',
+    )
   })
 })
 

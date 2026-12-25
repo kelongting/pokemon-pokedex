@@ -311,6 +311,8 @@ export interface MoveDictLike {
   isGmaxMove?: boolean
 }
 
+export type CounterSortMode = 'balanced' | 'defense' | 'offense' | 'speed'
+
 export interface RecommendCountersOptions {
   env?: BattleEnvOptions
   finalEvoOnly?: boolean
@@ -324,6 +326,10 @@ export interface RecommendCountersOptions {
   /** 即使不过滤也用于标注 entry.gens 是否包含目标世代 */
   referenceGen?: number | null
   limit?: number
+  /** 为 true 时优先仅保留最佳攻击倍率 >= 2× 的有效克制打手；若为 0 则自动回退返回稳健等倍前 48 只 */
+  effectiveOnly?: boolean
+  /** 仅对前 N 条执行实招反查（缺省与结果长度一致） */
+  moveLookupLimit?: number
   movesMap?: ReadonlyMap<string, MoveDictLike>
   learnsetData?: MoveLearnsetLike
 }

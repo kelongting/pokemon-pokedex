@@ -778,11 +778,6 @@ export function BossDetailDrawer({
                           <Star className="size-3 shrink-0 fill-amber-500 text-amber-500" />
                         )}
                         <span>{battle.title}</span>
-                        {battle.games.length > 0 && (
-                          <span className="text-[10.5px] opacity-70">
-                            ({battle.games[0]})
-                          </span>
-                        )}
                         {done && <CheckCircle2 className="size-3 shrink-0 text-emerald-500" />}
                       </button>
                     )

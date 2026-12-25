@@ -108,8 +108,8 @@ const SORT_LABELS: Record<SortKey, string> = {
 
 const ABILITY_SCOPE_OPTIONS: Array<{ value: AbilityMatchScope; label: string }> = [
   { value: 'all', label: '全部' },
-  { value: 'normal', label: '仅普通' },
-  { value: 'hidden', label: '仅隐藏' },
+  { value: 'normal', label: '仅普通特性' },
+  { value: 'hidden', label: '仅隐藏特性' },
 ]
 
 function parseTypeParam(raw: string | null): string {
@@ -917,15 +917,17 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
             <div className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-1.5 pl-3 text-xs">
               <Sparkles className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
               <input
-                type="search"
+                type="text"
                 aria-label="按特性名筛选"
                 value={abilityFilter}
                 onChange={(e) => {
                   setAbilityFilter(e.target.value)
                   setPage(1)
                 }}
-                placeholder="按特性筛选（如 硬爪 / 日照）"
-                className="w-40 bg-transparent text-xs text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] sm:w-44"
+                placeholder="按特性筛选"
+                className={`bg-transparent p-0 text-xs text-[var(--dex-text)] outline-none transition-[width] duration-150 placeholder:text-[var(--dex-text-muted)] focus:w-28 ${
+                  abilityFilter ? 'w-28' : 'w-[72px]'
+                }`}
               />
               {abilityFilter && (
                 <button
@@ -998,23 +1000,29 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
             <label htmlFor="home-sort-select" className="text-xs text-[var(--dex-text-muted)]">
               排序
             </label>
-            <select
-              id="home-sort-select"
-              value={sortKey}
-              onChange={(e) => {
-                const nextKey = e.target.value as SortKey
-                setSortKey(nextKey)
-                setSortAsc(nextKey === 'id')
-                setPage(1)
-              }}
-              className="h-9 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs font-medium text-[var(--dex-text)] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
-            >
-              {sortOptions.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            <div className="relative inline-flex items-center">
+              <select
+                id="home-sort-select"
+                value={sortKey}
+                onChange={(e) => {
+                  const nextKey = e.target.value as SortKey
+                  setSortKey(nextKey)
+                  setSortAsc(nextKey === 'id')
+                  setPage(1)
+                }}
+                className="h-9 cursor-pointer appearance-none rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-8 pl-3.5 text-xs font-medium text-[var(--dex-text)] outline-none transition-colors hover:border-red-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+              >
+                {sortOptions.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden
+                className="pointer-events-none absolute right-2.5 size-3.5 text-[var(--dex-text-muted)]"
+              />
+            </div>
             <button
               type="button"
               onClick={() => {
