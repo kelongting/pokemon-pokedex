@@ -11,6 +11,7 @@ import { ComparePage } from '@/pages/ComparePage'
 const PokemonDetailPage = lazy(() => import('@/pages/PokemonDetailPage'))
 const QuizPage = lazy(() => import('@/pages/QuizPage'))
 const MovesWorkshopPage = lazy(() => import('@/pages/MovesWorkshopPage'))
+const BattleWorkshopPage = lazy(() => import('@/pages/BattleWorkshopPage'))
 
 function DetailFallback() {
   return (
@@ -48,6 +49,18 @@ function MovesFallback() {
   )
 }
 
+function BattleFallback() {
+  return (
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-8 text-center">
+      <div
+        aria-hidden
+        className="size-10 animate-spin rounded-full border-3 border-red-500/25 border-t-red-600"
+      />
+      <p className="text-sm text-[var(--dex-text-muted)]">正在载入对战工坊与相克引擎…</p>
+    </div>
+  )
+}
+
 export function App() {
   const { items, meta, loading, error, reload } = usePokedexIndex()
 
@@ -78,6 +91,14 @@ export function App() {
                 }
               />
               <Route path="/compare" element={<ComparePage items={items} />} />
+              <Route
+                path="/battle"
+                element={
+                  <Suspense fallback={<BattleFallback />}>
+                    <BattleWorkshopPage />
+                  </Suspense>
+                }
+              />
               <Route
                 path="/moves"
                 element={

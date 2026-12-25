@@ -13,10 +13,13 @@ import tailwindcss from '@tailwindcss/vite'
 import * as mediaRegistry from './shared/mediaRegistry.mjs'
 // @ts-expect-error shared/*.mjs 为零依赖 ESM 共享模块，无独立 .d.ts
 import * as mediaPackImporter from './shared/mediaPackImporter.mjs'
+// @ts-expect-error shared/*.mjs 为零依赖 ESM 共享模块，无独立 .d.ts
+import * as assetMedia from './shared/assetMedia.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const CACHE_ROOT = path.resolve(__dirname, '.cache', 'media')
 const IMPORTED_ROOT = path.resolve(__dirname, '.cache', 'imported-media')
+const BATTLE_MANIFEST_PATH = path.resolve(__dirname, 'public', 'data', 'battle-media-manifest.json')
 
 type MediaKind = 'image' | 'audio'
 
@@ -50,6 +53,19 @@ const importMediaPackFromZip = mediaPackImporter.importMediaPackFromZip as (
     onProgress?: (progress: Record<string, unknown>) => void
   },
 ) => Promise<Record<string, unknown>>
+const isAssetMediaPath = assetMedia.isAssetMediaPath as (pathname: string) => boolean
+const handleAssetMediaRequest = assetMedia.handleAssetMediaRequest as (ctx: {
+  req: IncomingMessage
+  res: ServerResponse
+  pathname: string
+  manifestPath: string
+  importedDir: string
+  cacheDir: string
+  inFlight: Map<string, Promise<{ buf: Buffer; contentType: string } | null>>
+  getCacheEpoch: () => number
+  serveBufferWithRange: typeof serveBufferWithRange
+  sendJson: typeof sendJson
+}) => Promise<void>
 
 let cacheEpoch = 0
 let packEpoch = 0
@@ -76,12 +92,13 @@ function updateImportProgress(patch: Record<string, unknown>) {
   }
 }
 
-function sendJson(res: ServerResponse, status: number, payload: unknown) {
-  const body = JSON.stringify(payload)
+function sendJson(res: ServerResponse, status: number, payload: unknown, headOnly = false) {
+  const body = Buffer.from(JSON.stringify(payload), 'utf8')
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.setHeader('Cache-Control', 'no-store')
-  res.end(body)
+  res.setHeader('Content-Length', String(body.length))
+  res.end(headOnly ? undefined : body)
 }
 
 function isSafeChild(base: string, target: string): boolean {
@@ -364,6 +381,22 @@ async function handleMediaProxy(req: IncomingMessage, res: ServerResponse, next:
     } catch (err) {
       sendJson(res, 500, { error: err instanceof Error ? err.message : '移除离线图包失败' })
     }
+    return
+  }
+
+  if (isAssetMediaPath(pathname)) {
+    await handleAssetMediaRequest({
+      req,
+      res,
+      pathname,
+      manifestPath: BATTLE_MANIFEST_PATH,
+      importedDir: IMPORTED_ROOT,
+      cacheDir: CACHE_ROOT,
+      inFlight,
+      getCacheEpoch: () => cacheEpoch,
+      serveBufferWithRange,
+      sendJson,
+    })
     return
   }
 

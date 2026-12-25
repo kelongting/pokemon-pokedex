@@ -7,6 +7,11 @@ import type {
   PokemonDetail,
   PokemonIndexItem,
 } from '@/types/pokemon'
+import type {
+  BattleMediaManifest,
+  BattleRosterDataset,
+  BossBattlesDataset,
+} from '@/types/battle'
 
 let indexCache: PokemonIndexItem[] | null = null
 let indexPromise: Promise<PokemonIndexItem[]> | null = null
@@ -21,6 +26,12 @@ let moveLearnsetsCache: MoveLearnsetData | null = null
 let moveLearnsetsPromise: Promise<MoveLearnsetData> | null = null
 let eggParentsCache: EggParentsMap | null = null
 let eggParentsPromise: Promise<EggParentsMap> | null = null
+let battleRosterCache: BattleRosterDataset | null = null
+let battleRosterPromise: Promise<BattleRosterDataset> | null = null
+let bossBattlesCache: BossBattlesDataset | null = null
+let bossBattlesPromise: Promise<BossBattlesDataset> | null = null
+let battleMediaManifestCache: BattleMediaManifest | null = null
+let battleMediaManifestPromise: Promise<BattleMediaManifest> | null = null
 const detailCache = new Map<string, PokemonDetail>()
 const detailPromises = new Map<string, Promise<PokemonDetail>>()
 
@@ -336,6 +347,66 @@ export async function loadEggParents(force = false): Promise<EggParentsMap> {
   return eggParentsPromise
 }
 
+export async function loadBattleRoster(force = false): Promise<BattleRosterDataset> {
+  if (!force && battleRosterCache) return battleRosterCache
+  if (!force && battleRosterPromise) return battleRosterPromise
+
+  battleRosterPromise = fetchJson<BattleRosterDataset>('/data/battle-roster.json', '对战实战形态索引')
+    .then((data) => {
+      if (!data || !Array.isArray(data.entries)) {
+        throw new Error('对战实战形态索引格式不正确。')
+      }
+      battleRosterCache = data
+      return data
+    })
+    .catch((err) => {
+      battleRosterPromise = null
+      throw err
+    })
+
+  return battleRosterPromise
+}
+
+export async function loadBossBattles(force = false): Promise<BossBattlesDataset> {
+  if (!force && bossBattlesCache) return bossBattlesCache
+  if (!force && bossBattlesPromise) return bossBattlesPromise
+
+  bossBattlesPromise = fetchJson<BossBattlesDataset>('/data/boss-battles.json', '全世代 Boss 战斗数据')
+    .then((data) => {
+      if (!data || !Array.isArray(data.trainers)) {
+        throw new Error('全世代 Boss 战斗数据格式不正确。')
+      }
+      bossBattlesCache = data
+      return data
+    })
+    .catch((err) => {
+      bossBattlesPromise = null
+      throw err
+    })
+
+  return bossBattlesPromise
+}
+
+export async function loadBattleMediaManifest(force = false): Promise<BattleMediaManifest> {
+  if (!force && battleMediaManifestCache) return battleMediaManifestCache
+  if (!force && battleMediaManifestPromise) return battleMediaManifestPromise
+
+  battleMediaManifestPromise = fetchJson<BattleMediaManifest>('/data/battle-media-manifest.json', '对战立绘与徽章清单')
+    .then((data) => {
+      if (!data || typeof data.trainer !== 'object' || typeof data.badge !== 'object') {
+        throw new Error('对战立绘与徽章清单格式不正确。')
+      }
+      battleMediaManifestCache = data
+      return data
+    })
+    .catch((err) => {
+      battleMediaManifestPromise = null
+      throw err
+    })
+
+  return battleMediaManifestPromise
+}
+
 export function clearDataCache(): void {
   indexCache = null
   indexPromise = null
@@ -350,6 +421,12 @@ export function clearDataCache(): void {
   moveLearnsetsPromise = null
   eggParentsCache = null
   eggParentsPromise = null
+  battleRosterCache = null
+  battleRosterPromise = null
+  bossBattlesCache = null
+  bossBattlesPromise = null
+  battleMediaManifestCache = null
+  battleMediaManifestPromise = null
   detailCache.clear()
   detailPromises.clear()
 }

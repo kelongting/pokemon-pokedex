@@ -327,7 +327,7 @@ export function getCategoryStyle(category: string): string {
 }
 
 /** 标准 18 属性进攻克制表（第 6 世代及以后规则）：attackType -> { defendType: multiplier } */
-const ATTACK_TYPE_CHART: Record<PokemonTypeZh, Partial<Record<PokemonTypeZh, number>>> = {
+export const ATTACK_TYPE_CHART: Record<PokemonTypeZh, Partial<Record<PokemonTypeZh, number>>> = {
   一般: { 岩石: 0.5, 钢: 0.5, 幽灵: 0 },
   火: { 草: 2, 冰: 2, 虫: 2, 钢: 2, 火: 0.5, 水: 0.5, 岩石: 0.5, 龙: 0.5 },
   水: { 火: 2, 地面: 2, 岩石: 2, 水: 0.5, 草: 0.5, 龙: 0.5 },
@@ -370,6 +370,67 @@ export function getAttackTypeMatchups(attackType: string): AttackTypeMatchups {
     else if (mult < 1) result.notVeryEffective.push(defType)
   }
   return result
+}
+
+export type TypeEffectivenessChart = Record<PokemonTypeZh, Partial<Record<PokemonTypeZh, number>>>
+
+export function getTypeMultiplier(
+  attackType: string,
+  defendTypes: readonly string[],
+  chart: TypeEffectivenessChart = ATTACK_TYPE_CHART,
+): number {
+  const atkNorm = normalizeTypeZh(attackType)
+  if (!atkNorm) return 1
+  const row = chart[atkNorm]
+  if (!row) return 1
+  const uniqueDef = new Set<PokemonTypeZh>()
+  for (const raw of defendTypes) {
+    const norm = normalizeTypeZh(raw)
+    if (norm) uniqueDef.add(norm)
+  }
+  let mult = 1
+  for (const defType of uniqueDef) {
+    mult *= row[defType] ?? 1
+  }
+  return mult
+}
+
+export interface SimpleDefenseMatchups {
+  multipliers: Record<PokemonTypeZh, number>
+  buckets: {
+    '4x': PokemonTypeZh[]
+    '2x': PokemonTypeZh[]
+    '1x': PokemonTypeZh[]
+    '0.5x': PokemonTypeZh[]
+    '0.25x': PokemonTypeZh[]
+    '0x': PokemonTypeZh[]
+  }
+}
+
+export function getDefenseMatchups(
+  defendTypes: readonly string[],
+  chart: TypeEffectivenessChart = ATTACK_TYPE_CHART,
+): SimpleDefenseMatchups {
+  const multipliers = {} as Record<PokemonTypeZh, number>
+  const buckets: SimpleDefenseMatchups['buckets'] = {
+    '4x': [],
+    '2x': [],
+    '1x': [],
+    '0.5x': [],
+    '0.25x': [],
+    '0x': [],
+  }
+  for (const atkType of ALL_TYPES) {
+    const mult = getTypeMultiplier(atkType, defendTypes, chart)
+    multipliers[atkType] = mult
+    if (mult === 0) buckets['0x'].push(atkType)
+    else if (mult >= 4) buckets['4x'].push(atkType)
+    else if (mult >= 2) buckets['2x'].push(atkType)
+    else if (mult <= 0.25) buckets['0.25x'].push(atkType)
+    else if (mult < 1) buckets['0.5x'].push(atkType)
+    else buckets['1x'].push(atkType)
+  }
+  return { multipliers, buckets }
 }
 
 export function getEffectivenessStyle(multiplier: number): {

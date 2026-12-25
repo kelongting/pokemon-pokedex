@@ -1,0 +1,736 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ChevronDown,
+  ChevronUp,
+  CloudSun,
+  Loader2,
+  ShieldCheck,
+  Sparkles,
+  Swords,
+  Zap,
+} from 'lucide-react'
+import { CounterCardGrid, type CounterCardItem } from '@/components/battle/CounterCardGrid'
+import { TypePickerBar } from '@/components/battle/TypePickerBar'
+import { TypeBadge } from '@/components/TypeBadge'
+import { useTrainerProgress } from '@/hooks/useTrainerProgress'
+import {
+  ABILITY_DEFENSE_MODIFIERS,
+  calculateDefenseMatchups,
+  DEFENSE_EXTREME_PRESETS,
+  ERA_ACTIVE_TYPES,
+  ERA_LABELS,
+  recommendCounters,
+  TERRAIN_RULES,
+  WEATHER_RULES,
+} from '@/lib/battleEngine'
+import { getEffectivenessStyle } from '@/lib/typeColors'
+import type {
+  BattleRosterEntry,
+  TerrainKind,
+  TypeChartEra,
+  WeatherKind,
+} from '@/types/battle'
+import type {
+  MoveEntryDict,
+  MoveLearnsetData,
+  PokemonTypeZh,
+} from '@/types/pokemon'
+
+interface CounterLabPanelProps {
+  roster: BattleRosterEntry[]
+  selectedTypes: PokemonTypeZh[]
+  selectedEntry: BattleRosterEntry | null
+  availableForms: BattleRosterEntry[]
+  teraType: PokemonTypeZh | null
+  teraEnabled: boolean
+  movesMap: Map<string, MoveEntryDict> | null
+  learnsetIndex: MoveLearnsetData | null
+  loadingMoves: boolean
+  backTo: string
+  onToggleType: (type: PokemonTypeZh) => void
+  onClearTypes: () => void
+  onApplyTypes: (types: PokemonTypeZh[], tera?: PokemonTypeZh | null) => void
+  onSelectEntry: (entry: BattleRosterEntry) => void
+  onClearEntry: () => void
+  onToggleTeraEnabled: (enabled: boolean) => void
+  onSelectTeraType: (type: PokemonTypeZh | null) => void
+  onEnsureMoveData: () => void
+}
+
+const COMMON_ABILITY_CHIPS = [
+  '飘浮',
+  '储水',
+  '引火',
+  '蓄电',
+  '食草',
+  '食土',
+  '厚脂肪',
+  '洁净之盐',
+  '神奇守护',
+] as const
+
+const ERA_OPTIONS: Array<{ value: TypeChartEra; short: string }> = [
+  { value: 'gen6+', short: 'Gen 6+ 标准' },
+  { value: 'gen2-5', short: 'Gen 2–5' },
+  { value: 'gen1', short: 'Gen 1' },
+  { value: 'inverse', short: '反转对战' },
+]
+
+const WEATHER_OPTIONS: WeatherKind[] = ['none', 'sun', 'rain', 'sand', 'snow']
+const TERRAIN_OPTIONS: TerrainKind[] = ['none', 'electric', 'grassy', 'psychic', 'misty']
+
+const QUICK_EXAMPLES: Array<{ label: string; desc: string; types: PokemonTypeZh[]; tera?: PokemonTypeZh | null }> = [
+  { label: '地面 + 龙', desc: '如烈咬陆鲨', types: ['地面', '龙'] },
+  { label: '飞行 + 钢', desc: '如钢铠鸦', types: ['飞行', '钢'] },
+  { label: '水 + 地面', desc: '仅 1 个草 4× 弱点', types: ['水', '地面'] },
+  { label: '电 + 钢', desc: '11 抗 1 免抗性王', types: ['电', '钢'] },
+  { label: '虫 + 钢 · 太晶火', desc: '攻防分离示例', types: ['虫', '钢'], tera: '火' },
+]
+
+const BUCKET_META = [
+  { key: '4x' as const, label: '4× 极弱', cls: 'bg-rose-600 text-white' },
+  { key: '2x' as const, label: '2× 弱点', cls: 'bg-orange-500 text-white' },
+  { key: '0.5x' as const, label: '½× 抗性', cls: 'bg-emerald-600 text-white' },
+  { key: '0.25x' as const, label: '¼× 极抗', cls: 'bg-teal-700 text-white' },
+  { key: '0x' as const, label: '0× 免疫', cls: 'bg-slate-800 text-white' },
+]
+
+export function CounterLabPanel({
+  roster,
+  selectedTypes,
+  selectedEntry,
+  availableForms,
+  teraType,
+  teraEnabled,
+  movesMap,
+  learnsetIndex,
+  loadingMoves,
+  backTo,
+  onToggleType,
+  onClearTypes,
+  onApplyTypes,
+  onSelectEntry,
+  onClearEntry,
+  onToggleTeraEnabled,
+  onSelectTeraType,
+  onEnsureMoveData,
+}: CounterLabPanelProps) {
+  const { caughtSet } = useTrainerProgress()
+
+  const [era, setEra] = useState<TypeChartEra>('gen6+')
+  const [weather, setWeather] = useState<WeatherKind>('none')
+  const [terrain, setTerrain] = useState<TerrainKind>('none')
+  const [ignoreTargetAbility, setIgnoreTargetAbility] = useState(false)
+  const [selectedAbility, setSelectedAbility] = useState<string | null>(null)
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [showAllHints, setShowAllHints] = useState(false)
+
+  // 打手顶部 4 枚一键开关胶囊
+  const [finalEvoOnly, setFinalEvoOnly] = useState(true)
+  const [excludeLegendary, setExcludeLegendary] = useState(true)
+  const [caughtOnly, setCaughtOnly] = useState(false)
+  const [genPoolEnabled, setGenPoolEnabled] = useState(false)
+  const [genPoolValue, setGenPoolValue] = useState<number>(9)
+
+  // 切换目标宝可梦时自动把默认防御修正特性对齐至其自带的特性（若命中修正表则高亮）
+  const prevEntryKeyRef = useRef<string | null>(selectedEntry?.key ?? null)
+  useEffect(() => {
+    const nextKey = selectedEntry?.key ?? null
+    if (prevEntryKeyRef.current === nextKey) return
+    prevEntryKeyRef.current = nextKey
+    if (!selectedEntry) {
+      setSelectedAbility(null)
+      return
+    }
+    const allAbilities = [...selectedEntry.abilities.normal, ...selectedEntry.abilities.hidden]
+    const defensiveHit = allAbilities.find((ab) =>
+      ABILITY_DEFENSE_MODIFIERS.some((rule) => rule.nameZh === ab),
+    )
+    setSelectedAbility(defensiveHit ?? null)
+  }, [selectedEntry])
+
+  const activeTera = teraEnabled && teraType ? teraType : null
+  const origTypes = useMemo<PokemonTypeZh[]>(
+    () => (selectedTypes.length > 0 ? selectedTypes : selectedEntry?.types ?? []),
+    [selectedTypes, selectedEntry],
+  )
+  const hasTarget = origTypes.length > 0 || activeTera !== null
+  const defendTypes = useMemo<PokemonTypeZh[]>(
+    () => (activeTera ? [activeTera] : origTypes),
+    [activeTera, origTypes],
+  )
+
+  const abilityChipList = useMemo(() => {
+    if (selectedEntry) {
+      const seen = new Set<string>()
+      const out: Array<{ name: string; isHidden: boolean; isDefensive: boolean }> = []
+      for (const ab of selectedEntry.abilities.normal) {
+        if (!ab || seen.has(ab)) continue
+        seen.add(ab)
+        out.push({
+          name: ab,
+          isHidden: false,
+          isDefensive: ABILITY_DEFENSE_MODIFIERS.some((r) => r.nameZh === ab),
+        })
+      }
+      for (const ab of selectedEntry.abilities.hidden) {
+        if (!ab || seen.has(ab)) continue
+        seen.add(ab)
+        out.push({
+          name: ab,
+          isHidden: true,
+          isDefensive: ABILITY_DEFENSE_MODIFIERS.some((r) => r.nameZh === ab),
+        })
+      }
+      if (out.length > 0) return out
+    }
+    return COMMON_ABILITY_CHIPS.map((name) => ({
+      name,
+      isHidden: false,
+      isDefensive: true,
+    }))
+  }, [selectedEntry])
+
+  const unsupportedTypes = useMemo(
+    () => defendTypes.filter((t) => !ERA_ACTIVE_TYPES[era].includes(t)),
+    [defendTypes, era],
+  )
+  const matchupResult = useMemo(() => {
+    if (!hasTarget) return null
+    return calculateDefenseMatchups(defendTypes, {
+      era,
+      weather,
+      terrain,
+      targetAbility: selectedAbility,
+      ignoreTargetAbility,
+    })
+  }, [hasTarget, defendTypes, era, weather, terrain, selectedAbility, ignoreTargetAbility])
+
+  const recommendations = useMemo(() => {
+    if (!hasTarget || roster.length === 0) return []
+    return recommendCounters(
+      {
+        types: origTypes.length > 0 ? origTypes : defendTypes,
+        teraType: activeTera,
+        ability: selectedAbility,
+      },
+      roster,
+      {
+        env: {
+          era,
+          weather,
+          terrain,
+          targetAbility: selectedAbility,
+          ignoreTargetAbility,
+        },
+        finalEvoOnly,
+        excludeLegendary,
+        caughtOnly,
+        caughtSet,
+        genFilter: genPoolEnabled ? genPoolValue : null,
+        referenceGen: genPoolEnabled ? genPoolValue : null,
+        limit: 48,
+        movesMap: movesMap ?? undefined,
+        learnsetData: learnsetIndex ?? undefined,
+      },
+    )
+  }, [
+    hasTarget,
+    origTypes,
+    defendTypes,
+    activeTera,
+    selectedAbility,
+    roster,
+    era,
+    weather,
+    terrain,
+    ignoreTargetAbility,
+    finalEvoOnly,
+    excludeLegendary,
+    caughtOnly,
+    caughtSet,
+    genPoolEnabled,
+    genPoolValue,
+    movesMap,
+    learnsetIndex,
+  ])
+
+  // 首次出推荐结果后静默按需拉取实招数据
+  const autoRequestedMovesRef = useRef(false)
+  useEffect(() => {
+    if (
+      recommendations.length > 0 &&
+      (!movesMap || !learnsetIndex) &&
+      !loadingMoves &&
+      !autoRequestedMovesRef.current
+    ) {
+      autoRequestedMovesRef.current = true
+      onEnsureMoveData()
+    }
+  }, [recommendations.length, movesMap, learnsetIndex, loadingMoves, onEnsureMoveData])
+
+  const gridItems = useMemo<CounterCardItem[]>(
+    () => recommendations.map((rec) => ({ recommendation: rec })),
+    [recommendations],
+  )
+
+  const envActiveCount =
+    (era !== 'gen6+' ? 1 : 0) +
+    (weather !== 'none' ? 1 : 0) +
+    (terrain !== 'none' ? 1 : 0) +
+    (ignoreTargetAbility ? 1 : 0)
+
+  const primaryHint = matchupResult?.hints[0] ?? null
+  const extraHints = matchupResult?.hints.slice(1) ?? []
+  const hasRealMoves = Boolean(movesMap && learnsetIndex)
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* 融合双输入条 */}
+      <TypePickerBar
+        era={era}
+        selectedTypes={origTypes}
+        selectedEntry={selectedEntry}
+        availableForms={availableForms}
+        teraType={teraType}
+        teraEnabled={teraEnabled}
+        roster={roster}
+        onToggleType={onToggleType}
+        onClearTypes={() => {
+          onClearTypes()
+          setSelectedAbility(null)
+        }}
+        onSelectEntry={onSelectEntry}
+        onClearEntry={onClearEntry}
+        onToggleTeraEnabled={onToggleTeraEnabled}
+        onSelectTeraType={onSelectTeraType}
+      />
+
+      {/* 默认折叠的 1 行进阶条（天气 / 场地 / 世代规则 / 极值预设） */}
+      <section className="rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/85 px-4 py-2.5">
+        <button
+          type="button"
+          onClick={() => setAdvancedOpen((prev) => !prev)}
+          aria-expanded={advancedOpen}
+          className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <CloudSun className="size-4 text-[var(--dex-text-muted)]" />
+            <span className="font-semibold text-[var(--dex-text)]">
+              进阶环境与极值预设
+            </span>
+            <span className="text-[var(--dex-text-muted)]">
+              天气 / 场地 / 世代相克 / 破格 / 百科铁桶脆皮
+            </span>
+            {envActiveCount > 0 && (
+              <span className="lg-num rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-bold text-sky-800 dark:bg-sky-500/25 dark:text-sky-200">
+                已启用 {envActiveCount} 项
+              </span>
+            )}
+          </div>
+          {advancedOpen ? (
+            <ChevronUp className="size-4 shrink-0 text-[var(--dex-text-muted)]" />
+          ) : (
+            <ChevronDown className="size-4 shrink-0 text-[var(--dex-text-muted)]" />
+          )}
+        </button>
+
+        {advancedOpen && (
+          <div className="mt-3 flex flex-col gap-3 border-t border-[var(--dex-border)]/75 pt-3 text-xs">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              {/* 世代规则 */}
+              <div className="flex flex-col gap-1.5">
+                <span className="font-semibold text-[var(--dex-text-muted)]">相克规则</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {ERA_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setEra(opt.value)}
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        era === opt.value
+                          ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {opt.short}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 天气 */}
+              <div className="flex flex-col gap-1.5">
+                <span className="font-semibold text-[var(--dex-text-muted)]">天气修正</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {WEATHER_OPTIONS.map((wk) => (
+                    <button
+                      key={wk}
+                      type="button"
+                      onClick={() => setWeather(wk)}
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        weather === wk
+                          ? 'border-amber-500/80 bg-amber-500/15 text-amber-900 dark:border-amber-400/60 dark:bg-amber-500/25 dark:text-amber-100'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {WEATHER_RULES[wk].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 场地 */}
+              <div className="flex flex-col gap-1.5">
+                <span className="font-semibold text-[var(--dex-text-muted)]">场地修正</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {TERRAIN_OPTIONS.map((tk) => (
+                    <button
+                      key={tk}
+                      type="button"
+                      onClick={() => setTerrain(tk)}
+                      className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        terrain === tk
+                          ? 'border-emerald-500/80 bg-emerald-500/15 text-emerald-900 dark:border-emerald-400/60 dark:bg-emerald-500/25 dark:text-emerald-100'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {TERRAIN_RULES[tk].label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dex-border)]/60 pt-2.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="mr-1 font-semibold text-[var(--dex-text-muted)]">百科极值预设：</span>
+                {DEFENSE_EXTREME_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    title={preset.description}
+                    onClick={() => {
+                      setEra('gen6+')
+                      setSelectedAbility(null)
+                      onApplyTypes(preset.types, null)
+                    }}
+                    className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                      preset.group === 'resistance-king'
+                        ? 'border-amber-400/70 bg-amber-50 text-amber-900 hover:bg-amber-100 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-200'
+                        : preset.group === 'ironwall'
+                          ? 'border-emerald-400/70 bg-emerald-50 text-emerald-900 hover:bg-emerald-100 dark:border-emerald-500/40 dark:bg-emerald-950/40 dark:text-emerald-200'
+                          : 'border-rose-400/60 bg-rose-50 text-rose-900 hover:bg-rose-100 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200'
+                    }`}
+                  >
+                    {preset.label}
+                    <span className="ml-1 opacity-75">
+                      {preset.group === 'ironwall'
+                        ? '铁桶'
+                        : preset.group === 'resistance-king'
+                          ? '11抗1免'
+                          : '7弱'}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                aria-pressed={ignoreTargetAbility}
+                onClick={() => setIgnoreTargetAbility((prev) => !prev)}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  ignoreTargetAbility
+                    ? 'border-purple-500/80 bg-purple-500/15 text-purple-900 dark:border-purple-400/60 dark:bg-purple-500/25 dark:text-purple-100'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                }`}
+              >
+                <Zap className="size-3" />
+                破格无视对手特性
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 空状态：一键热门示例 */}
+      {!hasTarget || !matchupResult ? (
+        <section className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/75 px-5 py-10 text-center">
+          <div className="flex size-12 items-center justify-center rounded-2xl bg-sky-500/12 text-sky-600 dark:text-sky-400">
+            <ShieldCheck className="size-6" />
+          </div>
+          <div className="max-w-md space-y-1">
+            <h2 className="text-base font-bold text-[var(--dex-text)]">
+              点 1～2 个对手属性，或搜一只宝可梦开始
+            </h2>
+            <p className="text-xs text-[var(--dex-text-muted)]">
+              即刻算出 4×/2× 弱点、免疫特性避坑提醒，并列出能稳定压制对手的推荐打手与可学克制实招。
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            {QUICK_EXAMPLES.map((ex) => (
+              <button
+                key={ex.label}
+                type="button"
+                onClick={() => onApplyTypes(ex.types, ex.tera ?? null)}
+                className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400/70 hover:bg-sky-500/5"
+              >
+                <span>{ex.label}</span>
+                <span className="text-[11px] font-normal text-[var(--dex-text-muted)]">
+                  · {ex.desc}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* 中屏：弱点 / 抗性速览 + 特性芯片 + 1 行实战避坑提醒 */}
+          <section className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-4 backdrop-blur-md">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-[var(--dex-text)]">防御相性速览</h2>
+                <div className="flex flex-wrap items-center gap-1">
+                  {activeTera ? (
+                    <>
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:bg-amber-500/25 dark:text-amber-200">
+                        <Sparkles className="size-3" />
+                        太晶
+                      </span>
+                      <TypeBadge type={activeTera} size="sm" />
+                      {origTypes.length > 0 && (
+                        <span className="text-[11px] text-[var(--dex-text-muted)]">
+                          （原属性：{origTypes.join('/')}，仍纳入来袭威胁）
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    origTypes.map((t) => <TypeBadge key={t} type={t} size="sm" />)
+                  )}
+                </div>
+                {era !== 'gen6+' && (
+                  <span className="rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:text-sky-200">
+                    {ERA_LABELS[era]}
+                  </span>
+                )}
+              </div>
+
+              {/* 特性芯片切换/高亮免疫特性 */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-medium text-[var(--dex-text-muted)]">
+                  {selectedEntry ? '自带特性：' : '模拟防御特性：'}
+                </span>
+                {abilityChipList.map((chip) => {
+                  const active = selectedAbility === chip.name
+                  return (
+                    <button
+                      key={chip.name}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setSelectedAbility(active ? null : chip.name)
+                      }
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                        active
+                          ? 'border-amber-500/80 bg-amber-100 text-amber-950 dark:border-amber-400/70 dark:bg-amber-500/25 dark:text-amber-100'
+                          : chip.isDefensive
+                            ? 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 text-[var(--dex-text)] hover:border-amber-400/70'
+                            : 'border-[var(--dex-border)]/70 bg-transparent text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {chip.isDefensive && (
+                        <Zap className="size-2.5 shrink-0 text-amber-500" />
+                      )}
+                      {chip.name}
+                      {chip.isHidden && <span className="text-[9px] opacity-75">梦</span>}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 4× / 2× / ½× / ¼× / 0× 分桶 */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {BUCKET_META.filter((m) => matchupResult.buckets[m.key].length > 0).map((m) => (
+                <div
+                  key={m.key}
+                  className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/50 px-3 py-2"
+                >
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${m.cls}`}>
+                    {m.label}
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {matchupResult.buckets[m.key].map((t) => (
+                      <TypeBadge key={t} type={t} size="sm" />
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* 18（或当世代）属性紧凑条 */}
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {matchupResult.activeTypes.map((atk) => {
+                const mult = matchupResult.multipliers[atk] ?? 1
+                const eff = getEffectivenessStyle(mult)
+                return (
+                  <span
+                    key={atk}
+                    title={`受「${atk}」属性攻击倍率：${mult}×`}
+                    className={`lg-num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${eff.className}`}
+                  >
+                    <span>{atk}</span>
+                    <span className="opacity-85">{eff.label}</span>
+                  </span>
+                )
+              })}
+            </div>
+
+            {/* 1 行清爽「实战避坑提醒」 */}
+            {unsupportedTypes.length > 0 && (
+              <div className="flex items-center gap-1.5 rounded-2xl border border-rose-300/75 bg-rose-50/75 px-3 py-2 text-xs text-rose-900 dark:border-rose-500/35 dark:bg-rose-950/30 dark:text-rose-200">
+                <AlertTriangle className="size-3.5 shrink-0" />
+                <span>
+                  当前所选属性「{unsupportedTypes.join('、')}」在{ERA_LABELS[era]}中尚未登场，已按忽略该属性计算；建议切回「Gen 6+ 标准」或更换属性。
+                </span>
+              </div>
+            )}
+            {primaryHint && (
+              <div className="flex flex-col gap-1.5 rounded-2xl border border-amber-300/70 bg-amber-50/75 px-3 py-2 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/25 dark:text-amber-100">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <AlertTriangle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                    <span className="font-semibold">实战避坑：</span>
+                    <span className="truncate">{primaryHint}</span>
+                  </div>
+                  {extraHints.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllHints((p) => !p)}
+                      className="shrink-0 cursor-pointer text-[11px] font-semibold text-amber-800 underline-offset-2 hover:underline dark:text-amber-300"
+                    >
+                      {showAllHints ? '收起' : `另有 ${extraHints.length} 条`}
+                    </button>
+                  )}
+                </div>
+                {showAllHints && extraHints.length > 0 && (
+                  <ul className="space-y-0.5 pl-5 text-[11px] text-amber-900/90 dark:text-amber-200/90">
+                    {extraHints.map((h) => (
+                      <li key={h} className="list-disc">
+                        {h}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
+
+          {/* 下屏：推荐打手 */}
+          <section className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--dex-text)]">
+                  <Swords className="size-4 text-rose-500" />
+                  推荐克制打手
+                </h2>
+                <span className="lg-num rounded-full bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--dex-text-muted)]">
+                  共 {recommendations.length} 只
+                </span>
+              </div>
+
+              {/* 顶部仅 4 枚一键胶囊 + 实招加载状态 */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={finalEvoOnly}
+                  onClick={() => setFinalEvoOnly((p) => !p)}
+                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    finalEvoOnly
+                      ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                  }`}
+                >
+                  仅最终进化
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={excludeLegendary}
+                  onClick={() => setExcludeLegendary((p) => !p)}
+                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    excludeLegendary
+                      ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                  }`}
+                >
+                  排除神兽
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={caughtOnly}
+                  onClick={() => setCaughtOnly((p) => !p)}
+                  className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    caughtOnly
+                      ? 'border-emerald-500/80 bg-emerald-500/15 text-emerald-900 dark:border-emerald-400/60 dark:bg-emerald-500/25 dark:text-emerald-100'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                  }`}
+                >
+                  仅我已收服
+                </button>
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-pressed={genPoolEnabled}
+                    onClick={() => setGenPoolEnabled((p) => !p)}
+                    className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                      genPoolEnabled
+                        ? 'border-amber-500/80 bg-amber-500/15 text-amber-900 dark:border-amber-400/60 dark:bg-amber-500/25 dark:text-amber-100'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                    }`}
+                  >
+                    世代过签池
+                  </button>
+                  {genPoolEnabled && (
+                    <select
+                      aria-label="选择过签世代"
+                      value={genPoolValue}
+                      onChange={(e) => setGenPoolValue(Number(e.target.value))}
+                      className="h-7 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                    >
+                      {[9, 8, 7, 6, 5, 4, 3, 2, 1].map((g) => (
+                        <option key={g} value={g}>
+                          第 {g} 代
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                {!hasRealMoves && (
+                  <button
+                    type="button"
+                    disabled={loadingMoves}
+                    onClick={onEnsureMoveData}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-sky-400/70 bg-sky-50 px-2.5 py-1 text-[11px] font-semibold text-sky-900 transition-colors hover:bg-sky-100 disabled:opacity-60 dark:border-sky-500/40 dark:bg-sky-950/40 dark:text-sky-200"
+                  >
+                    {loadingMoves && <Loader2 className="size-3 animate-spin" />}
+                    {loadingMoves ? '载入实招中…' : '载入推荐实招'}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <CounterCardGrid
+              items={gridItems}
+              initialBatchSize={24}
+              backTo={backTo}
+              backLabel="返回对战工坊"
+              loadingMoves={loadingMoves}
+            />
+          </section>
+        </>
+      )}
+    </div>
+  )
+}

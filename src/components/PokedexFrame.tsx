@@ -18,6 +18,7 @@ import {
   GitCompareArrows,
   Moon,
   Search,
+  Shield,
   Sparkles,
   Sun,
   Swords,
@@ -185,6 +186,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
   const { openAbility } = useAbilityDialog()
   const audioActivity = useAudioActivity()
   const isQuizActive = location.pathname.startsWith('/quiz')
+  const isBattleActive = location.pathname.startsWith('/battle')
   const isMovesActive = location.pathname.startsWith('/moves')
 
   const quizActiveStyle = useMemo<CSSProperties | undefined>(
@@ -193,6 +195,14 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         ? ({ '--glass-tint': isDark ? '#0284c7' : '#fff7ed' } as CSSProperties)
         : undefined,
     [isDark, isQuizActive],
+  )
+
+  const battleActiveStyle = useMemo<CSSProperties | undefined>(
+    () =>
+      isBattleActive
+        ? ({ '--glass-tint': isDark ? '#0284c7' : '#fff7ed' } as CSSProperties)
+        : undefined,
+    [isDark, isBattleActive],
   )
 
   const movesActiveStyle = useMemo<CSSProperties | undefined>(
@@ -739,10 +749,10 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             />
           </div>
 
-          {/* 顶栏右侧：全端统一 48px size="lg" 操作区（独立间距 gap-2 >= 8px） */}
+          {/* 顶栏右侧：全端统一 48px size="lg" 操作区；4 个导航项统一 xl(1280px) 展开文字 */}
           <div className="app-region-no-drag order-2 flex shrink-0 items-center gap-2 md:order-3">
             <div
-              className={`hidden rounded-full transition-shadow duration-200 lg:flex ${
+              className={`hidden rounded-full transition-shadow duration-200 xl:flex ${
                 isQuizActive
                   ? isDark
                     ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
@@ -763,13 +773,17 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                     : 'text-white'
                 }
               >
-                <Link to="/quiz" aria-current={isQuizActive ? 'page' : undefined}>
+                <Link
+                  to="/quiz"
+                  title="「我是谁？」小游戏"
+                  aria-current={isQuizActive ? 'page' : undefined}
+                >
                   我是谁？
                 </Link>
               </GlassButton>
             </div>
             <div
-              className={`flex rounded-full transition-shadow duration-200 lg:hidden ${
+              className={`flex rounded-full transition-shadow duration-200 xl:hidden ${
                 isQuizActive
                   ? isDark
                     ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
@@ -789,8 +803,74 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                     : 'text-white'
                 }`}
               >
-                <Link to="/quiz" aria-current={isQuizActive ? 'page' : undefined}>
+                <Link
+                  to="/quiz"
+                  title="「我是谁？」小游戏"
+                  aria-current={isQuizActive ? 'page' : undefined}
+                >
                   <Gamepad2 />
+                </Link>
+              </GlassButton>
+            </div>
+
+            <div
+              className={`hidden rounded-full transition-shadow duration-200 xl:flex ${
+                isBattleActive
+                  ? isDark
+                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
+                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
+                  : ''
+              }`}
+            >
+              <GlassButton
+                asChild
+                size="lg"
+                tint={isBattleActive ? 0.38 : 0.24}
+                icon={<Shield />}
+                iconPosition="start"
+                style={battleActiveStyle}
+                className={
+                  isBattleActive
+                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
+                    : 'text-white'
+                }
+              >
+                <Link
+                  to="/battle"
+                  title="对战工坊"
+                  aria-current={isBattleActive ? 'page' : undefined}
+                >
+                  对战
+                </Link>
+              </GlassButton>
+            </div>
+            <div
+              className={`flex rounded-full transition-shadow duration-200 xl:hidden ${
+                isBattleActive
+                  ? isDark
+                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
+                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
+                  : ''
+              }`}
+            >
+              <GlassButton
+                asChild
+                size="lg"
+                tint={isBattleActive ? 0.38 : 0.24}
+                aria-label="进入对战工坊"
+                style={battleActiveStyle}
+                className={`w-12 !px-0 ${
+                  isBattleActive
+                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
+                    : 'text-white'
+                }`}
+              >
+                <Link
+                  to="/battle"
+                  title="对战工坊"
+                  aria-current={isBattleActive ? 'page' : undefined}
+                >
+                  <Shield />
                 </Link>
               </GlassButton>
             </div>
@@ -877,7 +957,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
               )}
             </div>
 
-            <div className="hidden lg:flex">
+            <div className="hidden xl:flex">
               <GlassButton
                 asChild
                 size="lg"
@@ -886,12 +966,12 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 iconPosition="start"
                 className="text-white"
               >
-                <Link to="/compare">
+                <Link to="/compare" title="双精灵对比">
                   对比{compareIds.length > 0 ? ` (${compareIds.length}/2)` : ''}
                 </Link>
               </GlassButton>
             </div>
-            <div className="flex lg:hidden">
+            <div className="relative flex xl:hidden">
               <GlassButton
                 asChild
                 size="lg"
@@ -899,10 +979,18 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 aria-label={`进入双精灵对比（已选 ${compareIds.length} 只）`}
                 className="w-12 !px-0 text-white"
               >
-                <Link to="/compare">
+                <Link to="/compare" title="双精灵对比">
                   <GitCompareArrows />
                 </Link>
               </GlassButton>
+              {compareIds.length > 0 && (
+                <span
+                  aria-hidden
+                  className="lg-num pointer-events-none absolute -top-1 -right-1 flex min-w-[18px] items-center justify-center rounded-full bg-sky-300 px-1 py-0 text-[10px] leading-[18px] font-bold text-neutral-950 shadow-sm"
+                >
+                  {compareIds.length}
+                </span>
+              )}
             </div>
 
             <GlassDialog open={cacheOpen} onOpenChange={setCacheOpen} dismissible={!importingPack}>

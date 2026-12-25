@@ -7,7 +7,9 @@ const CRIES_JSDELIVR_MASTER = 'https://cdn.jsdelivr.net/gh/PokeAPI/cries@master/
 const CRIES_RAW_MAIN = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon'
 const CRIES_RAW_MASTER = 'https://raw.githubusercontent.com/PokeAPI/cries/master/cries/pokemon'
 
-export const ALL_MEDIA_EXTS = Object.freeze(['png', 'gif', 'webp', 'ogg', 'mp3'])
+export const ALL_MEDIA_EXTS = Object.freeze(['png', 'gif', 'webp', 'jpg', 'jpeg', 'ogg', 'mp3'])
+
+export const ASSET_IMAGE_CATEGORIES = Object.freeze(['trainer', 'badge'])
 
 export const IMAGE_VARIANTS = {
   artwork: {
@@ -202,6 +204,7 @@ export function detectMediaContentType(filePath, fallback) {
   if (ext === '.png') return 'image/png'
   if (ext === '.gif') return 'image/gif'
   if (ext === '.webp') return 'image/webp'
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
   if (ext === '.svg') return 'image/svg+xml'
   if (ext === '.ogg') return 'audio/ogg'
   if (ext === '.mp3') return 'audio/mpeg'
@@ -231,24 +234,39 @@ export function isAcceptableUpstreamContentType(kind, headerType) {
   return lower.startsWith('audio/') || lower.includes('ogg') || lower.includes('mpeg') || lower.includes('octet-stream')
 }
 
+/**
+ * 根据二进制魔数识别真实图片扩展名，避免 CDN（如 52poke thumb/*.png 实为 image/webp）扩展名失配。
+ * @param {Buffer | Uint8Array | null | undefined} buf
+ * @returns {'webp' | 'png' | 'gif' | 'jpg' | null}
+ */
+export function detectImageMagicExt(buf) {
+  if (!buf || buf.length < 3) return null
+  // JPEG: FF D8 FF
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg'
+  if (buf.length < 4) return null
+  // PNG: 89 50 4E 47
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png'
+  // GIF: GIF8
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return 'gif'
+  // WebP: RIFF....WEBP
+  if (
+    buf.length >= 12 &&
+    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+    buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
+  ) {
+    return 'webp'
+  }
+  return null
+}
+
 export function hasValidMediaMagic(kind, buf) {
-  if (!buf || buf.length < 4) return false
+  if (!buf || buf.length < 3) return false
 
   if (kind === 'image') {
-    // PNG: 89 50 4E 47
-    if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return true
-    // GIF: GIF8
-    if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x38) return true
-    // WebP: RIFF....WEBP
-    if (
-      buf.length >= 12 &&
-      buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
-      buf[8] === 0x57 && buf[9] === 0x45 && buf[10] === 0x42 && buf[11] === 0x50
-    ) {
-      return true
-    }
-    return false
+    return detectImageMagicExt(buf) !== null
   }
+
+  if (buf.length < 4) return false
 
   if (kind === 'audio') {
     // OGG: OggS

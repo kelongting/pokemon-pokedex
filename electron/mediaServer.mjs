@@ -19,6 +19,10 @@ import {
   findMediaInDir,
   importMediaPackFromZip,
 } from '../shared/mediaPackImporter.mjs'
+import {
+  handleAssetMediaRequest,
+  isAssetMediaPath,
+} from '../shared/assetMedia.mjs'
 
 const STATIC_MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -164,6 +168,7 @@ export async function startMediaServer({
     importedDir ?? path.join(path.dirname(resolvedCacheDir), 'imported-media'),
   )
   const indexHtmlPath = path.join(resolvedDistDir, 'index.html')
+  const battleManifestPath = path.join(resolvedDistDir, 'data', 'battle-media-manifest.json')
 
   await fsp.mkdir(resolvedCacheDir, { recursive: true })
   await fsp.mkdir(resolvedImportedDir, { recursive: true })
@@ -501,6 +506,22 @@ export async function startMediaServer({
       } catch (err) {
         sendJson(res, 500, { error: err instanceof Error ? err.message : '移除离线图包失败' })
       }
+      return
+    }
+
+    if (isAssetMediaPath(pathname)) {
+      await handleAssetMediaRequest({
+        req,
+        res,
+        pathname,
+        manifestPath: battleManifestPath,
+        importedDir: resolvedImportedDir,
+        cacheDir: resolvedCacheDir,
+        inFlight,
+        getCacheEpoch: () => cacheEpoch,
+        serveBufferWithRange,
+        sendJson,
+      })
       return
     }
 

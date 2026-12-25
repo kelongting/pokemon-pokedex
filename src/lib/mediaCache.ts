@@ -52,6 +52,10 @@ function normalizeNumericId(id: number | string): string {
   return Number.isFinite(num) && num > 0 ? String(num) : '1'
 }
 
+export type AssetMediaCategory = 'trainer' | 'badge'
+
+const ASSET_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
+
 export function buildMediaUrl(
   kind: MediaKind,
   id: number | string,
@@ -70,6 +74,30 @@ export function buildMediaUrl(
   }
   const qs = params.toString()
   return `/api/media/${kind}/${numericId}/${variant}${qs ? `?${qs}` : ''}`
+}
+
+/**
+ * 构造受控训练家立绘或主题徽章代理 URL（仅接受小写字母/数字/连字符 slug，不合法时返回空串）。
+ * 当纯静态部署无本地媒体代理时，上层组件通过 img onError 与降级视觉优雅兜底；
+ * 预留 packVersion 与 subscribeMediaPackVersion 联动，便于未来并入离线包后自动热刷新。
+ */
+export function buildAssetMediaUrl(
+  category: AssetMediaCategory,
+  slug: string | null | undefined,
+  packVersion = 0,
+): string {
+  const cleanSlug = String(slug ?? '').trim().toLowerCase()
+  if (!ASSET_SLUG_RE.test(cleanSlug)) return ''
+  const qs = packVersion > 0 ? `?pv=${encodeURIComponent(String(packVersion))}` : ''
+  return `/api/media/${category}/${cleanSlug}${qs}`
+}
+
+/**
+ * 判断当前运行环境是否明确内置本地媒体代理（Electron 桌面端必然有本地代理；
+ * 浏览器端无法仅靠同步环境判断是 Vite/反代 还是 纯静态托管，交由图片加载结果触发降级）。
+ */
+export function hasLocalMediaProxySync(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.electronAPI?.isElectron)
 }
 
 export function buildUpstreamUrls(

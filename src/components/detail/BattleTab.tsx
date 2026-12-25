@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Backpack, Shield, SlidersHorizontal, Swords } from 'lucide-react'
-import { GlassCounter, GlassTabs } from '@/components/liquid-glass'
+import { Link } from 'react-router-dom'
+import { Backpack, Crosshair, Shield, SlidersHorizontal, Swords } from 'lucide-react'
+import { GlassButton, GlassCounter, GlassTabs } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { RangeSlider } from '@/components/liquid-glass-safe-controls'
 import { TypeBadge } from '@/components/TypeBadge'
@@ -382,20 +383,29 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
             </p>
           </div>
 
-          {effSets.length > 1 && (
-            <GlassSelect
-              label="切换形态 / 特性相性"
-              value={effSetIdx}
-              onValueChange={(val) => {
-                if (val !== null) setEffSetIdx(val)
-              }}
-              options={effSets.map((s, idx) => ({
-                value: String(idx),
-                label: s.label || `相性组 ${idx + 1}`,
-              }))}
-              className="w-full sm:w-80"
-            />
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <GlassButton asChild size="sm" icon={<Crosshair />} iconPosition="start">
+              <Link
+                to={`/battle?tab=counter&target=${detail.id}&form=${encodeURIComponent(activeForm.key)}`}
+              >
+                找克制打手
+              </Link>
+            </GlassButton>
+            {effSets.length > 1 && (
+              <GlassSelect
+                label="切换形态 / 特性相性"
+                value={effSetIdx}
+                onValueChange={(val) => {
+                  if (val !== null) setEffSetIdx(val)
+                }}
+                options={effSets.map((s, idx) => ({
+                  value: String(idx),
+                  label: s.label || `相性组 ${idx + 1}`,
+                }))}
+                className="w-full sm:w-80"
+              />
+            )}
+          </div>
         </div>
 
         {activeEff ? (
