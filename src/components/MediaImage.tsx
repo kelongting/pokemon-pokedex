@@ -20,6 +20,8 @@ interface MediaImageProps {
   pixelated?: boolean
   fallbackVariant?: ImageVariant
   fallbackId?: number
+  onLoadStateChange?: (state: 'loading' | 'loaded' | 'error') => void
+  preventDrag?: boolean
 }
 
 type LoadStage = 'proxy' | 'fallback-variant' | 'blob' | 'fallback-id' | 'fallback-id-blob' | 'error'
@@ -59,9 +61,12 @@ export function MediaImage({
   pixelated = false,
   fallbackVariant,
   fallbackId,
+  onLoadStateChange,
+  preventDrag = false,
 }: MediaImageProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
+  const onLoadStateChangeRef = useRef(onLoadStateChange)
   const packVersion = useSyncExternalStore(subscribeMediaPackVersion, getMediaPackVersion, () => 0)
   // 对多形态（如 10242）优先回退同 id 的 artwork，再考虑 fallbackId 的 artwork
   const effectiveFallbackVariant: ImageVariant | undefined =
@@ -82,12 +87,29 @@ export function MediaImage({
   const [src, setSrc] = useState<string>(() => buildMediaUrl('image', id, variant, undefined, packVersion))
   const [loaded, setLoaded] = useState(false)
 
-  if (trackedKey !== requestKey) {
+  const isResetting = trackedKey !== requestKey
+  if (isResetting) {
     setTrackedKey(requestKey)
     setStage('proxy')
     setSrc(buildMediaUrl('image', id, variant, undefined, packVersion))
     setLoaded(false)
   }
+
+  const loadState: 'loading' | 'loaded' | 'error' = isResetting
+    ? 'loading'
+    : stage === 'error'
+      ? 'error'
+      : loaded
+        ? 'loaded'
+        : 'loading'
+
+  useEffect(() => {
+    onLoadStateChangeRef.current = onLoadStateChange
+  }, [onLoadStateChange])
+
+  useEffect(() => {
+    onLoadStateChangeRef.current?.(loadState)
+  }, [loadState, requestKey])
 
   useEffect(() => {
     if (!hasBrowserImportedPackSync()) return
@@ -221,11 +243,15 @@ export function MediaImage({
           alt={alt}
           loading={eager ? 'eager' : 'lazy'}
           decoding="async"
+          draggable={preventDrag ? false : undefined}
+          onContextMenu={preventDrag ? (e) => e.preventDefault() : undefined}
           onLoad={() => setLoaded(true)}
           onError={handleError}
           className={`size-full object-contain transition-opacity duration-200 ${
             loaded ? 'opacity-100' : 'opacity-0'
-          } ${pixelated ? '[image-rendering:pixelated]' : ''} ${imgClassName}`}
+          } ${pixelated ? '[image-rendering:pixelated]' : ''} ${
+            preventDrag ? 'select-none pointer-events-none' : ''
+          } ${imgClassName}`}
         />
       ) : stage === 'error' ? (
         <div className="flex size-full flex-col items-center justify-center gap-1">

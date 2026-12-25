@@ -1,8 +1,19 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   Database,
   FolderArchive,
+  Gamepad2,
   GitCompareArrows,
   Moon,
   Search,
@@ -158,11 +169,21 @@ function formatImportedAt(iso: string | null): string {
 }
 
 export function PokedexFrame({ indexItems, isLoadingData = false, children }: PokedexFrameProps) {
+  const location = useLocation()
   const navigate = useNavigate()
   const { isDark, toggleTheme, setTheme } = useTheme()
   const { compareIds } = useTrainerProgress()
   const { openAbility } = useAbilityDialog()
   const audioActivity = useAudioActivity()
+  const isQuizActive = location.pathname.startsWith('/quiz')
+
+  const quizActiveStyle = useMemo<CSSProperties | undefined>(
+    () =>
+      isQuizActive
+        ? ({ '--glass-tint': isDark ? '#0284c7' : '#fff7ed' } as CSSProperties)
+        : undefined,
+    [isDark, isQuizActive],
+  )
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [cacheOpen, setCacheOpen] = useState(false)
@@ -563,6 +584,60 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
 
           {/* 顶栏右侧：全端统一 48px size="lg" 操作区（独立间距 gap-2 >= 8px） */}
           <div className="app-region-no-drag order-2 flex shrink-0 items-center gap-2 md:order-3">
+            <div
+              className={`hidden rounded-full transition-shadow duration-200 lg:flex ${
+                isQuizActive
+                  ? isDark
+                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
+                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
+                  : ''
+              }`}
+            >
+              <GlassButton
+                asChild
+                size="lg"
+                tint={isQuizActive ? 0.38 : 0.24}
+                icon={<Gamepad2 />}
+                iconPosition="start"
+                style={quizActiveStyle}
+                className={
+                  isQuizActive
+                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
+                    : 'text-white'
+                }
+              >
+                <Link to="/quiz" aria-current={isQuizActive ? 'page' : undefined}>
+                  我是谁？
+                </Link>
+              </GlassButton>
+            </div>
+            <div
+              className={`flex rounded-full transition-shadow duration-200 lg:hidden ${
+                isQuizActive
+                  ? isDark
+                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
+                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
+                  : ''
+              }`}
+            >
+              <GlassButton
+                asChild
+                size="lg"
+                tint={isQuizActive ? 0.38 : 0.24}
+                aria-label="进入「我是谁？」小游戏中心"
+                style={quizActiveStyle}
+                className={`w-12 !px-0 ${
+                  isQuizActive
+                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
+                    : 'text-white'
+                }`}
+              >
+                <Link to="/quiz" aria-current={isQuizActive ? 'page' : undefined}>
+                  <Gamepad2 />
+                </Link>
+              </GlassButton>
+            </div>
+
             <div className="hidden lg:flex">
               <GlassButton
                 asChild

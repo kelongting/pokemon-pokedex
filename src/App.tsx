@@ -8,6 +8,7 @@ import { ComparePage } from '@/pages/ComparePage'
 
 // 由 detail-builder 负责实现并默认导出 PokemonDetailPage
 const PokemonDetailPage = lazy(() => import('@/pages/PokemonDetailPage'))
+const QuizPage = lazy(() => import('@/pages/QuizPage'))
 
 function DetailFallback() {
   return (
@@ -17,6 +18,18 @@ function DetailFallback() {
         className="size-10 animate-spin rounded-full border-3 border-red-500/25 border-t-red-600"
       />
       <p className="text-sm text-[var(--dex-text-muted)]">正在载入宝可梦详细档案…</p>
+    </div>
+  )
+}
+
+function QuizFallback() {
+  return (
+    <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-8 text-center">
+      <div
+        aria-hidden
+        className="size-10 animate-spin rounded-full border-3 border-red-500/25 border-t-red-600"
+      />
+      <p className="text-sm text-[var(--dex-text-muted)]">正在启动「我是谁？」小游戏中心…</p>
     </div>
   )
 }
@@ -50,6 +63,22 @@ export function App() {
               }
             />
             <Route path="/compare" element={<ComparePage items={items} />} />
+            <Route
+              path="/quiz"
+              element={
+                <Suspense fallback={<QuizFallback />}>
+                  <QuizPage items={items} />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/quiz/:mode"
+              element={
+                <Suspense fallback={<QuizFallback />}>
+                  <QuizPage items={items} />
+                </Suspense>
+              }
+            />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </PokedexFrame>

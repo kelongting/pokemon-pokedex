@@ -178,16 +178,18 @@ export const AUDIO_VARIANTS = {
   'cry-legacy': {
     contentType: 'audio/ogg',
     ext: 'ogg',
-    maxId: 1025,
-    urls: (id, slug) => {
-      const list = [
+    maxId: 649,
+    urls: (id) => {
+      const numericId = Number.parseInt(String(id), 10)
+      if (!Number.isFinite(numericId) || numericId <= 0 || numericId > 649) {
+        return []
+      }
+      return [
         `${CRIES_JSDELIVR_MAIN}/legacy/${id}.ogg`,
         `${CRIES_JSDELIVR_MASTER}/legacy/${id}.ogg`,
         `${CRIES_RAW_MAIN}/legacy/${id}.ogg`,
         `${CRIES_RAW_MASTER}/legacy/${id}.ogg`,
       ]
-      if (slug) list.push(`https://play.pokemonshowdown.com/audio/cries/${slug}.mp3`)
-      return list
     },
   },
 }

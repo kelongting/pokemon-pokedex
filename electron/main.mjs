@@ -17,6 +17,8 @@ const PRELOAD_PATH = path.join(__dirname, 'preload.mjs')
 const APP_ICON_PATH = path.join(PROJECT_ROOT, 'build', 'icon.png')
 
 const DEV_URL = process.env.ELECTRON_DEV_URL?.trim() || ''
+const PREFERRED_PORT = 47821
+const MAX_PORT_RETRIES = 20
 
 let mainWindow = null
 let mediaServer = null
@@ -164,6 +166,31 @@ function registerIpcHandlers() {
   })
 }
 
+function isAddrInUseError(err) {
+  return Boolean(err && typeof err === 'object' && 'code' in err && err.code === 'EADDRINUSE')
+}
+
+async function startMediaServerWithPreferredPort(baseOptions) {
+  for (let offset = 0; offset < MAX_PORT_RETRIES; offset += 1) {
+    const port = PREFERRED_PORT + offset
+    try {
+      return await startMediaServer({
+        ...baseOptions,
+        port,
+      })
+    } catch (err) {
+      if (isAddrInUseError(err)) {
+        continue
+      }
+      throw err
+    }
+  }
+  return startMediaServer({
+    ...baseOptions,
+    port: 0,
+  })
+}
+
 async function ensureAppUrl() {
   if (DEV_URL) {
     allowedOrigin = new URL(DEV_URL).origin
@@ -176,12 +203,11 @@ async function ensureAppUrl() {
   }
 
   if (!mediaServer) {
-    mediaServer = await startMediaServer({
+    mediaServer = await startMediaServerWithPreferredPort({
       distDir: DIST_DIR,
       cacheDir: getCacheDir(),
       importedDir: getImportedDir(),
       host: '127.0.0.1',
-      port: 0,
     })
   }
   allowedOrigin = mediaServer.origin

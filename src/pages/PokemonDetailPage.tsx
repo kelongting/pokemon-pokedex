@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
   ChevronLeft,
@@ -77,6 +77,37 @@ function resolveTabParam(raw: string | null): DetailTabKey {
   return 'profile'
 }
 
+interface DetailBackState {
+  backTo?: string
+  backLabel?: string
+}
+
+function resolveBackNavigation(state: unknown): {
+  backTo: string
+  backLabel: string
+  preservedState?: DetailBackState
+} {
+  if (state && typeof state === 'object') {
+    const raw = state as DetailBackState
+    if (
+      typeof raw.backTo === 'string' &&
+      raw.backTo.startsWith('/') &&
+      !raw.backTo.startsWith('//')
+    ) {
+      const backLabel =
+        typeof raw.backLabel === 'string' && raw.backLabel.trim()
+          ? raw.backLabel.trim()
+          : '返回上一页'
+      return {
+        backTo: raw.backTo,
+        backLabel,
+        preservedState: { backTo: raw.backTo, backLabel },
+      }
+    }
+  }
+  return { backTo: '/', backLabel: '返回大厅' }
+}
+
 function buildFallbackForm(detail: PokemonDetail): PokemonFormProfile {
   return {
     key: 'default',
@@ -125,8 +156,13 @@ function resolveForms(detail: PokemonDetail | null): PokemonFormProfile[] {
 
 export default function PokemonDetailPage() {
   const { id } = useParams<{ id: string }>()
+  const location = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { backTo, backLabel, preservedState } = useMemo(
+    () => resolveBackNavigation(location.state),
+    [location.state],
+  )
 
   const dexId = parseValidDexId(id)
   const { items: indexItems } = usePokedexIndex()
@@ -161,7 +197,7 @@ export default function PokemonDetailPage() {
     const params = new URLSearchParams(searchParams)
     if (next === 'profile') params.delete('tab')
     else params.set('tab', next)
-    setSearchParams(params, { replace: true })
+    setSearchParams(params, { replace: true, state: preservedState })
   }
 
   const handleSelectForm = (nextFormKey: string) => {
@@ -172,7 +208,7 @@ export default function PokemonDetailPage() {
     } else {
       params.set('form', nextFormKey)
     }
-    setSearchParams(params, { replace: true })
+    setSearchParams(params, { replace: true, state: preservedState })
   }
 
   const prevId = dexId !== null && dexId > MIN_DEX_ID ? dexId - 1 : null
@@ -207,14 +243,14 @@ export default function PokemonDetailPage() {
         }
       }
       if (event.key === 'ArrowLeft' && prevId !== null) {
-        navigate(`/pokemon/${padPokemonId(prevId)}`)
+        navigate(`/pokemon/${padPokemonId(prevId)}`, { state: preservedState })
       } else if (event.key === 'ArrowRight' && nextId !== null) {
-        navigate(`/pokemon/${padPokemonId(nextId)}`)
+        navigate(`/pokemon/${padPokemonId(nextId)}`, { state: preservedState })
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [navigate, prevId, nextId])
+  }, [navigate, prevId, nextId, preservedState])
 
   // 边界非法编号处理
   if (dexId === null) {
@@ -231,7 +267,7 @@ export default function PokemonDetailPage() {
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <GlassButton asChild size="md" material="tinted" className="bg-red-600 text-white">
-            <Link to="/">返回图鉴大厅</Link>
+            <Link to={backTo}>{backTo === '/' ? '返回图鉴大厅' : backLabel}</Link>
           </GlassButton>
           <GlassButton asChild size="md">
             <Link to="/pokemon/0025">查看 #0025 皮卡丘</Link>
@@ -325,7 +361,7 @@ export default function PokemonDetailPage() {
             icon={<ArrowLeft />}
             iconPosition="start"
           >
-            <Link to="/">返回大厅</Link>
+            <Link to={backTo}>{backLabel}</Link>
           </GlassButton>
 
           <GlassButtonGroup size="md" material="clear" aria-label="连续翻页">
@@ -337,7 +373,7 @@ export default function PokemonDetailPage() {
                   : '已是第一只宝可梦'
               }
               onClick={() => {
-                if (prevId !== null) navigate(`/pokemon/${padPokemonId(prevId)}`)
+                if (prevId !== null) navigate(`/pokemon/${padPokemonId(prevId)}`, { state: preservedState })
               }}
             >
               <ChevronLeft />
@@ -358,7 +394,7 @@ export default function PokemonDetailPage() {
                   : '已是最后一只宝可梦'
               }
               onClick={() => {
-                if (nextId !== null) navigate(`/pokemon/${padPokemonId(nextId)}`)
+                if (nextId !== null) navigate(`/pokemon/${padPokemonId(nextId)}`, { state: preservedState })
               }}
             >
               <span className="hidden sm:inline">
@@ -457,7 +493,7 @@ export default function PokemonDetailPage() {
               重新加载
             </GlassButton>
             <GlassButton asChild size="md">
-              <Link to="/">返回大厅</Link>
+              <Link to={backTo}>{backLabel}</Link>
             </GlassButton>
           </div>
         </div>

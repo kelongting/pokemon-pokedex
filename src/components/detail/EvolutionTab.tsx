@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { ArrowDown, ArrowRight, Check, GitBranch, Layers } from 'lucide-react'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { MediaImage } from '@/components/MediaImage'
@@ -75,6 +75,7 @@ export function EvolutionTab({
   activeForm,
   onSelectForm,
 }: EvolutionTabProps) {
+  const location = useLocation()
   const { openAbility } = useAbilityDialog()
   const nodes = detail.evolution?.nodes ?? []
   const note = detail.evolution?.note?.trim() ?? ''
@@ -207,6 +208,7 @@ export function EvolutionTab({
                           <Link
                             key={`${node.name}-${node.form ?? ''}-${nodeIdx}`}
                             to={`/pokemon/${padded}`}
+                            state={location.state}
                             className={cardClass}
                           >
                             {inner}

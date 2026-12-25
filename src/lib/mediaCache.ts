@@ -44,6 +44,8 @@ const SPRITE_JSDELIVR = 'https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/spri
 const SPRITE_RAW = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon'
 const CRIES_JSDELIVR_MAIN = 'https://cdn.jsdelivr.net/gh/PokeAPI/cries@main/cries/pokemon'
 const CRIES_RAW_MAIN = 'https://raw.githubusercontent.com/PokeAPI/cries/main/cries/pokemon'
+const LEGACY_CRY_MAX_ID = 649
+const inFlightAudioPreloads = new Map<string, Promise<boolean>>()
 
 function normalizeNumericId(id: number | string): string {
   const num = Number.parseInt(String(id).replace(/\D+/g, ''), 10)
@@ -78,10 +80,18 @@ export function buildUpstreamUrls(
 ): string[] {
   const numericId = normalizeNumericId(id)
   if (kind === 'audio') {
-    const channel = variant === 'cry-legacy' ? 'legacy' : 'latest'
+    if (variant === 'cry-legacy') {
+      if (Number(numericId) > LEGACY_CRY_MAX_ID) {
+        return []
+      }
+      return [
+        `${CRIES_JSDELIVR_MAIN}/legacy/${numericId}.ogg`,
+        `${CRIES_RAW_MAIN}/legacy/${numericId}.ogg`,
+      ]
+    }
     const list = [
-      `${CRIES_JSDELIVR_MAIN}/${channel}/${numericId}.ogg`,
-      `${CRIES_RAW_MAIN}/${channel}/${numericId}.ogg`,
+      `${CRIES_JSDELIVR_MAIN}/latest/${numericId}.ogg`,
+      `${CRIES_RAW_MAIN}/latest/${numericId}.ogg`,
     ]
     if (slug) {
       const cleanSlug = slug.trim().toLowerCase().replace(/[^a-z0-9-]/g, '')
@@ -143,6 +153,11 @@ export async function resolveMediaFallbackBlobUrl(
 ): Promise<string | null> {
   const numericId = normalizeNumericId(id)
 
+  // 经典怀旧叫声严格限定 1–5 世代（#1–649），越界直接返回 null 避免命中历史脏缓存
+  if (kind === 'audio' && variant === 'cry-legacy' && Number(numericId) > LEGACY_CRY_MAX_ID) {
+    return null
+  }
+
   // 第 1 级：纯浏览器离线导入包
   const importedBlobUrl = await resolveBrowserImportedBlobUrl(kind, numericId, variant)
   if (importedBlobUrl) return importedBlobUrl
@@ -198,6 +213,36 @@ export async function resolveMediaFallbackBlobUrl(
   }
 
   return null
+}
+
+/**
+ * 静默预拉并缓存指定宝可梦叫声音频，便于小游戏切题秒播。
+ * 任何网络/边界失败均安全返回 false，绝不抛异常。
+ */
+export async function preloadAudioMedia(
+  id: number,
+  variant: 'cry-latest' | 'cry-legacy',
+  slug?: string,
+): Promise<boolean> {
+  if (!Number.isFinite(id) || id <= 0) return false
+  const numericId = normalizeNumericId(id)
+  if (variant === 'cry-legacy' && Number(numericId) > LEGACY_CRY_MAX_ID) {
+    return false
+  }
+
+  const key = `${numericId}:${variant}`
+  const existing = inFlightAudioPreloads.get(key)
+  if (existing) return existing
+
+  const task = resolveMediaFallbackBlobUrl('audio', numericId, variant, slug)
+    .then((url) => Boolean(url))
+    .catch(() => false)
+    .finally(() => {
+      inFlightAudioPreloads.delete(key)
+    })
+
+  inFlightAudioPreloads.set(key, task)
+  return task
 }
 
 async function getBrowserCacheStats(): Promise<CacheStats> {
