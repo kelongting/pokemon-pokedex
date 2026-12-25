@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { ArrowDown, ArrowUp, ListFilter, Search, Zap } from 'lucide-react'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { useMoveDialog } from '@/components/MoveDetailDialog'
 import { TypeBadge } from '@/components/TypeBadge'
-import { ALL_TYPES, GENERATIONS } from '@/lib/typeColors'
+import { ALL_TYPES, GENERATIONS, getCategoryStyle } from '@/lib/typeColors'
 import type { MoveEntry, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 interface MovesTabProps {
@@ -14,14 +16,15 @@ interface MovesTabProps {
 
 type MoveSourceKey = 'levelUp' | 'tm' | 'egg' | 'tutor'
 type MoveMethodKey = MoveSourceKey | 'all'
+type MoveRowSource = MoveSourceKey | 'preEvo'
 type MoveSortKey = 'level' | 'type' | 'category' | 'power' | 'accuracy'
 
-const MOVE_SOURCE_ORDER: MoveSourceKey[] = ['levelUp', 'tm', 'egg', 'tutor']
-const MOVE_SOURCE_LABELS: Record<MoveSourceKey, string> = {
+const MOVE_SOURCE_LABELS: Record<MoveRowSource, string> = {
   levelUp: '升级',
   tm: '学习器',
   egg: '蛋招式',
   tutor: '传授',
+  preEvo: '进化前',
 }
 
 const TYPE_SORT_ORDER = new Map<string, number>(ALL_TYPES.map((t, idx) => [t, idx]))
@@ -54,20 +57,9 @@ function getFormFilterKeyword(form: PokemonFormProfile): string {
   return cleaned || form.name.trim()
 }
 
-function getCategoryStyle(category: string): string {
-  if (category.includes('物理')) {
-    return 'bg-orange-100 text-orange-900 border-orange-300 dark:bg-orange-950/70 dark:text-orange-200 dark:border-orange-700'
-  }
-  if (category.includes('特殊')) {
-    return 'bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950/70 dark:text-sky-200 dark:border-sky-700'
-  }
-  if (category.includes('变化')) {
-    return 'bg-stone-100 text-stone-700 border-stone-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-600'
-  }
-  return 'bg-transparent text-[var(--dex-text-muted)] border-[var(--dex-border)]'
-}
-
 export function MovesTab({ detail, activeForm }: MovesTabProps) {
+  const navigate = useNavigate()
+  const { openMove } = useMoveDialog()
   const movesByGen = detail.movesByGen ?? {}
 
   const genCounts = useMemo(() => {
@@ -80,6 +72,7 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
       }
       const total =
         (bucket.levelUp?.length ?? 0) +
+        (bucket.preEvo?.length ?? 0) +
         (bucket.tm?.length ?? 0) +
         (bucket.egg?.length ?? 0) +
         (bucket.tutor?.length ?? 0)
@@ -110,6 +103,7 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
     const kw = formKeyword.toLowerCase()
     const allEntries = [
       ...(currentBucket.levelUp ?? []),
+      ...(currentBucket.preEvo ?? []),
       ...(currentBucket.tm ?? []),
       ...(currentBucket.egg ?? []),
       ...(currentBucket.tutor ?? []),
@@ -123,7 +117,7 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
     Boolean(formKeyword) && keyword.trim().toLowerCase() === formKeyword.toLowerCase()
 
   const countsByMethod = useMemo(() => {
-    const levelUp = currentBucket?.levelUp?.length ?? 0
+    const levelUp = (currentBucket?.levelUp?.length ?? 0) + (currentBucket?.preEvo?.length ?? 0)
     const tm = currentBucket?.tm?.length ?? 0
     const egg = currentBucket?.egg?.length ?? 0
     const tutor = currentBucket?.tutor?.length ?? 0
@@ -137,12 +131,21 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
   }, [currentBucket])
 
   const rows = useMemo(() => {
-    const rawList: Array<{ move: MoveEntry; source: MoveSourceKey }> =
+    const rawList: Array<{ move: MoveEntry; source: MoveRowSource }> =
       method === 'all'
-        ? MOVE_SOURCE_ORDER.flatMap((source) =>
-            (currentBucket?.[source] ?? []).map((move) => ({ move, source })),
-          )
-        : (currentBucket?.[method] ?? []).map((move) => ({ move, source: method }))
+        ? [
+            ...(currentBucket?.levelUp ?? []).map((move) => ({ move, source: 'levelUp' as const })),
+            ...(currentBucket?.preEvo ?? []).map((move) => ({ move, source: 'preEvo' as const })),
+            ...(currentBucket?.tm ?? []).map((move) => ({ move, source: 'tm' as const })),
+            ...(currentBucket?.egg ?? []).map((move) => ({ move, source: 'egg' as const })),
+            ...(currentBucket?.tutor ?? []).map((move) => ({ move, source: 'tutor' as const })),
+          ]
+        : method === 'levelUp'
+          ? [
+              ...(currentBucket?.levelUp ?? []).map((move) => ({ move, source: 'levelUp' as const })),
+              ...(currentBucket?.preEvo ?? []).map((move) => ({ move, source: 'preEvo' as const })),
+            ]
+          : (currentBucket?.[method] ?? []).map((move) => ({ move, source: method }))
     const q = keyword.trim().toLowerCase()
 
     const filtered = rawList.filter(({ move: m, source }) => {
@@ -363,6 +366,9 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
                 <th className="px-3 py-2.5 text-right whitespace-nowrap">威力</th>
                 <th className="px-3 py-2.5 text-right whitespace-nowrap">命中</th>
                 <th className="px-3 py-2.5 text-right whitespace-nowrap">PP</th>
+                {(method === 'egg' || method === 'all') && (
+                  <th className="px-3 py-2.5 text-right whitespace-nowrap">操作</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--dex-border)]">
@@ -374,22 +380,45 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
                     ? detailLabel
                       ? `${MOVE_SOURCE_LABELS[source]} · ${detailLabel}`
                       : MOVE_SOURCE_LABELS[source]
-                    : detailLabel || '—'
+                    : source === 'preEvo'
+                      ? detailLabel || '进化前'
+                      : detailLabel || '—'
+                const handleOpenMove = () => {
+                  openMove(move.moveId ?? move.name, { gen: selectedGen })
+                }
                 return (
                 <tr
                   key={`${source}-${move.name}-${move.level ?? ''}-${move.extra ?? ''}-${idx}`}
-                  className="bg-[var(--dex-panel-bg)] hover:bg-[var(--dex-panel-subtle)]/40"
+                  onClick={handleOpenMove}
+                  className="cursor-pointer bg-[var(--dex-panel-bg)] hover:bg-[var(--dex-panel-subtle)]/55"
                 >
                   <td className="lg-num px-3 py-2.5 text-xs whitespace-nowrap text-[var(--dex-text-muted)]">
                     {firstCell}
                   </td>
                   <td className="px-3 py-2.5 text-sm font-semibold text-[var(--dex-text)]">
-                    <span>{move.name}</span>
-                    {source === 'levelUp' && move.extra && (
-                      <span className="ml-1.5 text-[11px] font-normal text-[var(--dex-text-muted)]">
-                        {move.extra}
-                      </span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleOpenMove()
+                        }}
+                        className="cursor-pointer text-left underline decoration-[var(--dex-text-muted)]/45 decoration-dotted underline-offset-4 hover:text-sky-700 hover:decoration-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:text-sky-300"
+                        title={`查看「${move.name}」招式百科`}
+                      >
+                        {move.name}
+                      </button>
+                      {source === 'preEvo' && (
+                        <span className="inline-flex shrink-0 rounded-full border border-amber-400/90 bg-amber-100 px-1.5 py-0 text-[10px] font-semibold text-amber-900 dark:border-amber-500/50 dark:bg-amber-950/70 dark:text-amber-200">
+                          进化前
+                        </span>
+                      )}
+                      {source === 'levelUp' && move.extra && (
+                        <span className="text-[11px] font-normal text-[var(--dex-text-muted)]">
+                          {move.extra}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="px-3 py-2.5 whitespace-nowrap">
                     <TypeBadge type={String(move.type || '一般')} size="sm" />
@@ -412,6 +441,24 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
                   <td className="lg-num px-3 py-2.5 text-right text-xs text-[var(--dex-text-muted)]">
                     {move.pp || '—'}
                   </td>
+                  {(method === 'egg' || method === 'all') && (
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                      {source === 'egg' && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            navigate(
+                              `/moves?mode=egg&target=${detail.paddedId}&gen=${selectedGen}&move=${encodeURIComponent(move.name)}`,
+                            )
+                          }}
+                          className="inline-flex shrink-0 cursor-pointer items-center rounded-full border border-emerald-400/70 bg-emerald-50/80 px-2 py-0.5 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                        >
+                          找亲本
+                        </button>
+                      )}
+                    </td>
+                  )}
                 </tr>
                 )
               })}

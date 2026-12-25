@@ -11,6 +11,7 @@ import {
 } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
+  BookOpen,
   Database,
   FolderArchive,
   Gamepad2,
@@ -19,6 +20,7 @@ import {
   Search,
   Sparkles,
   Sun,
+  Swords,
   Trash2,
   Upload,
   Zap,
@@ -40,6 +42,12 @@ import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { useAudioActivity } from '@/components/AudioControls'
 import { useTheme } from '@/hooks/useTheme'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
+import { loadMovesList, normalizeZhKey } from '@/lib/dataLoader'
+import {
+  getSharedDraftMoveCount,
+  MOVES_DRAFT_UPDATED_EVENT,
+  openMoveFromBridge,
+} from '@/lib/encyclopediaBridge'
 import {
   clearLocalCache,
   clearMediaPack,
@@ -54,6 +62,7 @@ import type {
   CacheStats,
   MediaPackImportProgress,
   MediaPackStats,
+  MoveEntryDict,
   PokemonIndexItem,
 } from '@/types/pokemon'
 
@@ -176,6 +185,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
   const { openAbility } = useAbilityDialog()
   const audioActivity = useAudioActivity()
   const isQuizActive = location.pathname.startsWith('/quiz')
+  const isMovesActive = location.pathname.startsWith('/moves')
 
   const quizActiveStyle = useMemo<CSSProperties | undefined>(
     () =>
@@ -185,7 +195,18 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     [isDark, isQuizActive],
   )
 
+  const movesActiveStyle = useMemo<CSSProperties | undefined>(
+    () =>
+      isMovesActive
+        ? ({ '--glass-tint': isDark ? '#0284c7' : '#fff7ed' } as CSSProperties)
+        : undefined,
+    [isDark, isMovesActive],
+  )
+
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const movesCacheRef = useRef<MoveEntryDict[] | null>(null)
+  const [movesPool, setMovesPool] = useState<MoveEntryDict[]>([])
+  const [draftMoveCount, setDraftMoveCount] = useState<number>(() => getSharedDraftMoveCount())
   const [cacheOpen, setCacheOpen] = useState(false)
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null)
   const [packStats, setPackStats] = useState<MediaPackStats | null>(null)
@@ -237,6 +258,51 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     window.addEventListener(OPEN_MEDIA_DIALOG_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_MEDIA_DIALOG_EVENT, onOpen)
   }, [])
+
+  // 监听反查草稿更新以同步顶栏数字角标
+  useEffect(() => {
+    const syncDraftCount = () => setDraftMoveCount(getSharedDraftMoveCount())
+    syncDraftCount()
+    window.addEventListener(MOVES_DRAFT_UPDATED_EVENT, syncDraftCount)
+    return () => window.removeEventListener(MOVES_DRAFT_UPDATED_EVENT, syncDraftCount)
+  }, [location.pathname])
+
+  const ensureMovesLoaded = useCallback(async (): Promise<MoveEntryDict[]> => {
+    if (movesCacheRef.current) return movesCacheRef.current
+    try {
+      const list = await loadMovesList()
+      movesCacheRef.current = list
+      setMovesPool(list)
+      return list
+    } catch {
+      return []
+    }
+  }, [])
+
+  // 首屏零额外负担：空闲时预热招式搜索词库
+  useEffect(() => {
+    let cancelled = false
+    const startLoad = () => {
+      if (cancelled || movesCacheRef.current) return
+      void ensureMovesLoaded()
+    }
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number
+      cancelIdleCallback?: (handle: number) => void
+    }
+    if (typeof win.requestIdleCallback === 'function') {
+      const handle = win.requestIdleCallback(startLoad, { timeout: 2500 })
+      return () => {
+        cancelled = true
+        win.cancelIdleCallback?.(handle)
+      }
+    }
+    const timer = window.setTimeout(startLoad, 1500)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [ensureMovesLoaded])
 
   useEffect(() => {
     if (!cacheOpen) return
@@ -352,8 +418,92 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             }))
         },
       },
+      {
+        value: 'move',
+        label: '招式',
+        icon: <BookOpen className="size-4" />,
+        search: async (query, signal) => {
+          const qRaw = query.trim()
+          const qLower = qRaw.toLowerCase()
+          const qNorm = normalizeZhKey(qRaw)
+          if (!qRaw || signal.aborted) return []
+
+          const list = movesPool.length > 0 ? movesPool : await ensureMovesLoaded()
+          if (signal.aborted || list.length === 0) return []
+
+          const exact: Array<{ move: MoveEntryDict; matchedAlias?: string }> = []
+          const starts: Array<{ move: MoveEntryDict; matchedAlias?: string }> = []
+          const others: Array<{ move: MoveEntryDict; matchedAlias?: string }> = []
+
+          for (const m of list) {
+            const nameZh = m.nameZh
+            const normZh = normalizeZhKey(nameZh)
+            const normEn = normalizeZhKey(m.nameEn)
+            const normJa = normalizeZhKey(m.nameJa)
+            const aliases = m.aliases ?? []
+
+            let matchedAlias: string | undefined
+            let aliasExact = false
+            let aliasSub = false
+            for (const al of aliases) {
+              if (!al) continue
+              const normAl = normalizeZhKey(al)
+              if (normAl === qNorm || al.toLowerCase() === qLower) {
+                aliasExact = true
+                if (normAl !== normZh) matchedAlias = al
+                break
+              }
+              if (!aliasSub && (normAl.includes(qNorm) || al.toLowerCase().includes(qLower))) {
+                aliasSub = true
+                if (normAl !== normZh) matchedAlias = al
+              }
+            }
+
+            if (
+              normZh === qNorm ||
+              normEn === qNorm ||
+              normJa === qNorm ||
+              aliasExact
+            ) {
+              exact.push({ move: m, matchedAlias })
+            } else if (
+              normZh.startsWith(qNorm) ||
+              m.nameEn.toLowerCase().startsWith(qLower) ||
+              m.nameJa.toLowerCase().startsWith(qLower)
+            ) {
+              starts.push({ move: m })
+            } else if (
+              normZh.includes(qNorm) ||
+              normEn.includes(qNorm) ||
+              normJa.includes(qNorm) ||
+              aliasSub
+            ) {
+              others.push({ move: m, matchedAlias })
+            }
+          }
+
+          return [...exact, ...starts, ...others].slice(0, 15).map(({ move: m, matchedAlias }) => {
+            const style = getTypeStyle(String(m.type || '一般'))
+            const powerText = m.power && m.power !== '—' ? `威力 ${m.power}` : '变化技'
+            const aliasNote = matchedAlias ? ` · 匹配：${matchedAlias}` : ''
+            return {
+              value: String(m.id),
+              label: m.nameZh,
+              description: `${m.type} · ${m.category || '—'} · ${powerText}${aliasNote}`,
+              keywords: [m.nameEn, m.nameJa, ...(m.aliases ?? [])].filter(Boolean),
+              icon: (
+                <span
+                  aria-hidden
+                  className="size-3 rounded-full"
+                  style={{ backgroundColor: style.hex }}
+                />
+              ),
+            }
+          })
+        },
+      },
     ],
-    [indexItems, abilityPool],
+    [indexItems, abilityPool, movesPool, ensureMovesLoaded],
   )
 
   const handleImportClick = async () => {
@@ -558,11 +708,15 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             </div>
           </Link>
 
-          {/* 顶栏中间：GlassSearch 多字段聚合搜索（固定 48px 行高） */}
-          <div className="app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center md:order-2 md:max-w-lg md:flex-1 md:justify-center">
+          {/* 顶栏中间：GlassSearch 多字段聚合搜索（固定 48px 行高，4 液滴：宝可梦/属性/特性/招式） */}
+          <div
+            className="app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center md:order-2 md:max-w-lg md:flex-1 md:justify-center"
+            onFocusCapture={() => void ensureMovesLoaded()}
+            onPointerEnter={() => void ensureMovesLoaded()}
+          >
             <GlassSearch
-              label="搜索宝可梦、属性或特性"
-              placeholder="搜中文 / 日文 / 英文 / #0025 / 属性 / 特性"
+              label="搜索宝可梦、属性、特性或招式"
+              placeholder="搜宝可梦 / #0025 / 属性 / 特性 / 招式"
               layers={searchLayers}
               empty="没有找到匹配的宝可梦或词条"
               limit={18}
@@ -577,6 +731,9 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   navigate(`/?type=${encodeURIComponent(item.value)}`)
                 } else if (layer.value === 'ability') {
                   openAbility(item.value)
+                } else if (layer.value === 'move') {
+                  const id = Number.parseInt(item.value, 10)
+                  openMoveFromBridge(Number.isFinite(id) && id > 0 ? id : item.label)
                 }
               }}
             />
@@ -636,6 +793,88 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   <Gamepad2 />
                 </Link>
               </GlassButton>
+            </div>
+
+            <div
+              className={`relative hidden rounded-full transition-shadow duration-200 xl:flex ${
+                isMovesActive
+                  ? isDark
+                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
+                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
+                  : ''
+              }`}
+            >
+              <GlassButton
+                asChild
+                size="lg"
+                tint={isMovesActive ? 0.38 : 0.24}
+                icon={<Swords />}
+                iconPosition="start"
+                style={movesActiveStyle}
+                className={
+                  isMovesActive
+                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
+                    : 'text-white'
+                }
+              >
+                <Link
+                  to="/moves"
+                  title="招式工坊"
+                  aria-current={isMovesActive ? 'page' : undefined}
+                >
+                  招式
+                </Link>
+              </GlassButton>
+              {draftMoveCount > 0 && (
+                <span
+                  aria-label={`反查草稿已选 ${draftMoveCount} 个招式`}
+                  className="lg-num pointer-events-none absolute -top-1 -right-1 flex min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 py-0 text-[10px] leading-[18px] font-bold text-neutral-950 shadow-sm"
+                >
+                  {draftMoveCount}
+                </span>
+              )}
+            </div>
+            <div
+              className={`relative flex rounded-full transition-shadow duration-200 xl:hidden ${
+                isMovesActive
+                  ? isDark
+                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
+                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
+                  : ''
+              }`}
+            >
+              <GlassButton
+                asChild
+                size="lg"
+                tint={isMovesActive ? 0.38 : 0.24}
+                aria-label={
+                  draftMoveCount > 0
+                    ? `进入招式工坊（草稿已选 ${draftMoveCount} 个招式）`
+                    : '进入招式工坊'
+                }
+                style={movesActiveStyle}
+                className={`w-12 !px-0 ${
+                  isMovesActive
+                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
+                    : 'text-white'
+                }`}
+              >
+                <Link
+                  to="/moves"
+                  title="招式工坊"
+                  aria-current={isMovesActive ? 'page' : undefined}
+                >
+                  <Swords />
+                </Link>
+              </GlassButton>
+              {draftMoveCount > 0 && (
+                <span
+                  aria-hidden
+                  className="lg-num pointer-events-none absolute -top-1 -right-1 flex min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 py-0 text-[10px] leading-[18px] font-bold text-neutral-950 shadow-sm"
+                >
+                  {draftMoveCount}
+                </span>
+              )}
             </div>
 
             <div className="hidden lg:flex">

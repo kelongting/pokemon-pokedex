@@ -110,19 +110,96 @@ export interface PokemonIndexItem {
   regionalForms: PokemonRegionalForm[]
   regionalDex: Record<string, string>
   baseStats: PokemonBaseStats
+  eggGroups?: string[]
+  genderRatio?: string
   formCount?: number
   formMediaIds?: number[]
 }
 
+export type MoveMethodBucket = 'levelUp' | 'tm' | 'egg' | 'tutor' | 'preEvo'
+
+export interface MoveFlags {
+  contact: boolean
+  protect: boolean
+  magicCoat: boolean
+  snatch: boolean
+  mirrorMove: boolean
+  kingsRock: boolean
+}
+
+export interface MoveChangeEntry {
+  version: string
+  text: string
+}
+
+export interface MoveEntryDict {
+  id: number
+  nameZh: string
+  nameJa: string
+  nameEn: string
+  aliases: string[]
+  generation: number
+  type: PokemonTypeZh | string
+  category: string
+  power: string
+  accuracy: string
+  pp: string
+  maxPp: string
+  priority: number
+  target: string
+  shortDesc: string
+  effects: string[]
+  changes: MoveChangeEntry[]
+  flags: MoveFlags
+  tags: string[]
+  relatedAbilities: string[]
+  isZMove: boolean
+  isMaxMove: boolean
+  isGmaxMove: boolean
+  wikiUrl?: string
+  permalink?: string
+}
+
+/**
+ * 紧凑习得倒排元组：[pid, formIdx, gen, methodMask, hint?]
+ * - pid: 全国图鉴编号（1..1025）
+ * - formIdx: 对应 MoveLearnsetData.formKeys 的下标（0 表示默认形态 ""）
+ * - gen: 世代（1..9）
+ * - methodMask: 位掩码 1=levelUp, 2=tm, 4=egg, 8=tutor, 16=preEvo
+ * - hint?: 精简习得提示（如 "Lv.40 / TM057"），可选
+ */
+export type MoveLearnsetTuple =
+  | [number, number, number, number]
+  | [number, number, number, number, string]
+
+export interface MoveLearnsetData {
+  version: number
+  formKeys: string[]
+  byMove: Record<string, MoveLearnsetTuple[]>
+}
+
+export interface EggParentRecord {
+  parents: number[]
+  chain?: boolean
+  preGen?: boolean
+  wild?: boolean
+}
+
+/** 外层键为 String(targetPid)，内层键为 `${gen}:${moveId}` */
+export type EggParentsMap = Record<string, Record<string, EggParentRecord>>
+
 export interface MoveEntry {
   level?: string
   name: string
+  moveId?: number
   type: PokemonTypeZh | string
   category: string
   power: string
   accuracy: string
   pp: string
   extra?: string
+  formKey?: string
+  eggParentCount?: number
 }
 
 export interface PokemonGenMoves {
@@ -132,6 +209,7 @@ export interface PokemonGenMoves {
   tm: MoveEntry[]
   egg: MoveEntry[]
   tutor: MoveEntry[]
+  preEvo?: MoveEntry[]
 }
 
 export interface PokemonAbilityDetail {
@@ -279,6 +357,9 @@ export interface PokedexMeta {
   generatedAt?: string
   coverage?: Record<string, number | string>
   abilitiesCount?: number
+  movesCount?: number
+  moveLearnsetTuplesCount?: number
+  eggParentsSpeciesCount?: number
   multiFormSpeciesCount?: number
   extraFormsCount?: number
   mappedFormMediaCount?: number

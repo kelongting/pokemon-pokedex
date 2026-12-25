@@ -40,11 +40,167 @@ OUT_POKEMON_DIR = OUT_DATA_DIR / "pokemon"
 OUT_INDEX_PATH = OUT_DATA_DIR / "pokedex-index.json"
 OUT_META_PATH = OUT_DATA_DIR / "meta.json"
 OUT_ABILITIES_PATH = OUT_DATA_DIR / "abilities.json"
+OUT_MOVES_PATH = OUT_DATA_DIR / "moves.json"
+OUT_MOVE_LEARNSETS_PATH = OUT_DATA_DIR / "move-learnsets.json"
+OUT_EGG_PARENTS_PATH = OUT_DATA_DIR / "egg-parents.json"
 OUT_FORMS_MEDIA_PATH = OUT_DATA_DIR / "forms-media-ids.json"
 POKEAPI_FORMS_CATALOG_PATH = Path(__file__).resolve().parent / "pokeapi_forms_catalog.json"
 
 LIST_PAGE_TITLE = "宝可梦列表（按全国图鉴编号）"
 ABILITY_LIST_PAGE_TITLE = "特性列表"
+MOVE_LIST_PAGE_TITLE = "招式列表"
+
+METHOD_BITS: dict[str, int] = {
+    "levelUp": 1,
+    "tm": 2,
+    "egg": 4,
+    "tutor": 8,
+    "preEvo": 16,
+}
+
+# 招式名与标签专用的补充繁简字符映射（不改动全局表以免影响宝可梦正文）
+_MOVE_EXTRA_TRAD_MAP = str.maketrans({
+    "迴": "回", "擲": "掷", "瘋": "疯", "斬": "斩", "癒": "愈", "甦": "苏",
+    "淵": "渊", "怖": "怖", "嶽": "岳", "嵐": "岚", "燼": "烬", "煉": "炼",
+    "熾": "炽", "輝": "辉", "燿": "耀", "閃": "闪", "闢": "辟", "鑿": "凿",
+    "擊": "击", "捲": "卷", "撲": "扑", "擾": "扰", "撥": "拨", "搖": "摇",
+    "擲": "掷", "擰": "拧", "擬": "拟", "擱": "搁", "攤": "摊", "搗": "捣",
+    "擊": "击", "墜": "坠", "潰": "溃", "滾": "滚", "漩": "漩", "渦": "涡",
+    "滅": "灭", "獄": "狱", "蠱": "蛊", "轟": "轰", "頂": "顶", "幣": "币",
+    "鋒": "锋", "銳": "锐", "顎": "颚", "拳": "拳", "聲": "声", "音": "音",
+    "響": "响", "鳴": "鸣", "彈": "弹", "導": "导", "砲": "炮", "衝": "冲",
+    "觸": "触", "護": "护", "術": "术", "咒": "咒", "凍": "冻", "凜": "凛",
+    "冽": "冽", "寒": "寒", "熾": "炽", "蝕": "蚀", "纏": "缠", "縛": "缚",
+    "絲": "丝", "線": "线", "網": "网", "絕": "绝", "斷": "断", "裂": "裂",
+    "碎": "碎", "墜": "坠", "墮": "堕", "暈": "晕", "眩": "眩", "嚇": "吓",
+    "懼": "惧", "驚": "惊", "惡": "恶", "魘": "魇", "靈": "灵", "鬼": "鬼",
+    "魂": "魂", "魄": "魄", "魅": "魅", "誘": "诱", "惑": "惑", "騷": "骚",
+    "鬧": "闹", "躍": "跃", "蹴": "蹴", "踐": "践", "踏": "踏", "軌": "轨",
+    "輪": "轮", "轉": "转", "軸": "轴", "傾": "倾", "壓": "压", "擠": "挤",
+    "噴": "喷", "吐": "吐", "咆": "咆", "哮": "哮", "嘶": "嘶", "嚎": "嚎",
+    "哭": "哭", "嚎": "嚎", "歌": "歌", "謠": "谣", "詠": "咏", "謳": "讴",
+    "唸": "念", "讀": "读", "訴": "诉", "詛": "诅", "誓": "誓", "約": "约",
+    "訊": "讯", "記": "记", "訣": "诀", "訣": "诀", "護": "护", "禦": "御",
+    "鑽": "钻", "錯": "错", "錘": "锤", "鎖": "锁", "鏈": "链", "鐮": "镰",
+    "鏵": "铧", "鏟": "铲", "鏢": "镖", "釘": "钉", "鋼": "钢", "鐵": "铁",
+    "銀": "银", "銅": "铜", "鋁": "铝", "鎩": "铩", "鋏": "铗", "鈇": "鈇",
+    "拋": "抛", "拋": "抛", "搖": "摇", "搖": "摇", "撕": "撕", "掃": "扫",
+    "拂": "拂", "撐": "撑", "捲": "卷", "採": "采", "撿": "捡", "揮": "挥",
+    "擋": "挡", "撥": "拨", "操": "操", "擬": "拟", "擴": "扩", "攝": "摄",
+    "擺": "摆", "攤": "摊", "攢": "攒", "斂": "敛", "敵": "敌", "斬": "斩",
+    "斷": "断", "昇": "升", "暈": "晕", "曉": "晓", "暫": "暂", "朧": "胧",
+    "權": "权", "殘": "残", "殪": "殪", "氣": "气", "氫": "氢", "氧": "氧",
+    "湧": "涌", "淨": "净", "灑": "洒", "潛": "潜", "瀾": "澜", "濺": "溅",
+    "瀉": "泻", "滲": "渗", "漬": "渍", "漲": "涨", "澤": "泽", "濁": "浊",
+    "濃": "浓", "溼": "湿", "濕": "湿", "濤": "涛", "濫": "滥", "濱": "滨",
+    "激": "激", "灼": "灼", "災": "灾", "煢": "茕", "煙": "烟", "煥": "焕",
+    "煞": "煞", "熒": "荧", "燈": "灯", "燒": "烧", "燙": "烫", "熾": "炽",
+    "燃": "燃", "燦": "灿", "燭": "烛", "燴": "烩", "燼": "烬", "爆": "爆",
+    "爍": "烁", "爐": "炉", "爛": "烂", "犖": "荦", "犧": "牺", "獰": "狞",
+    "獵": "猎", "貓": "猫", "獻": "献", "環": "环", "瓊": "琼", "癱": "瘫",
+    "癒": "愈", "癢": "痒", "痛": "痛", "癡": "痴", "痺": "痹", "瘡": "疮",
+    "皺": "皱", "盜": "盗", "盡": "尽", "盪": "荡", "盤": "盘", "睜": "睁",
+    "眥": "眦", "睡": "睡", "瞪": "瞪", "瞭": "瞭", "矯": "矫", "研": "研",
+    "礎": "础", "礦": "矿", "礪": "砺", "礫": "砾", "禍": "祸", "禎": "祯",
+    "禱": "祷", "禦": "御", "禪": "禅", "禮": "礼", "萬": "万", "種": "种",
+    "穫": "获", "窮": "穷", "窯": "窑", "窺": "窥", "竄": "窜", "竅": "窍",
+    "競": "竞", "筆": "笔", "築": "筑", "篩": "筛", "篤": "笃", "簡": "简",
+    "簫": "箫", "籤": "签", "簾": "帘", "粉": "粉", "糊": "糊", "粹": "粹",
+    "糞": "粪", "糧": "粮", "糾": "纠", "紀": "纪", "紋": "纹", "紡": "纺",
+    "紫": "紫", "紮": "扎", "細": "细", "紳": "绅", "紹": "绍", "終": "终",
+    "絆": "绊", "經": "经", "綜": "综", "綠": "绿", "維": "维", "綴": "缀",
+    "網": "网", "緊": "紧", "緒": "绪", "線": "线", "緝": "缉", "緻": "致",
+    "繩": "绳", "繪": "绘", "繫": "系", "繭": "茧", "織": "织", "繞": "绕",
+    "績": "绩", "繼": "继", "續": "续", "纖": "纤", "纜": "缆", "羅": "罗",
+    "罰": "罚", "罷": "罢", "羈": "羁", "翼": "翼", "翻": "翻", "翹": "翘",
+    "耀": "耀", "聚": "聚", "聞": "闻", "聯": "联", "聰": "聪", "聲": "声",
+    "聳": "耸", "聽": "听", "聾": "聋", "脅": "胁", "脈": "脉", "脫": "脱",
+    "脹": "胀", "腎": "肾", "腐": "腐", "膩": "腻", "腫": "肿", "腳": "脚",
+    "腸": "肠", "膚": "肤", "膠": "胶", "膨": "膨", "膽": "胆", "臉": "脸",
+    "臟": "脏", "臨": "临", "舉": "举", "艙": "舱", "艦": "舰", "藝": "艺",
+    "節": "节", "蘆": "芦", "蘇": "苏", "蘋": "苹", "處": "处",
+    "蟲": "虫", "蝕": "蚀", "螞": "蚂", "蠅": "蝇", "蠍": "蝎", "蠑": "蝾",
+    "蠟": "蜡", "蠻": "蛮", "術": "术", "衛": "卫", "衝": "冲", "裝": "装",
+    "複": "复", "襲": "袭", "見": "见", "視": "视", "覺": "觉", "觀": "观",
+    "觸": "触", "討": "讨", "計": "计", "訊": "讯", "記": "记", "設": "设",
+    "試": "试", "詩": "诗", "話": "话", "詳": "详", "誇": "夸", "誘": "诱",
+    "語": "语", "誤": "误", "說": "说", "調": "调", "談": "谈", "請": "请",
+    "諾": "诺", "諦": "谛", "謎": "谜", "講": "讲", "謝": "谢", "謠": "谣",
+    "謹": "谨", "證": "证", "識": "识", "護": "护", "讓": "让", "讚": "赞",
+    "變": "变", "貼": "贴", "貴": "贵", "費": "费", "賀": "贺", "貿": "贸",
+    "資": "资", "賈": "贾", "賊": "贼", "賞": "赏", "賢": "贤", "賣": "卖",
+    "質": "质", "賺": "赚", "賴": "赖", "贈": "赠", "贏": "赢", "起": "起",
+    "趨": "趋", "跳": "跳", "軀": "躯", "躍": "跃", "蹤": "踪", "軌": "轨",
+    "軒": "轩", "軟": "软", "較": "较", "載": "载", "輔": "辅", "輕": "轻",
+    "輪": "轮", "輯": "辑", "輸": "输", "轉": "转", "轟": "轰", "運": "运",
+    "過": "过", "道": "道", "達": "达", "違": "违", "遙": "遥", "遜": "逊",
+    "遠": "远", "適": "适", "遭": "遭", "選": "选", "遺": "遗", "還": "还",
+    "邊": "边", "邏": "逻", "鏡": "镜", "鑄": "铸", "開": "开", "間": "间",
+    "關": "关", "闡": "阐", "險": "险", "階": "阶", "隕": "陨", "陽": "阳",
+    "陰": "阴", "陳": "陈", "陣": "阵", "隱": "隐", "難": "难", "雜": "杂",
+    "離": "离", "霧": "雾", "靜": "静", "響": "响", "頂": "顶", "順": "顺",
+    "項": "项", "預": "预", "頑": "顽", "頓": "顿", "頭": "头", "頸": "颈",
+    "頻": "频", "顆": "颗", "題": "题", "額": "额", "顏": "颜", "願": "愿",
+    "顯": "显", "風": "风", "飄": "飘", "飛": "飞", "飢": "饥", "飲": "饮",
+    "飽": "饱", "蝕": "蚀", "飼": "饲", "餃": "饺", "餅": "饼", "養": "养",
+    "餌": "饵", "餓": "饿", "餘": "余", "館": "馆", "驅": "驱", "駐": "驻",
+    "駕": "驾", "駭": "骇", "騎": "骑", "騷": "骚", "驀": "蓦", "驚": "惊",
+    "髒": "脏", "體": "体", "髮": "发", "鬆": "松", "鬥": "斗", "鬧": "闹",
+    "魚": "鱼", "魯": "鲁", "鮮": "鲜", "鯊": "鲨", "鯨": "鲸", "鱷": "鳄",
+    "鳥": "鸟", "鳳": "凤", "鳴": "鸣", "鴉": "鸦", "鴨": "鸭", "鴻": "鸿",
+    "鵝": "鹅", "鷹": "鹰", "鶴": "鹤", "鷺": "鹭", "鸚": "鹦", "鹼": "碱",
+    "鹽": "盐", "麗": "丽", "黃": "黄", "點": "点", "黨": "党", "齊": "齐",
+    "齒": "齿", "龍": "龙", "龜": "龟", "氣": "气", "亞": "亚", "來": "来",
+    "兩": "两", "個": "个", "們": "们", "偉": "伟", "側": "侧", "傑": "杰",
+    "備": "备", "傾": "倾", "價": "价", "優": "优", "儀": "仪", "億": "亿",
+    "兌": "兑", "內": "内", "寫": "写", "動": "动", "勝": "胜", "勢": "势",
+    "區": "区", "單": "单", "號": "号", "國": "国", "圖": "图", "團": "团",
+    "圓": "圆", "聖": "圣", "壞": "坏", "壓": "压", "奧": "奥", "寶": "宝",
+    "實": "实", "專": "专", "對": "对", "導": "导", "層": "层", "歲": "岁",
+    "峽": "峡", "帶": "带", "廣": "广", "廢": "废", "強": "强", "從": "从",
+    "復": "复", "徵": "征", "態": "态", "總": "总", "應": "应", "戰": "战",
+    "數": "数", "無": "无", "時": "时", "晝": "昼", "暗": "暗", "曉": "晓",
+    "暢": "畅", "書": "书", "極": "极", "機": "机", "標": "标", "構": "构",
+    "樹": "树", "橋": "桥", "歐": "欧", "歸": "归", "歷": "历", "殺": "杀",
+    "氣": "气", "沒": "没", "濟": "济", "滅": "灭", "準": "准", "溫": "温",
+    "滾": "滚", "滿": "满", "潮": "潮", "澤": "泽", "濃": "浓", "激": "激",
+    "火": "火", "點": "点", "為": "为", "熱": "热", "燈": "灯", "爆": "爆",
+    "爪": "爪", "愛": "爱", "狀": "状", "獸": "兽", "獨": "独", "電": "电",
+    "畫": "画", "當": "当", "異": "异", "發": "发", "百": "百", "盤": "盘",
+    "眼": "眼", "碼": "码", "磁": "磁", "神": "神", "離": "离", "種": "种",
+    "積": "积", "穴": "穴", "窺": "窥", "第": "第", "籠": "笼", "精": "精",
+    "紅": "红", "級": "级", "統": "统", "純": "纯", "編": "编", "縮": "缩",
+    "總": "总", "繁": "繁", "老": "老", "者": "者", "聚": "聚", "肉": "肉",
+    "脈": "脉", "能": "能", "與": "与", "興": "兴", "舉": "举", "艙": "舱",
+    "花": "花", "葉": "叶", "萬": "万", "著": "著", "落": "落", "蘭": "兰",
+    "虎": "虎", "蝦": "虾", "蟹": "蟹", "衛": "卫", "規": "规", "親": "亲",
+    "角": "角", "記": "记", "譯": "译", "說": "说", "誰": "谁", "課": "课",
+    "談": "谈", "謀": "谋", "賽": "赛", "超": "超", "躍": "跃", "車": "车",
+    "進": "进", "這": "这", "通": "通", "遊": "游", "過": "过", "運": "运",
+    "達": "达", "遠": "远", "適": "适", "選": "选", "銀": "银", "錯": "错",
+    "錢": "钱", "錦": "锦", "鎖": "锁", "鎮": "镇", "門": "门", "閃": "闪",
+    "長": "长", "關": "关", "陣": "阵", "隊": "队", "陽": "阳", "陰": "阴",
+    "際": "际", "雙": "双", "雲": "云", "電": "电", "靈": "灵", "露": "露",
+    "體": "体", "魔": "魔", "齒": "齿", "龍": "龙", "龜": "龟", "裏": "里",
+    "裡": "里", "後": "后", "幹": "干", "麵": "面", "隻": "只", "週": "周",
+    "餘": "余", "於": "于", "牠": "它",
+})
+
+
+def to_move_simp(text: str) -> str:
+    if not text:
+        return ""
+    return to_simp(text).translate(_MOVE_EXTRA_TRAD_MAP)
+
+
+def normalize_move_lookup_key(raw: str) -> str:
+    if not raw:
+        return ""
+    s = clean_text(raw, convert_simp=False)
+    s = re.sub(r"[（(]招式[）)]$", "", s).strip()
+    s = to_move_simp(s)
+    s = re.sub(r"[\s\u3000·・•\-—–_'’!！?？()（）\[\]【】]", "", s)
+    return s.lower()
 
 GEN_REGIONS = ["关都", "城都", "丰缘", "神奥", "合众", "卡洛斯", "阿罗拉", "伽勒尔", "帕底亚"]
 GEN_ZH = ["一", "二", "三", "四", "五", "六", "七", "八", "九"]
@@ -1691,6 +1847,15 @@ def _short_game_label(h4_text: str) -> str:
 
 def _classify_move_table(hdr_texts: list[str], h4_context: str, tbl_idx_in_h4: int) -> str:
     joined = " ".join(hdr_texts)
+    if (
+        "进化前" in h4_context
+        or "進化前" in h4_context
+        or "进化前" in joined
+        or "進化前" in joined
+        or "进化阶段" in joined
+        or "進化階段" in joined
+    ):
+        return "preEvo"
     if "招式学习器" in joined or "招式记录" in joined or "秘传" in joined:
         return "tm"
     if "亲代" in joined or "蛋招式" in joined:
@@ -1712,9 +1877,217 @@ def _classify_move_table(hdr_texts: list[str], h4_context: str, tbl_idx_in_h4: i
     return "tutor"
 
 
-def _parse_moves_from_container(container: Tag, gen: int, only_after_movelist_h3: bool = False) -> dict[str, Any]:
+_VERSION_BADGE_TITLE_RE = re.compile(
+    r"(寶可夢|宝可梦|版本|传说|傳說|晶灿|晶燦|剑／盾|劍／盾|朱／紫|太阳／月亮|太陽／月亮|究极|究極|欧米加|歐米加|火红|火紅|心金|魂银|魂銀|黑2|白2|钻石|鑽石|珍珠|白金|绿宝石|綠寶石|红宝石|紅寶石|蓝宝石|藍寶石|水晶|皮卡丘|伊布|Let's Go|Z-A|Z－A)",
+    re.IGNORECASE,
+)
+_VERSION_BADGE_TEXT_RE = re.compile(
+    r"^(?:XY|X\s*Y|ΩRαS|ΩR\s*αS|ORAS|SM|S\s*M|USUM|US\s*UM|SWSH|Sw\s*Sh|BDSP|BD\s*SP|SV|S\s*V|LA|ZA|Z-A|LGPE|LP\s*LE|L\s*P|L\s*E|RS|R\s*S|E|FRLG|FR\s*LG|DP|D\s*P|Pt|HGSS|HG\s*SS|BW|B\s*W|B2W2|B2\s*W2|GS|G\s*S|C|RGBY|R\s*G|Y|R\s*B|\*+|‡+|\^+)+$",
+    re.IGNORECASE,
+)
+_CONTEST_TAIL_RE = re.compile(r"\s+\d*\s*(?:帅气|美丽|可爱|聪明|强壮|帥氣|美麗|可愛|聰明|強壯).*$")
+_TRAILING_VER_RE = re.compile(
+    r"\s+(?:(?:ΩR\s*αS|ΩRαS|ORAS|US\s*UM|USUM|HG\s*SS|HGSS|FR\s*LG|FRLG|B2\s*W2|B2W2|BD\s*SP|BDSP|SW\s*SH|SWSH|LP\s*LE|LGPE|X\s*Y|XY|S\s*M|SM|B\s*W|BW|D\s*P|DP|R\s*S|RS|G\s*S|GS|R\s*G|Pt|LA|ZA|E|C|Y)\s*)+$",
+    re.IGNORECASE,
+)
+_MSP_PID_RE = re.compile(r"^\s*(\d{1,4})")
+_SPRITE_ICON_PID_RE = re.compile(r"sprite-icon-(\d{1,4})(?:\D|$)")
+
+
+def _extract_egg_parent_pids(tds: list[Tag], type_idx: int, name_map: dict[str, int]) -> list[int]:
+    """从蛋招式单元格提取官方亲代全国图鉴 ID（1..1025 去重有序）。
+    同时支持 Gen4/8/9 的 .msp-multi[data-msp] 与 Gen2~7 的 <a title> / .sprite-icon-NNN。
+    """
+    pids: list[int] = []
+    seen: set[int] = set()
+
+    def _add(pid: int | None) -> None:
+        if isinstance(pid, int) and 1 <= pid <= 1025 and pid not in seen:
+            seen.add(pid)
+            pids.append(pid)
+
+    search_tds = tds[: max(1, type_idx - 1)]
+    for td in search_tds:
+        # 1. 优先读取 [data-msp]，如 "043\走路草,0026A\雷丘,128PC\肯泰罗"
+        for msp_el in td.select("[data-msp]"):
+            raw_msp = msp_el.get("data-msp") or ""
+            for token in raw_msp.split(","):
+                tok = token.strip()
+                if not tok:
+                    continue
+                m = _MSP_PID_RE.match(tok.split("\\", 1)[0])
+                if m:
+                    _add(int(m.group(1)))
+
+        # 2. 若无 data-msp，读取 <a title="..."> 走 name_map 精确匹配
+        if not pids:
+            for a_el in td.find_all("a"):
+                t = clean_text(a_el.get("title") or "", convert_simp=False)
+                if not t:
+                    continue
+                pid = name_map.get(t) or name_map.get(clean_text(t, convert_simp=True))
+                if pid:
+                    _add(pid)
+
+        # 3. 兜底读取 .sprite-icon-NNN
+        if not pids:
+            for sp in td.select("[class*='sprite-icon-']"):
+                cls_s = " ".join(sp.get("class") or [])
+                m = _SPRITE_ICON_PID_RE.search(cls_s)
+                if m:
+                    _add(int(m.group(1)))
+
+    return pids
+
+
+def _match_move_form_key(form_label: str, base_name_zh: str, forms: list[dict[str, Any]] | None) -> str | None:
+    """将招式表中的形态标签匹配为该宝可梦 forms[].key（默认形态返回 None）。"""
+    if not form_label or not forms:
+        return None
+    cleaned = clean_text(form_label, convert_simp=True)
+    if not cleaned or cleaned in ("一般", "默认", "普通", "通常的样子", "常规"):
+        return None
+
+    norm_lbl = re.sub(r"[\s·・（）()\[\]]|的样子|形态|模样|状态$", "", cleaned)
+    if not norm_lbl:
+        return None
+
+    # 1. 精确比对（含去物种名前缀）
+    best_key: str | None = None
+    best_score = 0
+    for f in forms:
+        fkey = str(f.get("key") or "")
+        if not fkey or fkey == "default":
+            continue
+        fname = clean_text(str(f.get("name") or ""), convert_simp=True)
+        short_fname = fname.replace(base_name_zh, "").strip()
+        norm_fn = re.sub(r"[\s·・（）()\[\]]|的样子|形态|模样|状态$", "", fname)
+        norm_sfn = re.sub(r"[\s·・（）()\[\]]|的样子|形态|模样|状态$", "", short_fname)
+        if norm_lbl in (norm_fn, norm_sfn) or norm_lbl == fkey:
+            return fkey
+        # 2. 子串包含评分
+        score = 0
+        if norm_sfn and (norm_lbl in norm_sfn or norm_sfn in norm_lbl):
+            score = min(len(norm_lbl), len(norm_sfn)) * 2
+        elif norm_fn and (norm_lbl in norm_fn or norm_fn in norm_lbl):
+            score = min(len(norm_lbl), len(norm_fn))
+        # 地区形态关键词加权
+        for rk in ("阿罗拉", "伽勒尔", "洗翠", "帕底亚", "斗战", "火炽", "水澜", "加热", "清洗", "结冰", "旋转", "切割"):
+            if rk in cleaned and rk in fname:
+                score = max(score, len(rk) * 3)
+        if score > best_score:
+            best_score = score
+            best_key = fkey
+    return best_key if best_score >= 2 else None
+
+
+def _extract_move_cell_name_and_badges(td: Tag, raw_cell_text: str) -> tuple[str, str, list[str], list[str]]:
+    """从招式名称单元格中精确拆出：
+    (raw_move_name, link_title, note_markers, version_badges)
+    彻底防止把 XY / ΩRαS / HGSS 等版本徽章拼入招式名。
+    """
+    note_markers: list[str] = []
+    if "*" in raw_cell_text:
+        note_markers.append("*")
+    if "‡" in raw_cell_text:
+        note_markers.append("‡")
+    if "^" in raw_cell_text:
+        note_markers.append("^")
+
+    move_name = ""
+    link_title = ""
+    version_badges: list[str] = []
+
+    for a in td.find_all("a"):
+        atxt = clean_text(a.get_text(" ", strip=True), convert_simp=False)
+        atitle = clean_text(a.get("title") or "", convert_simp=False)
+        if not atxt:
+            continue
+        if atxt in ("详", "詳", "[详]", "[詳]"):
+            continue
+        if _VERSION_BADGE_TEXT_RE.fullmatch(atxt) or (atitle and _VERSION_BADGE_TITLE_RE.search(atitle) and len(atxt) <= 10 and re.fullmatch(r"[A-Za-zΩα0-9\s\-/]+", atxt)):
+            if atxt not in version_badges:
+                version_badges.append(atxt)
+            continue
+        if not move_name:
+            move_name = atxt
+            link_title = atitle
+        elif atxt not in version_badges and len(atxt) <= 10 and _VERSION_BADGE_TEXT_RE.fullmatch(atxt):
+            version_badges.append(atxt)
+
+    # 兜底：没有有效 <a> 时清理原始单元格文本
+    if not move_name:
+        cleaned = re.sub(r"\s*\[[详詳]\]\s*", " ", raw_cell_text).strip()
+        cleaned = re.sub(r"\s*[*‡^]+\s*", " ", cleaned).strip()
+        cleaned = _CONTEST_TAIL_RE.sub("", cleaned).strip()
+        m_ver = _TRAILING_VER_RE.search(cleaned)
+        if m_ver:
+            ver_txt = m_ver.group(0).strip()
+            if ver_txt and ver_txt not in version_badges:
+                version_badges.append(ver_txt)
+            cleaned = cleaned[: m_ver.start()].strip()
+        move_name = cleaned
+    else:
+        # 清理 move_name 自身残留的 [详] 或尾注
+        move_name = re.sub(r"\s*\[[详詳]\]\s*", "", move_name).strip()
+        move_name = re.sub(r"\s*[*‡^]+\s*", "", move_name).strip()
+        move_name = _CONTEST_TAIL_RE.sub("", move_name).strip()
+        # 检查单元格非链接纯文本里是否还藏着版本缩写
+        plain_rest = re.sub(r"\s*\[[详詳]\]\s*", " ", raw_cell_text).strip()
+        plain_rest = re.sub(r"\s*[*‡^]+\s*", " ", plain_rest).strip()
+        if move_name in plain_rest:
+            plain_rest = plain_rest.replace(move_name, " ", 1).strip()
+        plain_rest = _CONTEST_TAIL_RE.sub("", plain_rest).strip()
+        if plain_rest and _VERSION_BADGE_TEXT_RE.fullmatch(plain_rest) and plain_rest not in version_badges:
+            version_badges.append(plain_rest)
+
+    return move_name, link_title, note_markers, version_badges
+
+
+def _resolve_move_id(
+    raw_name: str,
+    link_title: str,
+    move_alias_to_id: dict[str, int] | None,
+    move_title_to_id: dict[str, int] | None,
+) -> int | None:
+    if not move_alias_to_id:
+        return None
+    if link_title:
+        if move_title_to_id and link_title in move_title_to_id:
+            return move_title_to_id[link_title]
+        nt = normalize_move_lookup_key(link_title)
+        if nt in move_alias_to_id:
+            return move_alias_to_id[nt]
+    if raw_name:
+        if raw_name in move_alias_to_id:
+            return move_alias_to_id[raw_name]
+        nn = normalize_move_lookup_key(raw_name)
+        if nn in move_alias_to_id:
+            return move_alias_to_id[nn]
+        # 去掉末尾可能残留的版本缩写重试
+        stripped = _TRAILING_VER_RE.sub("", raw_name).strip()
+        if stripped and stripped != raw_name:
+            ns = normalize_move_lookup_key(stripped)
+            if ns in move_alias_to_id:
+                return move_alias_to_id[ns]
+    return None
+
+
+def _parse_moves_from_container(
+    container: Tag,
+    gen: int,
+    only_after_movelist_h3: bool = False,
+    *,
+    name_map: dict[str, int] | None = None,
+    forms: list[dict[str, Any]] | None = None,
+    base_name_zh: str = "",
+    move_alias_to_id: dict[str, int] | None = None,
+    move_id_to_name: dict[int, str] | None = None,
+    move_title_to_id: dict[str, int] | None = None,
+    egg_parents_out: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     buckets: dict[str, list[dict[str, Any]]] = {
-        "levelUp": [], "tm": [], "egg": [], "tutor": [],
+        "levelUp": [], "tm": [], "egg": [], "tutor": [], "preEvo": [],
     }
     raw_nodes: list[Tag] = []
     if only_after_movelist_h3:
@@ -1822,7 +2195,7 @@ def _parse_moves_from_container(container: Tag, gen: int, only_after_movelist_h3
     cur_h4 = ""
     cur_game = ""
     tbl_idx = 0
-    seen_keys: dict[str, set[tuple[str, str, str]]] = {k: set() for k in buckets}
+    seen_keys: dict[str, set[tuple[str, str, str, str]]] = {k: set() for k in buckets}
 
     for kind, el, form_label in elements:
         if kind == "h4":
@@ -1854,6 +2227,7 @@ def _parse_moves_from_container(container: Tag, gen: int, only_after_movelist_h3
         bucket_name = _classify_move_table(hdr_texts, cur_h4, tbl_idx)
         tbl_idx += 1
         is_za_style = ("发动时间" in " ".join(hdr_texts)) and ("命中" not in " ".join(hdr_texts))
+        matched_form_key = _match_move_form_key(form_label, base_name_zh, forms)
 
         for tr in trs[hdr_row_idx + 1:]:
             tds = tr.find_all(["td", "th"], recursive=False)
@@ -1870,34 +2244,29 @@ def _parse_moves_from_container(container: Tag, gen: int, only_after_movelist_h3
             for ci in range(1, len(cell_txts) - 1):
                 nt = normalize_type(cell_txts[ci])
                 if nt and nt in STANDARD_TYPES_SET:
-                    # 排除“招式名”本身偶发等于属性名（极罕见），检查其前一个 td 是否非空
                     type_idx = ci
                     move_type = nt
                     break
             if type_idx < 1:
                 continue
 
-            raw_name = cell_txts[type_idx - 1]
-            # 清理 [详] 标记
-            move_name = re.sub(r"\s*\[[详詳]\]\s*", "", raw_name).strip()
-            # 保留遗传/版本尾注
-            note_markers = []
-            if "*" in move_name:
-                note_markers.append("*")
-            if "‡" in move_name:
-                note_markers.append("‡")
-            if "^" in move_name:
-                note_markers.append("^")
-            move_name = re.sub(r"\s*[*‡^]+\s*", " ", move_name).strip()
-            # 若 move_name 末尾带游戏版本缩写（如 "撒娇 G S"），拆到 extra
-            if not move_name or has_junk(move_name):
+            name_td = tds[type_idx - 1]
+            raw_cell_name = cell_txts[type_idx - 1]
+            parsed_name, link_title, note_markers, version_badges = _extract_move_cell_name_and_badges(name_td, raw_cell_name)
+            if not parsed_name or has_junk(parsed_name):
                 continue
+
+            move_id = _resolve_move_id(parsed_name, link_title, move_alias_to_id, move_title_to_id)
+            if move_id is not None and move_id_to_name and move_id in move_id_to_name:
+                move_name = move_id_to_name[move_id]
+            else:
+                move_name = to_move_simp(parsed_name)
 
             # 招式前缀/编号/等级
             prefix_parts = [cell_txts[i] for i in range(0, type_idx - 1) if cell_txts[i]]
-            # 针对教授招式提取可学习游戏列表
             extra_parts: list[str] = []
             level_val: str | None = None
+            egg_parent_pids: list[int] = []
 
             if bucket_name == "levelUp":
                 if prefix_parts:
@@ -1910,7 +2279,6 @@ def _parse_moves_from_container(container: Tag, gen: int, only_after_movelist_h3
                     extra_parts.append(prefix_parts[-1])
             elif bucket_name == "tutor":
                 if prefix_parts:
-                    # 只取背景有颜色（可学习）的版本格或非空标签
                     active = []
                     for i in range(0, type_idx - 1):
                         t_val = cell_txts[i]
@@ -1923,6 +2291,39 @@ def _parse_moves_from_container(container: Tag, gen: int, only_after_movelist_h3
                         active.append(t_val)
                     if active:
                         extra_parts.append("/".join(dict.fromkeys(active)))
+            elif bucket_name == "preEvo":
+                # 若进化前单元格有宝可梦名称，记录到 extra
+                pre_names: list[str] = []
+                for td_p in tds[: max(1, type_idx - 1)]:
+                    for a_p in td_p.find_all("a"):
+                        at = clean_text(a_p.get("title") or "", convert_simp=True)
+                        if at and at not in pre_names:
+                            pre_names.append(at)
+                if pre_names:
+                    extra_parts.append("进化前: " + "/".join(pre_names[:2]))
+                else:
+                    extra_parts.append("进化前")
+            elif bucket_name == "egg":
+                if name_map is not None:
+                    egg_parent_pids = _extract_egg_parent_pids(tds, type_idx, name_map)
+                if egg_parents_out is not None and move_id is not None and (egg_parent_pids or note_markers):
+                    ep_key = f"{gen}:{move_id}"
+                    cur_rec = egg_parents_out.get(ep_key)
+                    if cur_rec is None:
+                        cur_rec = {"parents": []}
+                        egg_parents_out[ep_key] = cur_rec
+                    if egg_parent_pids:
+                        existing_set = set(cur_rec["parents"])
+                        for ppid in egg_parent_pids:
+                            if ppid not in existing_set:
+                                cur_rec["parents"].append(ppid)
+                                existing_set.add(ppid)
+                    if "*" in note_markers:
+                        cur_rec["chain"] = True
+                    if "‡" in note_markers:
+                        cur_rec["preGen"] = True
+                    if "^" in note_markers:
+                        cur_rec["wild"] = True
 
             category = cell_txts[type_idx + 1] if type_idx + 1 < len(cell_txts) else ""
             if category not in ("物理", "特殊", "变化", ""):
@@ -1938,6 +2339,8 @@ def _parse_moves_from_container(container: Tag, gen: int, only_after_movelist_h3
                 accuracy = cell_txts[type_idx + 3] if type_idx + 3 < len(cell_txts) else "—"
                 pp = cell_txts[type_idx + 4] if type_idx + 4 < len(cell_txts) else "—"
 
+            if version_badges:
+                extra_parts.extend(version_badges)
             if note_markers:
                 extra_parts.append("".join(note_markers))
             if form_label:
@@ -1953,13 +2356,19 @@ def _parse_moves_from_container(container: Tag, gen: int, only_after_movelist_h3
                 "accuracy": accuracy or "—",
                 "pp": pp or "—",
             }
+            if move_id is not None:
+                entry["moveId"] = move_id
             if level_val is not None:
                 entry["level"] = level_val
+            if matched_form_key:
+                entry["formKey"] = matched_form_key
+            if bucket_name == "egg" and egg_parent_pids:
+                entry["eggParentCount"] = len(egg_parent_pids)
             extra_str = " · ".join(p for p in extra_parts if p and not has_junk(p))
             if extra_str:
                 entry["extra"] = extra_str
 
-            dedup_key = (entry["name"], entry.get("level", ""), entry.get("extra", ""))
+            dedup_key = (entry["name"], entry.get("level", ""), entry.get("extra", ""), entry.get("formKey", ""))
             if dedup_key not in seen_keys[bucket_name]:
                 seen_keys[bucket_name].add(dedup_key)
                 buckets[bucket_name].append(entry)
@@ -2930,7 +3339,7 @@ def _extract_ability_page_details(zim: Archive, wiki_title: str, name_zh: str) -
     return {
         "battleEffects": battle_effects[:16],
         "overworldEffects": overworld_effects[:10],
-        "affectedMoves": affected_moves[:60],
+        "affectedMoves": affected_moves,
         "changes": changes[:20],
         "wikiUrl": wiki_url,
         "permalink": permalink,
@@ -3024,21 +3433,828 @@ def extract_all_abilities(zim: Archive, all_details: list[dict[str, Any]]) -> li
 
 
 # ---------------------------------------------------------------------------
+# 全量招式百科抽取（招式列表 + 独立招式词条 + pages.db 重定向别名）
+# ---------------------------------------------------------------------------
+_MOVE_CAT_TAG_RULES: list[tuple[tuple[str, ...], str]] = [
+    (("声音类", "聲音類", "声音招式"), "声音"),
+    (("拳击类", "拳擊類"), "拳击"),
+    (("啃咬类", "啃咬類"), "啃咬"),
+    (("粉末类", "粉末類", "孢子"), "粉末孢子"),
+    (("切斩类", "切斬類", "切片类"), "切片"),
+    (("波动", "波動", "波导", "波導"), "波动"),
+    (("球弹类", "球彈類"), "球弹"),
+    (("风类", "風類"), "风"),
+    (("舞蹈类", "舞蹈類"), "跳舞"),
+    (("先制招式",), "先制"),
+    (("连续招式", "連續招式"), "连续攻击"),
+    (("回复类", "回復類"), "回复"),
+    (("吸取hp", "吸取ｈｐ"), "吸血"),
+    (("可使目标睡眠",), "睡眠"),
+    (("可使目标麻痹",), "麻痹"),
+    (("可使目标灼伤",), "灼伤"),
+    (("可使目标中毒",), "中毒"),
+    (("陷入剧毒",), "剧毒"),
+    (("可使目标冰冻",), "冰冻"),
+    (("可使目标混乱",), "混乱"),
+    (("可使目标畏缩",), "畏缩"),
+    (("一击必杀",), "一击必杀"),
+    (("爆炸类", "爆炸類", "自身陷入濒死"), "爆炸"),
+    (("反作用力伤害",), "反作用力"),
+    (("必中类", "攻击必定会命中"), "必中"),
+    (("影响天气",), "天气"),
+    (("下一回合自己将无法动弹",), "僵直蓄力"),
+    (("远程招式", "遠程招式"), "远程"),
+    (("接触类招式", "接觸類招式"), "接触"),
+    (("提升攻击", "提升特攻", "提升防御", "提升特防", "提升速度"), "能力提升"),
+    (("降低目标能力", "降低防御", "降低特防", "降低速度", "降低防守力"), "能力下降"),
+]
+
+# 已知官方无视替身招式集合（声音类与部分特殊变化/攻击技）
+_BYPASS_SUBSTITUTE_MOVES = {
+    "点穴", "清除浓雾", "咒术", "定身法", "再来一次", "大吼", "嚎叫", "长嚎", "金属音",
+    "灭亡之歌", "精神噪音", "吼叫", "旋风", "幽灵潜袭", "暗影潜袭", "抛下狠话", "戏法",
+    "掉包", "挑衅", "无理取闹", "黑雾", "识破", "奇迹之眼", "气味侦测", "磷火",
+    "抢夺", "模仿", "镜面属性", "心之眼", "锁定", "扮演", "特性互换", "怨恨", "临别礼物",
+    "同命", "剧毒", "变身", "黑眼神", "挡路", "蛛网", "怨念", "替身", "瞬间失忆",
+    "异次元洞", "异次元猛攻", "光棱镭射", "灵魂冲击", "音爆", "巨声", "爆音波", "虫鸣",
+    "大声咆哮", "咏叹调", "泡影的咏叹调", "回声", "轮唱", "刺耳声", "魅惑之声", "摇篮曲",
+    "唱歌", "打鼾", "喧闹", "吵闹", "草笛", "治愈铃声", "芳香治疗", "炽魂热舞烈音爆",
+    "闪耀音浪", "奇异之光", "可怕面孔",
+}
+
+_PROTECT_LIKE_MOVES = {
+    "守住", "看穿", "王盾", "尖刺防守", "碉堡", "拦堵", "线阱", "火焰守护", "广域防守", "快速防守",
+    "戏法防守", "极巨防壁", "挺住", "掀榻榻米",
+}
+
+# 52poke 词条页误挂“聲音類招式”但实际并非声音类招式（仅封锁对手声音招式）的例外清单
+_NON_SOUND_MOVES_EXCLUDE = {"深渊突刺", "地狱突刺"}
+
+_PRIORITY_FALLBACK_DESC = re.compile(r"先制攻击|必定能够先制|率先攻击")
+
+
+def _parse_int_clean(raw: str, default: int = 0) -> int:
+    if not raw or has_junk(raw):
+        return default
+    s = raw.replace("−", "-").replace("－", "-").replace("＋", "+").strip()
+    m = re.search(r"([+\-]?\d+)", s)
+    return int(m.group(1)) if m else default
+
+
+def _extract_move_list_base(zim: Archive) -> tuple[list[dict[str, Any]], dict[str, list[int]], dict[int, list[str]]]:
+    """解析《招式列表》9 张分世代全表，合并 18 组物理/特殊同名 Z 招式，分配 33 个超极巨合成 ID。"""
+    html = bytes(zim.get_entry_by_title(MOVE_LIST_PAGE_TITLE).get_item().content).decode("utf-8", "ignore")
+    soup = BeautifulSoup(html, "lxml")
+    tables = soup.select("#mw-content-text .mw-parser-output table.hvlist.sortable.fulltable")
+    if len(tables) != 9:
+        raise RuntimeError(f"预期招式列表含 9 张表格，实际找到 {len(tables)} 张")
+
+    by_name: dict[str, dict[str, Any]] = {}
+    moves_out: list[dict[str, Any]] = []
+    title_to_ids: dict[str, list[int]] = {}
+    id_to_raw_titles: dict[int, list[str]] = {}
+    gmax_seq = 10001
+
+    for gi, tbl in enumerate(tables):
+        gen = gi + 1
+        tbody = tbl.find("tbody", recursive=False) or tbl
+        for tr in tbody.find_all("tr", recursive=False)[1:]:
+            tds = tr.find_all("td", recursive=False)
+            if len(tds) < 10:
+                continue
+            id_txt = clean_text(tds[0].get_text(strip=True), convert_simp=False)
+            is_gmax = False
+            if id_txt.isdigit():
+                mid = int(id_txt)
+            elif id_txt in ("—", "-", "–"):
+                mid = gmax_seq
+                gmax_seq += 1
+                is_gmax = True
+            else:
+                continue
+
+            raw_name_txt = clean_text(tds[1].get_text(" ", strip=True), convert_simp=False)
+            name_zh = to_move_simp(raw_name_txt)
+            # 找招式主链接（排除纯空文本 Z 纯晶图标链接与版本链接）
+            wiki_title = ""
+            for a in tds[1].find_all("a"):
+                atxt = clean_text(a.get_text(" ", strip=True), convert_simp=False)
+                atitle = clean_text(a.get("title") or "", convert_simp=False)
+                if atxt and atitle:
+                    wiki_title = atitle
+                    break
+            if not wiki_title:
+                wiki_title = raw_name_txt
+
+            name_ja = clean_text(tds[2].get_text(" ", strip=True), convert_simp=False)
+            name_en = clean_text(tds[3].get_text(" ", strip=True), convert_simp=False)
+            move_type = normalize_type(tds[4].get_text(" ", strip=True)) or "一般"
+            category = clean_text(tds[5].get_text(" ", strip=True), convert_simp=True) or "—"
+            power = clean_text(tds[6].get_text(" ", strip=True), convert_simp=False) or "—"
+            accuracy = clean_text(tds[7].get_text(" ", strip=True), convert_simp=False) or "—"
+            pp = clean_text(tds[8].get_text(" ", strip=True), convert_simp=False) or "—"
+            short_desc = clean_text(tds[9].get_text(" ", strip=True), convert_simp=True)
+            if has_junk(short_desc):
+                short_desc = ""
+
+            if not name_zh or has_junk(name_zh):
+                continue
+
+            # 若同名（18 组物理/特殊 Z 招式），合并为一条并保持全局唯一 nameZh
+            if name_zh in by_name:
+                existing = by_name[name_zh]
+                cats = [c.strip() for c in existing["category"].split("/") if c.strip()]
+                if category not in cats:
+                    cats.append(category)
+                    existing["category"] = " / ".join(cats)
+                existing["isZMove"] = True
+                if wiki_title:
+                    title_to_ids.setdefault(wiki_title, []).append(existing["id"])
+                    if wiki_title not in id_to_raw_titles[existing["id"]]:
+                        id_to_raw_titles[existing["id"]].append(wiki_title)
+                if raw_name_txt and raw_name_txt != name_zh and raw_name_txt not in existing["aliases"]:
+                    existing["aliases"].append(raw_name_txt)
+                continue
+
+            aliases: list[str] = []
+            if raw_name_txt and raw_name_txt != name_zh:
+                aliases.append(raw_name_txt)
+            stripped_wt = re.sub(r"[（(]招式[）)]$", "", wiki_title).strip()
+            if stripped_wt and stripped_wt != name_zh and stripped_wt not in aliases:
+                aliases.append(stripped_wt)
+                sw_simp = to_move_simp(stripped_wt)
+                if sw_simp and sw_simp != name_zh and sw_simp not in aliases:
+                    aliases.append(sw_simp)
+
+            is_z = (gen == 7 and (622 <= mid <= 657 or "Ｚ力量" in short_desc or "Z力量" in short_desc or "Ｚ纯晶" in short_desc))
+            is_max = is_gmax or ("极巨" in category) or (gen == 8 and name_zh.startswith("极巨") and mid not in (744, 745))
+
+            rec: dict[str, Any] = {
+                "id": mid,
+                "nameZh": name_zh,
+                "nameJa": name_ja,
+                "nameEn": name_en,
+                "aliases": aliases,
+                "generation": gen,
+                "type": move_type,
+                "category": category,
+                "power": power,
+                "accuracy": accuracy,
+                "pp": pp,
+                "maxPp": "",
+                "priority": 0,
+                "target": "",
+                "shortDesc": short_desc,
+                "effects": [],
+                "changes": [],
+                "flags": {
+                    "contact": False,
+                    "protect": False,
+                    "magicCoat": False,
+                    "snatch": False,
+                    "mirrorMove": False,
+                    "kingsRock": False,
+                },
+                "tags": [],
+                "relatedAbilities": [],
+                "isZMove": bool(is_z),
+                "isMaxMove": bool(is_max),
+                "isGmaxMove": bool(is_gmax),
+                "wikiTitle": wiki_title,
+                "wikiUrl": "",
+                "permalink": "",
+            }
+            by_name[name_zh] = rec
+            moves_out.append(rec)
+            id_to_raw_titles[mid] = [wiki_title] if wiki_title else []
+            if wiki_title:
+                title_to_ids.setdefault(wiki_title, []).append(mid)
+
+    moves_out.sort(key=lambda x: x["id"])
+    return moves_out, title_to_ids, id_to_raw_titles
+
+
+def _extract_move_page_info(zim: Archive, wiki_title: str, fallback_name: str, move_rec: dict[str, Any]) -> dict[str, Any]:
+    """从单个招式词条页提取 maxPp / priority / target / effects / changes / flags / tags / links。"""
+    candidates = [wiki_title, f"{fallback_name}（招式）", fallback_name]
+    entry = None
+    actual_title = wiki_title or fallback_name
+    for cand in candidates:
+        if not cand:
+            continue
+        if zim.has_entry_by_title(cand):
+            e = zim.get_entry_by_title(cand)
+            if e.is_redirect:
+                try:
+                    e = e.get_redirect_entry()
+                except Exception:
+                    continue
+            actual_title = e.title
+            entry = e
+            break
+
+    if entry is None:
+        wiki_url = "https://wiki.52poke.com/wiki/" + quote((wiki_title or fallback_name).replace(" ", "_"), safe="/:")
+        return {
+            "actualTitle": actual_title,
+            "wikiUrl": wiki_url,
+            "permalink": wiki_url,
+            "maxPp": "",
+            "priority": 0,
+            "target": "",
+            "effects": [],
+            "changes": [],
+            "flags": move_rec["flags"],
+            "tags": [],
+            "isZMove": move_rec["isZMove"],
+            "isMaxMove": move_rec["isMaxMove"],
+            "isGmaxMove": move_rec["isGmaxMove"],
+            "pageCats": [],
+        }
+
+    raw_bytes = bytes(entry.get_item().content)
+    wiki_url, permalink = _extract_source_links(actual_title, raw_bytes)
+    soup = BeautifulSoup(raw_bytes.decode("utf-8", "ignore"), "lxml")
+    cats = [clean_text(a.get_text(strip=True), convert_simp=False) for a in soup.select("#catlinks li a")]
+    cats_simp = [to_move_simp(c) for c in cats if c]
+    cats_joined = " | ".join(cats_simp).lower()
+
+    mc = soup.select_one("#mw-content-text .mw-parser-output") or soup.select_one(".mw-parser-output")
+    max_pp = ""
+    priority = 0
+    priority_found = False
+    target = ""
+    flags = {
+        "contact": False,
+        "protect": False,
+        "magicCoat": False,
+        "snatch": False,
+        "mirrorMove": False,
+        "kingsRock": False,
+    }
+    flag_seen: set[str] = set()
+    effects: list[str] = []
+    changes: list[dict[str, str]] = []
+
+    if mc is not None:
+        # 1. 信息框
+        ib = mc.find("table", class_=re.compile(r"(?:roundy.*a-r|a-r.*roundy)")) or mc.find("table", class_=re.compile(r"roundy"))
+        if ib is not None:
+            for tr in ib.find_all("tr"):
+                t_raw = clean_text(tr.get_text(" ", strip=True), convert_simp=False)
+                if not t_raw:
+                    continue
+                if ("ＰＰ" in t_raw or "PP" in t_raw) and not max_pp:
+                    m_mp = re.search(r"最大\s*(\d+)", t_raw)
+                    if m_mp:
+                        max_pp = m_mp.group(1)
+                if "优先度" in t_raw or "優先度" in t_raw:
+                    # 取行内最后一个单元格避免抓到其他文本
+                    cells = tr.find_all(["th", "td"], recursive=False)
+                    if len(cells) >= 2:
+                        val_txt = clean_text(cells[-1].get_text(" ", strip=True), convert_simp=False)
+                        priority = _parse_int_clean(val_txt, 0)
+                        priority_found = not has_junk(val_txt) and bool(re.search(r"[+\-−－]?\d+", val_txt))
+                if any(k in t_raw for k in ("接触类招式", "接觸類招式", "受守住影响", "不受守住影响", "魔法反射", "抢夺", "搶奪", "鹦鹉学舌", "鸚鵡學舌", "王者之证")):
+                    for li in tr.find_all("li"):
+                        lt = to_move_simp(clean_text(li.get_text(" ", strip=True), convert_simp=False))
+                        if not lt:
+                            continue
+                        if "接触" in lt:
+                            flags["contact"] = not ("不是" in lt or "不接触" in lt or "非接触" in lt)
+                            flag_seen.add("contact")
+                        elif "守住" in lt or "保护" in lt:
+                            flags["protect"] = not ("不受" in lt or "不能" in lt)
+                            flag_seen.add("protect")
+                        elif "魔法反射" in lt:
+                            flags["magicCoat"] = not ("不受" in lt or "不能" in lt)
+                            flag_seen.add("magicCoat")
+                        elif "抢夺" in lt:
+                            flags["snatch"] = ("可以" in lt or lt.startswith("受")) and not ("不可以" in lt or "不受" in lt or "不能" in lt)
+                            flag_seen.add("snatch")
+                        elif "鹦鹉学舌" in lt:
+                            flags["mirrorMove"] = not ("不受" in lt or "不能" in lt)
+                            flag_seen.add("mirrorMove")
+                        elif "王者之证" in lt:
+                            flags["kingsRock"] = not ("不受" in lt or "不能" in lt)
+                            flag_seen.add("kingsRock")
+                if "范围" == t_raw or "範圍" == t_raw:
+                    # 稍后专门解析范围说明行，避免误抓棋盘格或简述句
+                    continue
+
+        # 1.5 优先从 #catlinks 读取精确规范的作用范围
+        for c_s in cats_simp:
+            m_rng = re.match(r"作用范围为(.+)的招式", c_s)
+            if m_rng:
+                target = m_rng.group(1).strip()
+                break
+
+        # 若 #catlinks 未命中，再读信息框“范围”行后的说明单元格
+        if not target and ib is not None:
+            for tr in ib.find_all("tr"):
+                txt = clean_text(tr.get_text(" ", strip=True), convert_simp=False)
+                if txt in ("范围", "範圍"):
+                    nxt = tr.find_next_sibling("tr")
+                    steps = 0
+                    while nxt and steps < 5:
+                        nt = to_move_simp(clean_text(nxt.get_text(" ", strip=True), convert_simp=False))
+                        if nt and not has_junk(nt) and "对手 同伴" not in nt and "对手 对手" not in nt and "自身 同伴" not in nt and len(nt) <= 32:
+                            if not nt.endswith("。"):
+                                target = nt
+                                break
+                        nxt = nxt.find_next_sibling("tr")
+                        steps += 1
+                    break
+
+        # 2. 用 #catlinks 补充缺失的 flags
+        if "contact" not in flag_seen:
+            flags["contact"] = "接触类招式" in cats_simp
+        if "protect" not in flag_seen:
+            flags["protect"] = "可以被保护的招式" in cats_simp
+        if "magicCoat" not in flag_seen:
+            flags["magicCoat"] = "可以被反射的招式" in cats_simp
+        if "snatch" not in flag_seen:
+            flags["snatch"] = "可以被抢夺的招式" in cats_simp
+        if "mirrorMove" not in flag_seen:
+            flags["mirrorMove"] = "受鹦鹉学舌影响的招式" in cats_simp
+        if "kingsRock" not in flag_seen:
+            flags["kingsRock"] = "可以发动道具的畏缩特效的招式" in cats_simp
+
+        # 4. 招式附加效果 & 招式变更
+        for h2 in mc.find_all("h2"):
+            ht = to_move_simp(clean_text(h2.get_text(" ", strip=True), convert_simp=False))
+            if "附加效果" in ht or ht == "招式效果":
+                sib = h2.find_next_sibling()
+                while sib and sib.name != "h2" and len(effects) < 18:
+                    if sib.name == "p":
+                        txt = to_move_simp(clean_text(sib.get_text(" ", strip=True), convert_simp=False))
+                        if txt and not has_junk(txt) and len(txt) >= 3:
+                            effects.append(txt[:360])
+                    elif sib.name == "ul":
+                        for li in sib.find_all("li", recursive=False):
+                            txt = to_move_simp(clean_text(li.get_text(" ", strip=True), convert_simp=False))
+                            if txt and not has_junk(txt) and len(txt) >= 2:
+                                effects.append(txt[:360])
+                                if len(effects) >= 18:
+                                    break
+                    sib = sib.find_next_sibling()
+            elif "招式变更" in ht or ht == "变更":
+                cur_ver = ""
+                sib = h2.find_next_sibling()
+                while sib and sib.name != "h2" and len(changes) < 20:
+                    if sib.name == "h3":
+                        cur_ver = to_move_simp(clean_text(sib.get_text(" ", strip=True), convert_simp=False))
+                    elif sib.name == "p" and "传说" not in cur_ver:
+                        txt = to_move_simp(clean_text(sib.get_text(" ", strip=True), convert_simp=False))
+                        if txt and not has_junk(txt):
+                            changes.append({"version": cur_ver or "历史变更", "text": txt[:260]})
+                    elif sib.name == "ul" and "传说" not in cur_ver:
+                        for li in sib.find_all("li", recursive=False):
+                            txt = to_move_simp(clean_text(li.get_text(" ", strip=True), convert_simp=False))
+                            if txt and not has_junk(txt):
+                                changes.append({"version": cur_ver or "历史变更", "text": txt[:260]})
+                                if len(changes) >= 20:
+                                    break
+                    sib = sib.find_next_sibling()
+
+    # 若页面 priority 未读出但分类明确是先制招式，至少标为先制标签
+    is_z = move_rec["isZMove"] or ("z招式" in cats_joined or "ｚ招式" in cats_joined)
+    is_gmax = move_rec["isGmaxMove"] or ("超极巨招式" in cats_joined or "超極巨招式" in cats_joined)
+    is_max = move_rec["isMaxMove"] or is_gmax or ("极巨招式" in cats_joined)
+
+    # 聚合规范中文机制标签
+    tags: list[str] = []
+    def _add_tag(tg: str) -> None:
+        if tg and tg not in tags:
+            tags.append(tg)
+
+    for kws, tg in _MOVE_CAT_TAG_RULES:
+        if tg == "声音" and move_rec["nameZh"] in _NON_SOUND_MOVES_EXCLUDE:
+            continue
+        if any(kw in cats_joined for kw in kws):
+            _add_tag(tg)
+    if flags["contact"]:
+        _add_tag("接触")
+    if priority > 0 or ("先制招式" in cats_joined and not priority_found):
+        _add_tag("先制")
+    if priority < 0:
+        _add_tag("后制")
+
+    effects_text = " ".join(effects) + " " + move_rec.get("shortDesc", "")
+    if move_rec["nameZh"] in _BYPASS_SUBSTITUTE_MOVES or "无视替身" in effects_text or "穿透替身" in effects_text or "穿过替身" in effects_text:
+        _add_tag("穿替身")
+    if move_rec["nameZh"] in _PROTECT_LIKE_MOVES:
+        _add_tag("守住")
+    if "使目标陷入睡眠" in effects_text or "陷入睡眠" in effects_text:
+        _add_tag("睡眠")
+    if "陷入麻痹" in effects_text or "使目标麻痹" in effects_text:
+        _add_tag("麻痹")
+    if "陷入灼伤" in effects_text:
+        _add_tag("灼伤")
+    if "陷入剧毒" in effects_text:
+        _add_tag("剧毒")
+    elif "陷入中毒" in effects_text:
+        _add_tag("中毒")
+    if "陷入冰冻" in effects_text:
+        _add_tag("冰冻")
+    if "陷入混乱" in effects_text:
+        _add_tag("混乱")
+    if "使目标畏缩" in effects_text:
+        _add_tag("畏缩")
+    if "必定会命中" in effects_text or "必定命中" in effects_text:
+        _add_tag("必中")
+    if any(k in effects_text for k in ("电气场地", "青草场地", "精神场地", "薄雾场地")):
+        _add_tag("场地")
+    if not priority_found and _PRIORITY_FALLBACK_DESC.search(move_rec.get("shortDesc", "")):
+        _add_tag("先制")
+    if is_gmax:
+        _add_tag("超极巨")
+    elif is_max:
+        _add_tag("极巨")
+    if is_z:
+        _add_tag("Z招式")
+
+    return {
+        "actualTitle": actual_title,
+        "wikiUrl": wiki_url,
+        "permalink": permalink,
+        "maxPp": max_pp,
+        "priority": priority,
+        "target": target,
+        "effects": effects,
+        "changes": changes,
+        "flags": flags,
+        "tags": tags,
+        "isZMove": bool(is_z),
+        "isMaxMove": bool(is_max),
+        "isGmaxMove": bool(is_gmax),
+        "pageCats": cats_simp,
+    }
+
+
+def extract_all_moves(zim: Archive) -> tuple[list[dict[str, Any]], dict[str, int], dict[int, str], dict[str, int]]:
+    """全量抽取 moves.json 以及招式别名/标题查找映射。"""
+    moves, title_to_ids, id_to_raw_titles = _extract_move_list_base(zim)
+
+    # 构建规范目标标题 -> moveId，用于匹配 pages.db 重定向
+    canonical_title_to_id: dict[str, int] = {}
+    move_id_to_rec: dict[int, dict[str, Any]] = {}
+    for rec in moves:
+        mid = rec["id"]
+        move_id_to_rec[mid] = rec
+        wt = rec.pop("wikiTitle", "")
+        info = _extract_move_page_info(zim, wt, rec["nameZh"], rec)
+        rec["maxPp"] = info["maxPp"]
+        rec["priority"] = info["priority"]
+        rec["target"] = info["target"]
+        rec["effects"] = info["effects"]
+        rec["changes"] = info["changes"]
+        rec["flags"] = info["flags"]
+        rec["tags"] = info["tags"]
+        rec["isZMove"] = info["isZMove"]
+        rec["isMaxMove"] = info["isMaxMove"]
+        rec["isGmaxMove"] = info["isGmaxMove"]
+        rec["wikiUrl"] = info["wikiUrl"]
+        rec["permalink"] = info["permalink"]
+
+        act = info["actualTitle"]
+        # 若独立词条主标题（去掉“（招式）”后转简体）是有效新官译，优先采用它作为规范 nameZh，原列表旧译退入 aliases
+        list_name_zh = rec["nameZh"]
+        act_base = re.sub(r"[（(]招式[）)]$", "", act).strip()
+        act_simp = to_move_simp(act_base) if act_base else ""
+        if act_simp and act_simp != list_name_zh and not has_junk(act_simp) and len(act_simp) <= 20:
+            if not any(other["nameZh"] == act_simp for other in moves if other is not rec):
+                rec["nameZh"] = act_simp
+                if list_name_zh not in rec["aliases"]:
+                    rec["aliases"].insert(0, list_name_zh)
+
+        for cand_t in (wt, act, f"{rec['nameZh']}（招式）", f"{list_name_zh}（招式）"):
+            if cand_t:
+                canonical_title_to_id[cand_t] = mid
+                stripped = re.sub(r"[（(]招式[）)]$", "", cand_t).strip()
+                if stripped and stripped != rec["nameZh"] and stripped not in rec["aliases"] and not has_junk(stripped):
+                    rec["aliases"].append(stripped)
+
+    # 从 pages.db 补充所有指向招式页的重定向标题（确保鬼火→磷火、空气斩→空气之刃、诅咒→咒术、地狱突刺→深渊突刺、鬼面→可怕面孔）
+    move_title_to_id: dict[str, int] = dict(canonical_title_to_id)
+    if PAGES_DB_PATH.exists():
+        with sqlite3.connect(PAGES_DB_PATH) as conn:
+            cur = conn.cursor()
+            cur.execute("SELECT title, redirect_title FROM pages WHERE namespace=0 AND redirect_title IS NOT NULL")
+            for src_t, dst_t in cur.fetchall():
+                if not src_t or not dst_t or has_junk(src_t):
+                    continue
+                target_mid = canonical_title_to_id.get(dst_t)
+                if target_mid is None:
+                    continue
+                move_title_to_id[src_t] = target_mid
+                rec = move_id_to_rec[target_mid]
+                clean_src = re.sub(r"[（(]招式[）)]$", "", src_t).strip()
+                if clean_src and clean_src != rec["nameZh"] and len(clean_src) <= 20:
+                    if clean_src not in rec["aliases"]:
+                        rec["aliases"].append(clean_src)
+                    cs_simp = to_move_simp(clean_src)
+                    if cs_simp and cs_simp != rec["nameZh"] and cs_simp not in rec["aliases"]:
+                        rec["aliases"].append(cs_simp)
+
+    # 手工兜底高频旧译（仅当 pages.db 未覆盖时补齐）
+    guaranteed_aliases = {
+        "磷火": ["鬼火"],
+        "空气之刃": ["空气斩"],
+        "咒术": ["诅咒"],
+        "深渊突刺": ["地狱突刺"],
+        "可怕面孔": ["鬼面"],
+        "投掷": ["投擲"],
+        "回声": ["迴声", "迴聲"],
+        "疯狂伏特": ["瘋狂伏特"],
+    }
+    by_name_zh = {r["nameZh"]: r for r in moves}
+    for canon, al_list in guaranteed_aliases.items():
+        if canon in by_name_zh:
+            for al in al_list:
+                if al != canon and al not in by_name_zh[canon]["aliases"]:
+                    by_name_zh[canon]["aliases"].append(al)
+
+    # 清洗并限制 aliases 数量（去重、去除带括号消歧冗余）
+    move_alias_to_id: dict[str, int] = {}
+    move_id_to_name: dict[int, str] = {}
+    for rec in moves:
+        mid = rec["id"]
+        move_id_to_name[mid] = rec["nameZh"]
+        dedup_aliases: list[str] = []
+        seen_al: set[str] = {rec["nameZh"]}
+        for al in rec["aliases"]:
+            al_c = clean_text(al, convert_simp=False)
+            if not al_c or al_c in seen_al or al_c == rec["nameEn"] or al_c == rec["nameJa"] or has_junk(al_c):
+                continue
+            if "（" in al_c or "(" in al_c or "/" in al_c or "招式" in al_c:
+                continue
+            seen_al.add(al_c)
+            dedup_aliases.append(al_c)
+        rec["aliases"] = dedup_aliases
+
+        # 建立查找字典：规范名 > 别名 > 英文 > 日文
+        for key in (rec["nameZh"], rec["nameEn"], rec["nameJa"], *dedup_aliases):
+            if not key:
+                continue
+            move_alias_to_id.setdefault(key, mid)
+            nk = normalize_move_lookup_key(key)
+            if nk:
+                move_alias_to_id.setdefault(nk, mid)
+        for t in id_to_raw_titles.get(mid, []):
+            move_title_to_id.setdefault(t, mid)
+            nt = normalize_move_lookup_key(t)
+            if nt:
+                move_alias_to_id.setdefault(nt, mid)
+
+    return moves, move_alias_to_id, move_id_to_name, move_title_to_id
+
+
+def _parse_power_int(power_str: str) -> int | None:
+    if not power_str:
+        return None
+    m = re.match(r"^\d+$", power_str.strip())
+    return int(power_str.strip()) if m else None
+
+
+def enrich_moves_and_abilities(moves: list[dict[str, Any]], abilities: list[dict[str, Any]]) -> int:
+    """基于招式机制标签/标志/属性反向补全 abilities.affectedMoves 与 moves.relatedAbilities。
+    仅关联 abilities.json 中真实存在的特性名，返回产生联动的特性总数。
+    """
+    ab_by_name: dict[str, list[dict[str, Any]]] = {}
+    for ab in abilities:
+        ab_by_name.setdefault(ab["nameZh"], []).append(ab)
+
+    # 规则函数：(特性名, lambda move -> bool)
+    synergy_rules: list[tuple[str, Any]] = [
+        ("隔音", lambda m: "声音" in m["tags"]),
+        ("庞克摇滚", lambda m: "声音" in m["tags"]),
+        ("湿润之声", lambda m: "声音" in m["tags"]),
+        ("铁拳", lambda m: "拳击" in m["tags"]),
+        ("强壮之颚", lambda m: "啃咬" in m["tags"]),
+        ("防尘", lambda m: "粉末孢子" in m["tags"]),
+        ("锋锐", lambda m: "切片" in m["tags"]),
+        ("超级发射器", lambda m: "波动" in m["tags"]),
+        ("防弹", lambda m: "球弹" in m["tags"]),
+        ("舞者", lambda m: "跳舞" in m["tags"]),
+        ("乘风", lambda m: "风" in m["tags"]),
+        ("风力发电", lambda m: "风" in m["tags"]),
+        ("硬爪", lambda m: bool(m["flags"]["contact"])),
+        ("铁刺", lambda m: bool(m["flags"]["contact"])),
+        ("粗糙皮肤", lambda m: bool(m["flags"]["contact"])),
+        ("静电", lambda m: bool(m["flags"]["contact"])),
+        ("火焰之躯", lambda m: bool(m["flags"]["contact"])),
+        ("毒刺", lambda m: bool(m["flags"]["contact"])),
+        ("效果孢子", lambda m: bool(m["flags"]["contact"])),
+        ("孢子", lambda m: bool(m["flags"]["contact"])),
+        ("毒手", lambda m: bool(m["flags"]["contact"])),
+        ("木乃伊", lambda m: bool(m["flags"]["contact"])),
+        ("游魂", lambda m: bool(m["flags"]["contact"])),
+        ("绵毛", lambda m: bool(m["flags"]["contact"])),
+        ("毛茸茸", lambda m: bool(m["flags"]["contact"]) or m["type"] == "火"),
+        ("湿气", lambda m: "爆炸" in m["tags"] or m["nameZh"] in ("自爆", "大爆炸", "薄雾炸裂", "惊爆大头")),
+        ("舍身", lambda m: "反作用力" in m["tags"] or m["nameZh"] in ("飞膝踢", "飞踢", "下压踢")),
+        ("坚硬脑袋", lambda m: "反作用力" in m["tags"]),
+        ("连续攻击", lambda m: "连续攻击" in m["tags"]),
+        ("技术高手", lambda m: (p := _parse_power_int(m["power"])) is not None and 1 <= p <= 60),
+        ("恶作剧之心", lambda m: m["category"] == "变化"),
+        ("先行治疗", lambda m: "回复" in m["tags"] or "吸血" in m["tags"]),
+        ("疾风之翼", lambda m: m["type"] == "飞行"),
+        ("食草", lambda m: m["type"] == "草"),
+        ("引火", lambda m: m["type"] == "火"),
+        ("蓄电", lambda m: m["type"] == "电"),
+        ("避雷针", lambda m: m["type"] == "电"),
+        ("电气引擎", lambda m: m["type"] == "电"),
+        ("储水", lambda m: m["type"] == "水"),
+        ("引水", lambda m: m["type"] == "水"),
+        ("干燥皮肤", lambda m: m["type"] in ("水", "火")),
+        ("水泡", lambda m: m["type"] in ("水", "火")),
+        ("耐热", lambda m: m["type"] == "火"),
+        ("厚脂肪", lambda m: m["type"] in ("火", "冰")),
+        ("热交换", lambda m: m["type"] == "火"),
+        ("洁净之盐", lambda m: m["type"] == "幽灵"),
+        ("魔法镜", lambda m: bool(m["flags"]["magicCoat"])),
+        ("黄金之躯", lambda m: m["category"] == "变化" and m["target"] not in ("自身", "")),
+        ("穿透", lambda m: "穿替身" in m["tags"] or m["nameZh"] in ("光墙", "反射壁", "极光幕", "神秘守护", "白雾")),
+        ("强行", lambda m: any(t in m["tags"] for t in ("麻痹", "灼伤", "中毒", "冰冻", "畏缩", "混乱")) and m["category"] in ("物理", "特殊")),
+        ("不眠", lambda m: "睡眠" in m["tags"]),
+        ("干劲", lambda m: "睡眠" in m["tags"]),
+        ("柔软", lambda m: "麻痹" in m["tags"]),
+        ("水幕", lambda m: "灼伤" in m["tags"]),
+        ("免疫", lambda m: "中毒" in m["tags"] or "剧毒" in m["tags"]),
+        ("我行我素", lambda m: "混乱" in m["tags"]),
+        ("精神力", lambda m: "畏缩" in m["tags"]),
+        ("胆量", lambda m: m["type"] in ("一般", "格斗")),
+        ("心眼", lambda m: "必中" in m["tags"]),
+        ("同步", lambda m: any(t in m["tags"] for t in ("麻痹", "灼伤", "中毒", "剧毒"))),
+        ("腐蚀", lambda m: "中毒" in m["tags"] or "剧毒" in m["tags"]),
+        ("持久力", lambda m: m["category"] in ("物理", "特殊") and "连续攻击" in m["tags"]),
+        ("妖精皮肤", lambda m: m["type"] == "一般" and m["category"] in ("物理", "特殊")),
+        ("冰冻皮肤", lambda m: m["type"] == "一般" and m["category"] in ("物理", "特殊")),
+        ("电气皮肤", lambda m: m["type"] == "一般" and m["category"] in ("物理", "特殊")),
+        ("结实", lambda m: "一击必杀" in m["tags"]),
+    ]
+
+    # 仅保留真实存在的特性
+    active_rules = [(ab_name, pred) for ab_name, pred in synergy_rules if ab_name in ab_by_name]
+
+    # 先保留原生从特性页抽取的 affectedMoves，建立 moveName -> relatedAbilities 集合
+    move_by_name = {m["nameZh"]: m for m in moves}
+    move_rel_map: dict[int, list[str]] = {m["id"]: [] for m in moves}
+    ab_added_sets: dict[str, set[str]] = {ab_name: set(ab_by_name[ab_name][0].get("affectedMoves") or []) for ab_name in ab_by_name}
+
+    for ab_name, existing_moves in ab_added_sets.items():
+        for mv_n in existing_moves:
+            if mv_n in move_by_name:
+                mid = move_by_name[mv_n]["id"]
+                if ab_name not in move_rel_map[mid]:
+                    move_rel_map[mid].append(ab_name)
+
+    for m in moves:
+        mid = m["id"]
+        mname = m["nameZh"]
+        for ab_name, pred in active_rules:
+            try:
+                hit = bool(pred(m))
+            except Exception:
+                hit = False
+            if hit:
+                if ab_name not in move_rel_map[mid]:
+                    move_rel_map[mid].append(ab_name)
+                if mname not in ab_added_sets[ab_name]:
+                    ab_added_sets[ab_name].add(mname)
+                    for target_ab in ab_by_name[ab_name]:
+                        target_ab["affectedMoves"].append(mname)
+
+    # 对招式 relatedAbilities 排序（仅保留最具代表性的机制特性优先展示：去除超泛用全伤害特性排前，保留顺序）
+    for m in moves:
+        m["relatedAbilities"] = sorted(dict.fromkeys(move_rel_map[m["id"]]))
+
+    linked_abilities_count = 0
+    for ab in abilities:
+        dedup = list(dict.fromkeys(ab.get("affectedMoves") or []))
+        ab["affectedMoves"] = dedup
+        if dedup:
+            linked_abilities_count += 1
+    return linked_abilities_count
+
+
+def _compact_move_hint(bucket: str, entry: dict[str, Any]) -> str:
+    # 仅在 levelUp / tm 桶保留有信息增量的等级或编号；egg / tutor / preEvo 已由 methodMask 表达，省略冗余字符串以缩减索引体积
+    if bucket == "levelUp":
+        lvl = str(entry.get("level") or "").strip()
+        if not lvl or lvl == "—":
+            return ""
+        first = lvl.split("/")[0].strip()
+        if re.fullmatch(r"\d+", first):
+            return f"Lv.{first}"
+        return first[:6]
+    if bucket == "tm":
+        extra = str(entry.get("extra") or "")
+        m_tm = re.search(r"(?:招式学习器|TM)\s*(\d+)", extra, re.IGNORECASE)
+        if m_tm:
+            return f"TM{int(m_tm.group(1)):02d}"
+        m_tr = re.search(r"(?:招式记录|TR)\s*(\d+)", extra, re.IGNORECASE)
+        if m_tr:
+            return f"TR{int(m_tr.group(1)):02d}"
+        m_hm = re.search(r"(?:秘传学习器|HM)\s*(\d+)", extra, re.IGNORECASE)
+        if m_hm:
+            return f"HM{int(m_hm.group(1)):02d}"
+        return ""
+    return ""
+
+
+def build_move_learnsets_index(all_details: list[dict[str, Any]], valid_move_ids: set[int]) -> tuple[dict[str, Any], int]:
+    """构建紧凑倒排索引 move-learnsets.json。
+    元组结构：[pid, formIdx, gen, methodMask, hint?]
+    methodMask 位掩码：1=levelUp, 2=tm, 4=egg, 8=tutor, 16=preEvo
+    """
+    form_keys: list[str] = [""]
+    form_key_to_idx: dict[str, int] = {"": 0}
+    # (moveId, pid, formIdx, gen) -> [mask, hints_list]
+    agg: dict[tuple[int, int, int, int], list[Any]] = {}
+
+    bucket_order = ("levelUp", "tm", "egg", "tutor", "preEvo")
+    unmapped_count = 0
+
+    for d in all_details:
+        pid = int(d["id"])
+        for gen_str, g_obj in (d.get("movesByGen") or {}).items():
+            try:
+                gen = int(gen_str)
+            except ValueError:
+                continue
+            for b in bucket_order:
+                bit = METHOD_BITS[b]
+                for mv in g_obj.get(b, []) or []:
+                    mid = mv.get("moveId")
+                    if not isinstance(mid, int) or mid not in valid_move_ids:
+                        unmapped_count += 1
+                        continue
+                    fk = str(mv.get("formKey") or "")
+                    if fk not in form_key_to_idx:
+                        form_key_to_idx[fk] = len(form_keys)
+                        form_keys.append(fk)
+                    fidx = form_key_to_idx[fk]
+                    key = (mid, pid, fidx, gen)
+                    hint = _compact_move_hint(b, mv)
+                    slot = agg.get(key)
+                    if slot is None:
+                        agg[key] = [bit, [hint] if hint else []]
+                    else:
+                        slot[0] |= bit
+                        if hint and hint not in slot[1]:
+                            slot[1].append(hint)
+
+    by_move: dict[str, list[list[Any]]] = {}
+    for (mid, pid, fidx, gen), (mask, hints) in agg.items():
+        hint_str = " / ".join(hints[:2]) if hints else ""
+        tup: list[Any] = [pid, fidx, gen, mask]
+        if hint_str:
+            tup.append(hint_str)
+        by_move.setdefault(str(mid), []).append(tup)
+
+    for rows in by_move.values():
+        rows.sort(key=lambda r: (r[0], r[1], r[2]))
+
+    payload = {
+        "version": 1,
+        "formKeys": form_keys,
+        "byMove": {k: by_move[k] for k in sorted(by_move.keys(), key=int)},
+    }
+    return payload, unmapped_count
+
+
+# ---------------------------------------------------------------------------
 # 多进程 worker 状态
 # ---------------------------------------------------------------------------
 _WORKER_ZIM: Archive | None = None
 _WORKER_NAME_MAP: dict[str, int] = {}
 _WORKER_POKEAPI_ALL: list[dict[str, Any]] = []
+_WORKER_MOVE_ALIAS_TO_ID: dict[str, int] = {}
+_WORKER_MOVE_ID_TO_NAME: dict[int, str] = {}
+_WORKER_MOVE_TITLE_TO_ID: dict[str, int] = {}
 
 
-def _init_worker(zim_path: str, name_map: dict[str, int], pokeapi_all: list[dict[str, Any]]) -> None:
+def _init_worker(
+    zim_path: str,
+    name_map: dict[str, int],
+    pokeapi_all: list[dict[str, Any]],
+    move_alias_to_id: dict[str, int],
+    move_id_to_name: dict[int, str],
+    move_title_to_id: dict[str, int],
+) -> None:
     global _WORKER_ZIM, _WORKER_NAME_MAP, _WORKER_POKEAPI_ALL
+    global _WORKER_MOVE_ALIAS_TO_ID, _WORKER_MOVE_ID_TO_NAME, _WORKER_MOVE_TITLE_TO_ID
     _WORKER_ZIM = Archive(zim_path)
     _WORKER_NAME_MAP = name_map
     _WORKER_POKEAPI_ALL = pokeapi_all
+    _WORKER_MOVE_ALIAS_TO_ID = move_alias_to_id
+    _WORKER_MOVE_ID_TO_NAME = move_id_to_name
+    _WORKER_MOVE_TITLE_TO_ID = move_title_to_id
 
 
-def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], dict[str, dict[str, Any]]]:
     zim = _WORKER_ZIM
     assert zim is not None
     name_map = _WORKER_NAME_MAP
@@ -3156,6 +4372,17 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
 
     # 7. 分世代招式表（优先读独立子页，缺失则兜底主页面）
     moves_by_gen: dict[str, dict[str, Any]] = {}
+    egg_parents_for_pokemon: dict[str, dict[str, Any]] = {}
+    parse_kwargs = {
+        "name_map": name_map,
+        "forms": forms,
+        "base_name_zh": base_item["nameZh"],
+        "move_alias_to_id": _WORKER_MOVE_ALIAS_TO_ID,
+        "move_id_to_name": _WORKER_MOVE_ID_TO_NAME,
+        "move_title_to_id": _WORKER_MOVE_TITLE_TO_ID,
+        "egg_parents_out": egg_parents_for_pokemon,
+    }
+    all_buckets = ("levelUp", "tm", "egg", "tutor", "preEvo")
     for g in range(orig_gen, 10):
         sub_title = f"{wiki_title}/第{GEN_ZH[g - 1]}世代招式表"
         if zim.has_entry_by_title(sub_title):
@@ -3163,13 +4390,13 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
             m_soup = BeautifulSoup(m_html, "lxml")
             mc = m_soup.select_one("#mw-content-text .mw-parser-output")
             if mc is not None:
-                parsed = _parse_moves_from_container(mc, g, only_after_movelist_h3=False)
-                if any(parsed[k] for k in ("levelUp", "tm", "egg", "tutor")):
+                parsed = _parse_moves_from_container(mc, g, only_after_movelist_h3=False, **parse_kwargs)
+                if any(parsed[k] for k in all_buckets):
                     moves_by_gen[str(g)] = parsed
     if not moves_by_gen:
         # 兜底读取主页面招式表章节
-        parsed_main = _parse_moves_from_container(content, 9, only_after_movelist_h3=True)
-        if any(parsed_main[k] for k in ("levelUp", "tm", "egg", "tutor")):
+        parsed_main = _parse_moves_from_container(content, 9, only_after_movelist_h3=True, **parse_kwargs)
+        if any(parsed_main[k] for k in all_buckets):
             moves_by_gen["9"] = parsed_main
 
     # 8. 动画/旁支/名字/原型/细节
@@ -3202,6 +4429,8 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
         "regionalForms": enriched_regional_forms,
         "regionalDex": infobox["regionalDex"],
         "baseStats": primary_stats,
+        "eggGroups": infobox["eggGroups"],
+        "genderRatio": infobox["genderRatio"],
         "formCount": len(forms),
         "formMediaIds": form_media_ids,
     }
@@ -3240,7 +4469,7 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
         "lore": lore,
         "forms": forms,
     }
-    return index_item, detail_item
+    return index_item, detail_item, egg_parents_for_pokemon
 
 
 # ---------------------------------------------------------------------------
@@ -3382,6 +4611,11 @@ def main() -> None:
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
     OUT_POKEMON_DIR.mkdir(parents=True, exist_ok=True)
 
+    # 先全量抽取招式字典与别名/标题映射，供 1025 只宝可梦招式表归一化与绑定 moveId
+    print("[extract] 开始抽取全量招式百科（招式列表 + 独立招式词条 + pages.db 重定向别名）...")
+    moves_list, move_alias_to_id, move_id_to_name, move_title_to_id = extract_all_moves(zim)
+    print(f"[extract] 招式字典预抽取完成: {len(moves_list)} 条，别名键={len(move_alias_to_id)}，耗时={time.perf_counter() - t0:.1f}s")
+
     # 可通过环境变量限制进程数或调试样本数
     workers = int(os.environ.get("EXTRACT_WORKERS", str(min(6, os.cpu_count() or 4))))
     limit_n = int(os.environ.get("EXTRACT_LIMIT", "0"))
@@ -3390,6 +4624,7 @@ def main() -> None:
     print(f"[extract] 开始并发抽取 {len(target_items)} 只（workers={workers}）...")
     index_list: list[dict[str, Any]] = []
     all_details: list[dict[str, Any]] = []
+    egg_parents_all: dict[str, dict[str, dict[str, Any]]] = {}
     counts_by_gen: dict[str, int] = {str(g): 0 for g in range(1, 10)}
     cov = {
         "baseStats": 0,
@@ -3410,13 +4645,27 @@ def main() -> None:
     with ProcessPoolExecutor(
         max_workers=workers,
         initializer=_init_worker,
-        initargs=(str(ZIM_PATH), name_map, pokeapi_catalog_all),
+        initargs=(str(ZIM_PATH), name_map, pokeapi_catalog_all, move_alias_to_id, move_id_to_name, move_title_to_id),
     ) as pool:
-        for i, (idx_item, det_item) in enumerate(pool.map(_process_one, target_items, chunksize=16), start=1):
+        for i, (idx_item, det_item, egg_map) in enumerate(pool.map(_process_one, target_items, chunksize=16), start=1):
             out_file = OUT_POKEMON_DIR / f"{idx_item['paddedId']}.json"
             out_file.write_text(json.dumps(det_item, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             index_list.append(idx_item)
             all_details.append(det_item)
+            if egg_map:
+                # 亲代列表保持升序去重
+                cleaned_ep: dict[str, dict[str, Any]] = {}
+                for ek in sorted(egg_map.keys(), key=lambda x: tuple(int(p) for p in x.split(":"))):
+                    rec = egg_map[ek]
+                    rec_out: dict[str, Any] = {"parents": sorted(set(rec["parents"]))}
+                    if rec.get("chain"):
+                        rec_out["chain"] = True
+                    if rec.get("preGen"):
+                        rec_out["preGen"] = True
+                    if rec.get("wild"):
+                        rec_out["wild"] = True
+                    cleaned_ep[ek] = rec_out
+                egg_parents_all[str(idx_item["id"])] = cleaned_ep
             counts_by_gen[str(idx_item["generation"])] += 1
 
             if idx_item["baseStats"]["total"] > 0:
@@ -3454,6 +4703,19 @@ def main() -> None:
     all_details.sort(key=lambda x: x["id"])
     OUT_INDEX_PATH.write_text(json.dumps(index_list, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 
+    # 写出 egg-parents.json
+    sorted_egg_parents = {str(k): egg_parents_all[str(k)] for k in sorted((int(x) for x in egg_parents_all.keys()))}
+    OUT_EGG_PARENTS_PATH.write_text(json.dumps(sorted_egg_parents, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    egg_pairs_count = sum(len(v) for v in sorted_egg_parents.values())
+    print(f"[extract] 蛋亲代映射完成: 物种={len(sorted_egg_parents)}, 招式键={egg_pairs_count} -> {OUT_EGG_PARENTS_PATH}")
+
+    # 写出 move-learnsets.json
+    valid_move_ids = {m["id"] for m in moves_list}
+    learnsets_payload, unmapped_move_rows = build_move_learnsets_index(all_details, valid_move_ids)
+    OUT_MOVE_LEARNSETS_PATH.write_text(json.dumps(learnsets_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    learnset_tuples_count = sum(len(v) for v in learnsets_payload["byMove"].values())
+    print(f"[extract] 招式倒排索引完成: 招式键={len(learnsets_payload['byMove'])}, 形态键={len(learnsets_payload['formKeys'])}, 元组={learnset_tuples_count}, 未映射行={unmapped_move_rows} -> {OUT_MOVE_LEARNSETS_PATH}")
+
     # 写出 forms-media-ids.json
     multi_form_species_count = 0
     extra_forms_count = 0
@@ -3488,11 +4750,14 @@ def main() -> None:
     }
     OUT_FORMS_MEDIA_PATH.write_text(json.dumps(forms_media_payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    # 抽取全部特性词条并写出 abilities.json
+    # 抽取全部特性词条，并与招式字典双向联动补全 affectedMoves / relatedAbilities
     print("[extract] 开始抽取全量特性百科（特性列表 + 独立词条 + 反向聚合 holders）...")
     abilities_list = extract_all_abilities(zim, all_details)
+    linked_ab_count = enrich_moves_and_abilities(moves_list, abilities_list)
     OUT_ABILITIES_PATH.write_text(json.dumps(abilities_list, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"[extract] 特性百科抽取完成: {len(abilities_list)} 条 -> {OUT_ABILITIES_PATH}")
+    OUT_MOVES_PATH.write_text(json.dumps(moves_list, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print(f"[extract] 特性百科抽取完成: {len(abilities_list)} 条 (含联动招式={linked_ab_count} 条) -> {OUT_ABILITIES_PATH}")
+    print(f"[extract] 招式百科写出完成: {len(moves_list)} 条 -> {OUT_MOVES_PATH}")
 
     total = len(index_list)
     coverage_report: dict[str, Any] = {}
@@ -3506,6 +4771,9 @@ def main() -> None:
         "countsByGen": counts_by_gen,
         "generatedAt": now_iso,
         "abilitiesCount": len(abilities_list),
+        "movesCount": len(moves_list),
+        "moveLearnsetTuplesCount": learnset_tuples_count,
+        "eggParentsSpeciesCount": len(sorted_egg_parents),
         "multiFormSpeciesCount": multi_form_species_count,
         "extraFormsCount": extra_forms_count,
         "mappedFormMediaCount": len(form_media_ids_set),
@@ -3514,7 +4782,7 @@ def main() -> None:
     OUT_META_PATH.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
 
     elapsed = time.perf_counter() - t0
-    print(f"[extract] 全部完成！数量={total}，多形态物种={multi_form_species_count}，额外形态={extra_forms_count}，已映射 mediaId={len(form_media_ids_set)}，特性={len(abilities_list)}，耗时={elapsed:.2f}s")
+    print(f"[extract] 全部完成！数量={total}，多形态物种={multi_form_species_count}，额外形态={extra_forms_count}，已映射 mediaId={len(form_media_ids_set)}，特性={len(abilities_list)}，招式={len(moves_list)}，耗时={elapsed:.2f}s")
     print(f"[extract] 世代分布: {counts_by_gen}")
     print(f"[extract] 覆盖率: {json.dumps(coverage_report, ensure_ascii=False)}")
 

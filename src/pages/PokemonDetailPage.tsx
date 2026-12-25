@@ -13,6 +13,7 @@ import {
   Info,
   MapPin,
   RefreshCw,
+  RotateCcw,
   Sparkles,
   Swords,
   Zap,
@@ -36,6 +37,12 @@ import { LoreTab } from '@/components/detail/LoreTab'
 import { usePokedexIndex, usePokemonDetail } from '@/hooks/usePokedexData'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { padPokemonId } from '@/lib/dataLoader'
+import {
+  openAbilityFromBridge,
+  openMoveFromBridge,
+  parseResumeDialogState,
+  type ResumeDialogState,
+} from '@/lib/encyclopediaBridge'
 import { getProgressSnapshot } from '@/lib/storage'
 import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
@@ -80,13 +87,16 @@ function resolveTabParam(raw: string | null): DetailTabKey {
 interface DetailBackState {
   backTo?: string
   backLabel?: string
+  resumeDialog?: ResumeDialogState
 }
 
 function resolveBackNavigation(state: unknown): {
   backTo: string
   backLabel: string
+  resumeDialog: ResumeDialogState | null
   preservedState?: DetailBackState
 } {
+  const resumeDialog = parseResumeDialogState(state)
   if (state && typeof state === 'object') {
     const raw = state as DetailBackState
     if (
@@ -101,11 +111,19 @@ function resolveBackNavigation(state: unknown): {
       return {
         backTo: raw.backTo,
         backLabel,
-        preservedState: { backTo: raw.backTo, backLabel },
+        resumeDialog,
+        preservedState: resumeDialog
+          ? { backTo: raw.backTo, backLabel, resumeDialog }
+          : { backTo: raw.backTo, backLabel },
       }
     }
   }
-  return { backTo: '/', backLabel: '返回大厅' }
+  return {
+    backTo: '/',
+    backLabel: '返回大厅',
+    resumeDialog,
+    preservedState: resumeDialog ? { resumeDialog } : undefined,
+  }
 }
 
 function buildFallbackForm(detail: PokemonDetail): PokemonFormProfile {
@@ -159,7 +177,7 @@ export default function PokemonDetailPage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const { backTo, backLabel, preservedState } = useMemo(
+  const { backTo, backLabel, resumeDialog, preservedState } = useMemo(
     () => resolveBackNavigation(location.state),
     [location.state],
   )
@@ -222,11 +240,14 @@ export default function PokemonDetailPage() {
     return map
   }, [indexItems])
 
-  // 支持左右方向键快捷翻页（避开输入框、文本框、下拉与按钮）
+  // 支持左右方向键快捷翻页（避开弹窗、输入框、文本框、下拉与按钮）
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return
       const target = event.target as HTMLElement | null
+      if (target?.closest('[role="dialog"]') || document.querySelector('[role="dialog"]')) {
+        return
+      }
       if (target) {
         const tag = target.tagName.toLowerCase()
         if (
@@ -363,6 +384,31 @@ export default function PokemonDetailPage() {
           >
             <Link to={backTo}>{backLabel}</Link>
           </GlassButton>
+
+          {resumeDialog && (
+            <button
+              type="button"
+              onClick={() => {
+                if (resumeDialog.kind === 'move') {
+                  openMoveFromBridge(resumeDialog.name, {
+                    gen: resumeDialog.gen,
+                    method: resumeDialog.method,
+                    sort: resumeDialog.sort,
+                    filter: resumeDialog.filter,
+                    clearHistory: true,
+                  })
+                } else {
+                  openAbilityFromBridge(resumeDialog.name, { clearHistory: true })
+                }
+              }}
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-sky-400/70 bg-sky-50/90 px-3.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-500/45 dark:bg-sky-950/60 dark:text-sky-100 dark:hover:bg-sky-900/70"
+            >
+              <RotateCcw className="size-3.5 shrink-0" />
+              <span className="max-w-[12rem] truncate">
+                回到{resumeDialog.kind === 'move' ? '招式' : '特性'}：{resumeDialog.name}
+              </span>
+            </button>
+          )}
 
           <GlassButtonGroup size="md" material="clear" aria-label="连续翻页">
             <GlassButtonGroupItem

@@ -16,6 +16,7 @@ import {
   RefreshCw,
   RotateCcw,
   ScanSearch,
+  Swords,
   Table2,
   X,
 } from 'lucide-react'
@@ -576,15 +577,24 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
               </span>
             )}
           </div>
-          {compareIds.length > 0 && (
+          <div className="flex flex-wrap items-center gap-3">
+            {compareIds.length > 0 && (
+              <Link
+                to="/compare"
+                className="inline-flex items-center gap-1.5 font-medium text-red-700 hover:underline dark:text-red-400"
+              >
+                <GitCompareArrows className="size-3.5" />
+                对比槽已选 {compareIds.length}/2 只，点此并排对比
+              </Link>
+            )}
             <Link
-              to="/compare"
-              className="inline-flex items-center gap-1.5 font-medium text-red-700 hover:underline dark:text-red-400"
+              to="/moves"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-0.5 font-medium text-[var(--dex-text)] transition-colors hover:border-sky-400 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:hover:border-sky-500/60 dark:hover:text-sky-300"
             >
-              <GitCompareArrows className="size-3.5" />
-              对比槽已选 {compareIds.length}/2 只，点此并排对比
+              <Swords className="size-3 shrink-0 opacity-75" />
+              <span>多招式反查 →</span>
             </Link>
-          )}
+          </div>
         </div>
       </section>
 

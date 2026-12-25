@@ -310,6 +310,68 @@ export function getTypeStyle(rawType: string): TypeThemeStyle {
   return normalized ? TYPE_STYLE_MAP[normalized] : TYPE_STYLE_MAP['一般']
 }
 
+export function getCategoryStyle(category: string): string {
+  if (category.includes('物理') && category.includes('特殊')) {
+    return 'bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-950/70 dark:text-purple-200 dark:border-purple-700'
+  }
+  if (category.includes('物理')) {
+    return 'bg-orange-100 text-orange-900 border-orange-300 dark:bg-orange-950/70 dark:text-orange-200 dark:border-orange-700'
+  }
+  if (category.includes('特殊')) {
+    return 'bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950/70 dark:text-sky-200 dark:border-sky-700'
+  }
+  if (category.includes('变化')) {
+    return 'bg-stone-100 text-stone-700 border-stone-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-600'
+  }
+  return 'bg-transparent text-[var(--dex-text-muted)] border-[var(--dex-border)]'
+}
+
+/** 标准 18 属性进攻克制表（第 6 世代及以后规则）：attackType -> { defendType: multiplier } */
+const ATTACK_TYPE_CHART: Record<PokemonTypeZh, Partial<Record<PokemonTypeZh, number>>> = {
+  一般: { 岩石: 0.5, 钢: 0.5, 幽灵: 0 },
+  火: { 草: 2, 冰: 2, 虫: 2, 钢: 2, 火: 0.5, 水: 0.5, 岩石: 0.5, 龙: 0.5 },
+  水: { 火: 2, 地面: 2, 岩石: 2, 水: 0.5, 草: 0.5, 龙: 0.5 },
+  电: { 水: 2, 飞行: 2, 电: 0.5, 草: 0.5, 龙: 0.5, 地面: 0 },
+  草: { 水: 2, 地面: 2, 岩石: 2, 火: 0.5, 草: 0.5, 毒: 0.5, 飞行: 0.5, 虫: 0.5, 龙: 0.5, 钢: 0.5 },
+  冰: { 草: 2, 地面: 2, 飞行: 2, 龙: 2, 火: 0.5, 水: 0.5, 冰: 0.5, 钢: 0.5 },
+  格斗: { 一般: 2, 冰: 2, 岩石: 2, 恶: 2, 钢: 2, 毒: 0.5, 飞行: 0.5, 超能力: 0.5, 虫: 0.5, 妖精: 0.5, 幽灵: 0 },
+  毒: { 草: 2, 妖精: 2, 毒: 0.5, 地面: 0.5, 岩石: 0.5, 幽灵: 0.5, 钢: 0 },
+  地面: { 火: 2, 电: 2, 毒: 2, 岩石: 2, 钢: 2, 草: 0.5, 虫: 0.5, 飞行: 0 },
+  飞行: { 草: 2, 格斗: 2, 虫: 2, 电: 0.5, 岩石: 0.5, 钢: 0.5 },
+  超能力: { 格斗: 2, 毒: 2, 超能力: 0.5, 钢: 0.5, 恶: 0 },
+  虫: { 草: 2, 超能力: 2, 恶: 2, 火: 0.5, 格斗: 0.5, 毒: 0.5, 飞行: 0.5, 幽灵: 0.5, 钢: 0.5, 妖精: 0.5 },
+  岩石: { 火: 2, 冰: 2, 飞行: 2, 虫: 2, 格斗: 0.5, 地面: 0.5, 钢: 0.5 },
+  幽灵: { 超能力: 2, 幽灵: 2, 恶: 0.5, 一般: 0 },
+  龙: { 龙: 2, 钢: 0.5, 妖精: 0 },
+  恶: { 超能力: 2, 幽灵: 2, 格斗: 0.5, 恶: 0.5, 妖精: 0.5 },
+  钢: { 冰: 2, 岩石: 2, 妖精: 2, 火: 0.5, 水: 0.5, 电: 0.5, 钢: 0.5 },
+  妖精: { 格斗: 2, 龙: 2, 恶: 2, 火: 0.5, 毒: 0.5, 钢: 0.5 },
+}
+
+export interface AttackTypeMatchups {
+  superEffective: PokemonTypeZh[]
+  notVeryEffective: PokemonTypeZh[]
+  noEffect: PokemonTypeZh[]
+}
+
+export function getAttackTypeMatchups(attackType: string): AttackTypeMatchups {
+  const norm = normalizeTypeZh(attackType)
+  const result: AttackTypeMatchups = {
+    superEffective: [],
+    notVeryEffective: [],
+    noEffect: [],
+  }
+  if (!norm) return result
+  const chart = ATTACK_TYPE_CHART[norm]
+  for (const defType of ALL_TYPES) {
+    const mult = chart[defType] ?? 1
+    if (mult === 0) result.noEffect.push(defType)
+    else if (mult >= 2) result.superEffective.push(defType)
+    else if (mult < 1) result.notVeryEffective.push(defType)
+  }
+  return result
+}
+
 export function getEffectivenessStyle(multiplier: number): {
   label: string
   className: string

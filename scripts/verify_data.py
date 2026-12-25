@@ -202,7 +202,7 @@ def main() -> int:
 
         # 统计招式数量
         for g_obj in detail.get("movesByGen", {}).values():
-            for bucket in ("levelUp", "tm", "egg", "tutor"):
+            for bucket in ("levelUp", "tm", "egg", "tutor", "preEvo"):
                 total_moves += len(g_obj.get(bucket, []))
 
     print("=" * 68)
@@ -257,7 +257,7 @@ def main() -> int:
         bs = d["baseStats"]
         mv_gens = sorted(d["movesByGen"].keys(), key=int)
         mv_cnt = sum(
-            len(g[b]) for g in d["movesByGen"].values() for b in ("levelUp", "tm", "egg", "tutor")
+            len(g.get(b, [])) for g in d["movesByGen"].values() for b in ("levelUp", "tm", "egg", "tutor", "preEvo")
         )
         evo_str = " -> ".join(
             f"{n['name']}[id={n.get('targetId')},s={n['stage']}{',' + n['form'] if n.get('form') else ''}]"
@@ -419,6 +419,122 @@ def main() -> int:
         and bool(ab_sj.get("battleEffects")) and bool(ab_rh.get("battleEffects")),
         f"#0697 怪颚龙特性={sorted(abs697)} | 强壮之颚详述={len(ab_sj.get('battleEffects', []))}段, 坚硬脑袋详述={len(ab_rh.get('battleEffects', []))}段",
     )
+
+    # 校验 moves.json / move-learnsets.json / egg-parents.json / pokedex-index 蛋群与性别比
+    print("-" * 68)
+    print("招式百科、倒排索引与蛋亲代校验:")
+    moves_path = DATA_DIR / "moves.json"
+    learnsets_path = DATA_DIR / "move-learnsets.json"
+    egg_parents_path = DATA_DIR / "egg-parents.json"
+    version_ghost_re = re.compile(r"(ΩR|αS|US\s*UM|HG\s*SS|FR\s*LG|B2\s*W2|X\s*Y|S\s*M|D\s*P|B\s*W|R\s*S|G\s*S|帅气|美丽|可爱|聪明|强壮)$")
+
+    idx_missing_egg = [f"#{i['paddedId']}" for i in index_data if "eggGroups" not in i or "genderRatio" not in i]
+    _assert(
+        len(idx_missing_egg) == 0,
+        f"pokedex-index.json 含 eggGroups 与 genderRatio 字段 (1025/1025), 缺失={len(idx_missing_egg)}",
+    )
+    idx_egg_nonempty = sum(1 for i in index_data if i.get("eggGroups"))
+    idx_gr_nonempty = sum(1 for i in index_data if i.get("genderRatio"))
+    print(f"  pokedex-index 蛋群非空={idx_egg_nonempty}/{EXPECTED_TOTAL}, 性别比非空={idx_gr_nonempty}/{EXPECTED_TOTAL}")
+
+    valid_move_ids: set[int] = set()
+    if not moves_path.exists():
+        errors.append("缺少 public/data/moves.json")
+    else:
+        moves_data = json.loads(moves_path.read_text(encoding="utf-8"))
+        mv_junk = scan_junk(moves_data, "moves")
+        if mv_junk:
+            errors.append(f"moves.json 含模板残渣 ({len(mv_junk)}): {mv_junk[:5]}")
+        mv_names = [m.get("nameZh", "") for m in moves_data]
+        dup_names = sorted({n for n in mv_names if mv_names.count(n) > 1})
+        valid_move_ids = {m["id"] for m in moves_data if isinstance(m.get("id"), int)}
+        official_ids = {m["id"] for m in moves_data if isinstance(m.get("id"), int) and 1 <= m["id"] <= 920}
+        # 18 组物理/特殊 Z 招式已合并（每组保留偶数编号 622,624,...,656），检查 920 官方覆盖
+        merged_odd_z = set(range(623, 658, 2))
+        missing_official = sorted((set(range(1, 921)) - merged_odd_z) - official_ids)
+        bad_prio = [m["nameZh"] for m in moves_data if not isinstance(m.get("priority"), int)]
+        rel_ab_moves = sum(1 for m in moves_data if m.get("relatedAbilities"))
+        ab_linked = sum(1 for a in (json.loads(abilities_path.read_text(encoding="utf-8")) if abilities_path.exists() else []) if a.get("affectedMoves"))
+        _assert(len(moves_data) >= 930, f"moves.json 条数={len(moves_data)} (≥930)")
+        _assert(len(dup_names) == 0, f"moves.json nameZh 全局唯一, 重复={dup_names[:5]}")
+        _assert(len(missing_official) == 0, f"920 官方编号招式覆盖率 100% (合并18组同名Z招式), 缺失={missing_official[:10]}")
+        _assert(len(bad_prio) == 0, f"moves.json priority 均为整数, 异常={bad_prio[:5]}")
+        _assert(meta.get("movesCount") == len(moves_data), f"meta.movesCount={meta.get('movesCount')} == {len(moves_data)}")
+        print(f"  招式关联特性覆盖: 含联动特性招式={rel_ab_moves}/{len(moves_data)}, 含 affectedMoves 特性={ab_linked}")
+        # 检查关键旧译别名
+        mv_by_zh = {m["nameZh"]: m for m in moves_data}
+        alias_checks = [("磷火", "鬼火"), ("空气之刃", "空气斩"), ("咒术", "诅咒"), ("深渊突刺", "地狱突刺"), ("可怕面孔", "鬼面")]
+        for canon, old in alias_checks:
+            ok = canon in mv_by_zh and old in mv_by_zh[canon].get("aliases", [])
+            _assert(ok, f"招式旧译别名映射: {old} -> {canon}")
+        throat_chop = mv_by_zh.get("深渊突刺", {})
+        no_guard_hits = sum(1 for m in moves_data if "无防守" in m.get("relatedAbilities", []))
+        _assert(
+            "声音" not in throat_chop.get("tags", [])
+            and not ({"隔音", "庞克摇滚", "湿润之声"} & set(throat_chop.get("relatedAbilities", []))),
+            f"深渊突刺无声音误标: tags={throat_chop.get('tags')}, relatedAbilities={throat_chop.get('relatedAbilities')}",
+        )
+        _assert(no_guard_hits == 0, f"moves.json 无 '无防守' 批量噪音关联: 命中={no_guard_hits}")
+
+    if not learnsets_path.exists():
+        errors.append("缺少 public/data/move-learnsets.json")
+    else:
+        ls_data = json.loads(learnsets_path.read_text(encoding="utf-8"))
+        by_move = ls_data.get("byMove", {})
+        form_keys = ls_data.get("formKeys", [])
+        bad_mids = [k for k in by_move.keys() if not k.isdigit() or int(k) not in valid_move_ids]
+        bad_tups = 0
+        total_tups = 0
+        for rows in by_move.values():
+            for tup in rows:
+                total_tups += 1
+                if not (isinstance(tup, list) and len(tup) in (4, 5) and 1 <= tup[0] <= 1025 and 0 <= tup[1] < len(form_keys) and 1 <= tup[2] <= 9 and 1 <= tup[3] <= 31):
+                    bad_tups += 1
+        _assert(ls_data.get("version") == 1 and form_keys and form_keys[0] == "", f"move-learnsets.json version=1 且 formKeys[0]=='' (共 {len(form_keys)} 个形态键)")
+        _assert(len(bad_mids) == 0, f"move-learnsets.json 所有 moveId 均合法, 非法={bad_mids[:5]}")
+        _assert(bad_tups == 0, f"move-learnsets.json 元组格式 100% 合法 (总计 {total_tups} 条), 异常={bad_tups}")
+        print(f"  move-learnsets.json 体积={learnsets_path.stat().st_size / 1024:.1f} KB")
+
+    # 检查单精灵招式表是否还有带版本后缀的幽灵招式名 & 斗笠菇 preEvo 断言
+    ghost_names: list[str] = []
+    pre_evo_total = 0
+    for item in index_data:
+        d = _load(item["paddedId"])
+        for g_obj in d.get("movesByGen", {}).values():
+            for b in ("levelUp", "tm", "egg", "tutor", "preEvo"):
+                for mv in g_obj.get(b, []):
+                    if b == "preEvo":
+                        pre_evo_total += 1
+                    nm = mv.get("name", "")
+                    if version_ghost_re.search(nm) and nm not in ("秘密之力",):
+                        if len(ghost_names) < 15:
+                            ghost_names.append(f"#{item['paddedId']} {nm}")
+    _assert(len(ghost_names) == 0, f"单精灵 movesByGen 无版本后缀幽灵招式名, 异常={ghost_names[:10]}")
+    d286 = _load("0286")
+    g3_pre_286 = [m["name"] for m in d286.get("movesByGen", {}).get("3", {}).get("preEvo", [])]
+    _assert("蘑菇孢子" in g3_pre_286, f"斗笠菇 Gen3 preEvo 含蘑菇孢子 (全库 preEvo 总条数={pre_evo_total})")
+
+    if not egg_parents_path.exists():
+        errors.append("缺少 public/data/egg-parents.json")
+    else:
+        ep_data = json.loads(egg_parents_path.read_text(encoding="utf-8"))
+        bad_ep = 0
+        ep_keys_total = 0
+        ep_nonempty = 0
+        for pid_s, inner in ep_data.items():
+            if not pid_s.isdigit() or not (1 <= int(pid_s) <= 1025):
+                bad_ep += 1
+                continue
+            for gk, rec in inner.items():
+                ep_keys_total += 1
+                parents = rec.get("parents", [])
+                if parents:
+                    ep_nonempty += 1
+                if any((not isinstance(x, int) or not (1 <= x <= 1025)) for x in parents):
+                    bad_ep += 1
+        _assert(bad_ep == 0, f"egg-parents.json 所有 pid 与亲代合法 (物种={len(ep_data)}, 招式键={ep_keys_total}, 含亲代={ep_nonempty}), 异常={bad_ep}")
+        _assert("1" in ep_data and "133" in ep_data, f"egg-parents.json 含妙蛙种子(#1)与伊布(#133): #1键={len(ep_data.get('1', {}))}, #133键={len(ep_data.get('133', {}))}")
+        print(f"  egg-parents.json 体积={egg_parents_path.stat().st_size / 1024:.1f} KB")
 
     print("=" * 68)
     if errors:

@@ -5,10 +5,11 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ExternalLink, RefreshCw, Sparkles, Swords, Compass, History } from 'lucide-react'
+import { ArrowLeft, ExternalLink, RefreshCw, Sparkles, Swords, Compass, History } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import {
   GlassDialog,
@@ -21,6 +22,19 @@ import {
 import { MediaImage } from '@/components/MediaImage'
 import { useTheme } from '@/hooks/useTheme'
 import { getAbilityDetail } from '@/lib/dataLoader'
+import {
+  clearEncyclopediaHistory,
+  ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT,
+  getEncyclopediaHistorySnapshot,
+  goBackEncyclopedia,
+  notifyEncyclopediaOpen,
+  OPEN_ABILITY_DIALOG_EVENT,
+  openMoveFromBridge,
+  subscribeEncyclopediaHistory,
+  type EncyclopediaHistoryItem,
+  type OpenAbilityEventDetail,
+  type ResumeDialogState,
+} from '@/lib/encyclopediaBridge'
 import { getGenLabel } from '@/lib/typeColors'
 import type { AbilityEntry, AbilityHolderRef } from '@/types/pokemon'
 
@@ -39,10 +53,17 @@ export function useAbilityDialog(): AbilityDialogContextValue {
 }
 
 const INITIAL_HOLDERS_LIMIT = 48
+const EMPTY_HISTORY: EncyclopediaHistoryItem[] = []
 
 export function AbilityDialogProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const { isDark } = useTheme()
+  const history = useSyncExternalStore(
+    subscribeEncyclopediaHistory,
+    getEncyclopediaHistorySnapshot,
+    () => EMPTY_HISTORY,
+  )
+  const prevHistory = history.length > 0 ? history[history.length - 1] : null
 
   const [open, setOpen] = useState(false)
   const [queryName, setQueryName] = useState('')
@@ -79,15 +100,26 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const openAbility = useCallback(
-    (nameZh: string) => {
+  const openAbilityInternal = useCallback(
+    (nameZh: string, opts?: { fromHistory?: boolean; preserveHistory?: boolean }) => {
       const clean = nameZh.trim()
       if (!clean) return
+      if (!opts?.fromHistory && !opts?.preserveHistory) {
+        clearEncyclopediaHistory()
+      }
+      notifyEncyclopediaOpen('ability')
       setQueryName(clean)
       setOpen(true)
       void loadAbility(clean)
     },
     [loadAbility],
+  )
+
+  const openAbility = useCallback(
+    (nameZh: string) => {
+      openAbilityInternal(nameZh)
+    },
+    [openAbilityInternal],
   )
 
   const closeAbility = useCallback(() => {
@@ -96,15 +128,28 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onOpenEvent = (e: Event) => {
-      const custom = e as CustomEvent<{ name?: string }>
+      const custom = e as CustomEvent<OpenAbilityEventDetail>
       const name = custom.detail?.name
       if (typeof name === 'string' && name.trim()) {
-        openAbility(name)
+        openAbilityInternal(name, {
+          fromHistory: custom.detail?.fromHistory,
+          preserveHistory: custom.detail?.preserveHistory,
+        })
       }
     }
-    window.addEventListener('pokedex:open-ability-dialog', onOpenEvent)
-    return () => window.removeEventListener('pokedex:open-ability-dialog', onOpenEvent)
-  }, [openAbility])
+    const onActiveChanged = (e: Event) => {
+      const custom = e as CustomEvent<{ kind?: string }>
+      if (custom.detail?.kind && custom.detail.kind !== 'ability') {
+        setOpen(false)
+      }
+    }
+    window.addEventListener(OPEN_ABILITY_DIALOG_EVENT, onOpenEvent)
+    window.addEventListener(ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT, onActiveChanged)
+    return () => {
+      window.removeEventListener(OPEN_ABILITY_DIALOG_EVENT, onOpenEvent)
+      window.removeEventListener(ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT, onActiveChanged)
+    }
+  }, [openAbilityInternal])
 
   const filteredHolders = useMemo<AbilityHolderRef[]>(() => {
     const list = entry?.holders ?? []
@@ -130,12 +175,24 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
   const displayName = entry?.nameZh ?? queryName
 
   const handleNavigateHolder = (holder: AbilityHolderRef) => {
+    const resumeDialog: ResumeDialogState | undefined = displayName
+      ? { kind: 'ability', name: displayName }
+      : undefined
     setOpen(false)
     const query =
       holder.formKey && holder.formKey !== 'default'
         ? `?form=${encodeURIComponent(holder.formKey)}`
         : ''
-    navigate(`/pokemon/${holder.paddedId}${query}`)
+    navigate(`/pokemon/${holder.paddedId}${query}`, {
+      state: resumeDialog ? { resumeDialog } : undefined,
+    })
+  }
+
+  const handleOpenMove = (moveName: string) => {
+    const currentSnapshot: EncyclopediaHistoryItem | undefined = displayName
+      ? { kind: 'ability', name: displayName }
+      : undefined
+    openMoveFromBridge(moveName, { pushFrom: currentSnapshot })
   }
 
   const handleFilterInHall = () => {
@@ -153,6 +210,19 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
           optics={dialogOptics}
           className={`w-[min(42rem,calc(100%-2rem))] ${isDark ? 'text-white' : 'text-neutral-900'}`}
         >
+          {prevHistory && (
+            <div className="-mb-2 flex items-center">
+              <button
+                type="button"
+                onClick={() => goBackEncyclopedia()}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-neutral-300/90 bg-white/80 px-2.5 py-0.5 text-xs font-medium text-neutral-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+              >
+                <ArrowLeft className="size-3.5" />
+                <span>返回：{prevHistory.name}</span>
+              </button>
+            </div>
+          )}
+
           <GlassDialogTitle className="flex flex-wrap items-center gap-2 text-neutral-900 dark:text-white">
             <Sparkles className="size-5 shrink-0 text-sky-600 dark:text-sky-400" />
             <span>{displayName || '特性详情'}</span>
@@ -242,12 +312,14 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
                     </h3>
                     <div className="flex flex-wrap gap-1.5">
                       {entry.affectedMoves.map((move) => (
-                        <span
+                        <button
                           key={move}
-                          className="rounded-full border border-neutral-300/80 bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100"
+                          type="button"
+                          onClick={() => handleOpenMove(move)}
+                          className="cursor-pointer rounded-full border border-neutral-300/90 bg-neutral-100 px-2.5 py-0.5 text-xs font-medium text-neutral-800 underline decoration-neutral-400/50 decoration-dotted underline-offset-2 hover:border-sky-400 hover:bg-sky-50 hover:text-sky-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:border-sky-400/60 dark:hover:bg-sky-500/20 dark:hover:text-sky-100"
                         >
                           {move}
-                        </span>
+                        </button>
                       ))}
                     </div>
                   </section>
