@@ -69,7 +69,7 @@ export function CounterCardGrid({
   onCompareClick,
   emptyText = '当前筛选条件下暂无推荐打手，可尝试放宽「排除神兽 / 仅已收服 / 世代过签」开关。',
 }: CounterCardGridProps) {
-  const { compareSet, toggleCompare } = useTrainerProgress()
+  const { compareEntrySet, toggleCompare } = useTrainerProgress()
   const [visibleCount, setVisibleCount] = useState(initialBatchSize)
 
   const listKey = useMemo(
@@ -98,7 +98,9 @@ export function CounterCardGrid({
       onCompareClick(entry)
       return
     }
-    const res = toggleCompare(entry.id)
+    const formKey =
+      !entry.isDefault && entry.formKey && entry.formKey !== 'default' ? entry.formKey : null
+    const res = toggleCompare(entry.id, formKey)
     const name = getEntryTitle(entry)
     if (res.added && res.replacedId !== undefined) {
       toast.info(`已替换为「${name}」加入对比`, {
@@ -120,10 +122,19 @@ export function CounterCardGrid({
           const rec = item.recommendation
           const { entry } = rec
           const paddedId = String(entry.id).padStart(4, '0')
+          const nonDefaultFormKey =
+            !entry.isDefault && entry.formKey && entry.formKey !== 'default'
+              ? entry.formKey
+              : null
+          const detailTo = nonDefaultFormKey
+            ? `/pokemon/${paddedId}?form=${encodeURIComponent(nonDefaultFormKey)}`
+            : `/pokemon/${paddedId}`
           const title = getEntryTitle(entry)
           const atkStyle = getEffectivenessStyle(rec.bestAttackMultiplier)
           const defStyle = getEffectivenessStyle(rec.worstIncomingMultiplier)
-          const isCompared = compareSet.has(entry.id)
+          const isCompared = compareEntrySet.has(
+            `${entry.id}:${nonDefaultFormKey ?? 'default'}`,
+          )
           const plainLine = buildPlainHighlight(rec)
 
           return (
@@ -134,7 +145,7 @@ export function CounterCardGrid({
               {/* 顶部：立绘 + 名称/属性 + 角标 */}
               <div className="flex items-start gap-3">
                 <Link
-                  to={`/pokemon/${paddedId}`}
+                  to={detailTo}
                   state={{ backTo, backLabel }}
                   className="relative flex size-16 shrink-0 items-center justify-center rounded-2xl bg-[var(--dex-panel-subtle)]/75 p-1 transition-transform group-hover:scale-[1.03]"
                 >
@@ -150,7 +161,7 @@ export function CounterCardGrid({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <Link
-                        to={`/pokemon/${paddedId}`}
+                        to={detailTo}
                         state={{ backTo, backLabel }}
                         className="block truncate text-sm font-bold text-[var(--dex-text)] transition-colors hover:text-sky-600 dark:hover:text-sky-400"
                       >

@@ -2,6 +2,8 @@ import type { ReactNode } from 'react'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   ChevronDown,
   ChevronLeft,
@@ -12,10 +14,12 @@ import {
   FolderArchive,
   GitCompareArrows,
   Heart,
+  Layers,
   LayoutGrid,
   RefreshCw,
   RotateCcw,
   ScanSearch,
+  Sparkles,
   Swords,
   Table2,
   X,
@@ -30,6 +34,7 @@ import {
 } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { MediaImage } from '@/components/MediaImage'
 import { OPEN_MEDIA_DIALOG_EVENT } from '@/components/PokedexFrame'
 import { TypeBadge } from '@/components/TypeBadge'
@@ -42,15 +47,31 @@ import {
   getMediaPackVersion,
   subscribeMediaPackVersion,
 } from '@/lib/mediaCache'
+import {
+  buildFormDetailUrl,
+  getSpeciesForms,
+  matchesAbilityOnForm,
+  scoreFormSearchMatch,
+  type AbilityMatchScope,
+  type PokemonFormEntry,
+} from '@/lib/pokemonSearch'
 import { setScanningState } from '@/lib/speech'
 import {
   ALL_TYPES,
   GENERATIONS,
   getTypeStyle,
-  matchesSpecialTag,
+  isFormSpecificTag,
+  matchesSpecialTagForForm,
   SPECIAL_TAG_OPTIONS,
 } from '@/lib/typeColors'
-import type { CacheStats, MediaPackStats, PokedexMeta, PokemonIndexItem } from '@/types/pokemon'
+import type {
+  CacheStats,
+  MediaPackStats,
+  PokedexMeta,
+  PokemonFormKind,
+  PokemonIndexItem,
+  PokemonTypeZh,
+} from '@/types/pokemon'
 
 interface HomePageProps {
   items: PokemonIndexItem[]
@@ -64,7 +85,98 @@ type ProgressFilter = 'all' | 'favorite' | 'caught' | 'uncaught'
 type ViewMode = 'grid' | 'table'
 type SortKey = 'id' | 'total' | 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe'
 
+interface HomeDisplayEntry {
+  entry: PokemonFormEntry
+  totalForms: number
+  matchedAbilityName?: string
+  matchedAbilityIsHidden?: boolean
+  searchScore?: number
+}
+
 const PAGE_SIZE = 48
+
+const SORT_LABELS: Record<SortKey, string> = {
+  id: '按编号',
+  total: '总种族值',
+  hp: 'HP',
+  atk: '攻击',
+  def: '防御',
+  spa: '特攻',
+  spd: '特防',
+  spe: '速度',
+}
+
+const ABILITY_SCOPE_OPTIONS: Array<{ value: AbilityMatchScope; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'normal', label: '仅普通' },
+  { value: 'hidden', label: '仅隐藏' },
+]
+
+function parseTypeParam(raw: string | null): string {
+  if (raw && ALL_TYPES.includes(raw as PokemonTypeZh)) return raw
+  return 'all'
+}
+
+function parseAbilityScopeParam(raw: string | null): AbilityMatchScope {
+  if (raw === 'normal' || raw === 'hidden') return raw
+  return 'all'
+}
+
+function getFormKindBadge(kind: PokemonFormKind): { label: string; className: string } | null {
+  switch (kind) {
+    case 'mega':
+      return {
+        label: 'Mega',
+        className:
+          'border-fuchsia-300/80 bg-fuchsia-50 text-fuchsia-800 dark:border-fuchsia-600/60 dark:bg-fuchsia-950/65 dark:text-fuchsia-200',
+      }
+    case 'gmax':
+      return {
+        label: '超极巨',
+        className:
+          'border-rose-300/80 bg-rose-50 text-rose-800 dark:border-rose-600/60 dark:bg-rose-950/65 dark:text-rose-200',
+      }
+    case 'primal':
+      return {
+        label: '原始回归',
+        className:
+          'border-amber-400/80 bg-amber-50 text-amber-900 dark:border-amber-600/60 dark:bg-amber-950/65 dark:text-amber-200',
+      }
+    case 'regional':
+      return {
+        label: '地区形态',
+        className:
+          'border-indigo-300/80 bg-indigo-50 text-indigo-800 dark:border-indigo-600/60 dark:bg-indigo-950/65 dark:text-indigo-200',
+      }
+    case 'form':
+      return {
+        label: '形态变化',
+        className:
+          'border-sky-300/80 bg-sky-50 text-sky-800 dark:border-sky-600/60 dark:bg-sky-950/65 dark:text-sky-200',
+      }
+    default:
+      return null
+  }
+}
+
+function sameTypeSet(a: PokemonTypeZh[], b: PokemonTypeZh[]): boolean {
+  if (a.length !== b.length) return false
+  const sortedA = [...a].sort()
+  const sortedB = [...b].sort()
+  return sortedA.every((t, i) => t === sortedB[i])
+}
+
+function sameAbilityConfig(
+  a: { normal: string[]; hidden: string[] },
+  b: { normal: string[]; hidden: string[] },
+): boolean {
+  if (a.normal.length !== b.normal.length || a.hidden.length !== b.hidden.length) return false
+  const an = [...a.normal].sort()
+  const bn = [...b.normal].sort()
+  const ah = [...a.hidden].sort()
+  const bh = [...b.hidden].sort()
+  return an.every((v, i) => v === bn[i]) && ah.every((v, i) => v === bh[i])
+}
 
 function TableActionTipButton({
   label,
@@ -104,6 +216,7 @@ function TableActionTipButton({
 export function HomePage({ items, meta, loading, error, onReload }: HomePageProps) {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { openAbility } = useAbilityDialog()
   const {
     favorites,
     seen,
@@ -112,7 +225,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     favoriteSet,
     seenSet,
     caughtSet,
-    compareSet,
+    compareEntrySet,
     toggleFavorite,
     toggleSeen,
     toggleCaught,
@@ -121,17 +234,29 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
   } = useTrainerProgress()
 
   const [selectedGen, setSelectedGen] = useState<number>(0)
-  const [selectedType, setSelectedType] = useState<string>(searchParams.get('type') ?? 'all')
+  const [selectedType, setSelectedType] = useState<string>(() => parseTypeParam(searchParams.get('type')))
+  const [selectedType2, setSelectedType2] = useState<string>(() => {
+    const t1 = parseTypeParam(searchParams.get('type'))
+    const t2 = parseTypeParam(searchParams.get('type2'))
+    return t2 !== 'all' && t2 !== t1 ? t2 : 'all'
+  })
   const [selectedTag, setSelectedTag] = useState<string>('all')
-  const [abilityFilter, setAbilityFilter] = useState<string>(searchParams.get('ability') ?? '')
+  const [abilityFilter, setAbilityFilter] = useState<string>(() => searchParams.get('ability') ?? '')
+  const [abilityScope, setAbilityScope] = useState<AbilityMatchScope>(() =>
+    parseAbilityScopeParam(searchParams.get('abilityScope')),
+  )
   const [keyword, setKeyword] = useState<string>('')
   const [progressFilter, setProgressFilter] = useState<ProgressFilter>('all')
+  const [expandAllForms, setExpandAllForms] = useState<boolean>(false)
   const [viewMode, setViewMode] = useState<ViewMode>('grid')
   const [sortKey, setSortKey] = useState<SortKey>('id')
   const [sortAsc, setSortAsc] = useState<boolean>(true)
   const [page, setPage] = useState<number>(1)
   const [pagePickerOpen, setPagePickerOpen] = useState(false)
   const pagePickerRef = useRef<HTMLElement>(null)
+  const lastSearchStrRef = useRef<string>(searchParams.toString())
+  const setSearchParamsRef = useRef(setSearchParams)
+  setSearchParamsRef.current = setSearchParams
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null)
   const [packStats, setPackStats] = useState<MediaPackStats | null>(null)
   const [scanResetKey, setScanResetKey] = useState(0)
@@ -141,19 +266,41 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     () => 0,
   )
 
-  // 响应顶栏搜索点击属性/特性跳转
+  // 响应外部导航变更 URL（例如顶栏搜索选属性、特性弹窗点“在大厅筛选此特性”、浏览器前进/后退）
   useEffect(() => {
-    const paramType = searchParams.get('type')
-    const paramAbility = searchParams.get('ability')
-    if (paramType && ALL_TYPES.includes(paramType as (typeof ALL_TYPES)[number])) {
-      setSelectedType(paramType)
-      setPage(1)
-    }
-    if (paramAbility !== null) {
-      setAbilityFilter(paramAbility)
-      setPage(1)
-    }
+    const currentStr = searchParams.toString()
+    if (currentStr === lastSearchStrRef.current) return
+    lastSearchStrRef.current = currentStr
+
+    const nextType = parseTypeParam(searchParams.get('type'))
+    const rawType2 = parseTypeParam(searchParams.get('type2'))
+    const nextType2 = rawType2 !== 'all' && rawType2 !== nextType ? rawType2 : 'all'
+    const nextAbility = searchParams.get('ability') ?? ''
+    const nextScope = parseAbilityScopeParam(searchParams.get('abilityScope'))
+
+    setSelectedType(nextType)
+    setSelectedType2(nextType2)
+    setAbilityFilter(nextAbility)
+    setAbilityScope(nextScope)
+    setPage(1)
   }, [searchParams])
+
+  // 页内筛选条件变化时双向同步 URL Query，杜绝旧参数残留；
+  // 通过 ref 持有最新 setSearchParams，避免外部导航变更 URL 触发同一 Commit 内旧 state 反写竞态
+  useEffect(() => {
+    const next = new URLSearchParams()
+    if (selectedType !== 'all') next.set('type', selectedType)
+    if (selectedType2 !== 'all' && selectedType2 !== selectedType) next.set('type2', selectedType2)
+    const trimmedAbility = abilityFilter.trim()
+    if (trimmedAbility) next.set('ability', trimmedAbility)
+    if (abilityScope !== 'all') next.set('abilityScope', abilityScope)
+
+    const nextStr = next.toString()
+    if (nextStr !== lastSearchStrRef.current) {
+      lastSearchStrRef.current = nextStr
+      setSearchParamsRef.current(next, { replace: true })
+    }
+  }, [selectedType, selectedType2, abilityFilter, abilityScope])
 
   useEffect(() => {
     let cancelled = false
@@ -185,44 +332,190 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     }
   }, [pagePickerOpen])
 
-  const filteredItems = useMemo(() => {
-    const q = keyword.trim().toLowerCase()
-    const qDigits = q.replace(/^#/, '')
-    const abQuery = abilityFilter.trim().toLowerCase()
+  const totalFormsCount = useMemo(
+    () => items.reduce((sum, p) => sum + getSpeciesForms(p).length, 0),
+    [items],
+  )
 
-    const list = items.filter((p) => {
-      if (selectedGen > 0 && p.generation !== selectedGen) return false
-      if (selectedType !== 'all' && !p.types.includes(selectedType as (typeof ALL_TYPES)[number])) {
-        return false
+  const filteredEntries = useMemo<HomeDisplayEntry[]>(() => {
+    const requiredTypes: PokemonTypeZh[] = []
+    if (selectedType !== 'all') requiredTypes.push(selectedType as PokemonTypeZh)
+    if (selectedType2 !== 'all' && selectedType2 !== selectedType) {
+      requiredTypes.push(selectedType2 as PokemonTypeZh)
+    }
+    const abQuery = abilityFilter.trim()
+    const kwQuery = keyword.trim()
+    const formTagActive = isFormSpecificTag(selectedTag)
+    const hasFormCriterion =
+      requiredTypes.length > 0 ||
+      formTagActive ||
+      abQuery.length > 0 ||
+      abilityScope !== 'all' ||
+      kwQuery.length > 0
+
+    const list: HomeDisplayEntry[] = []
+
+    for (const p of items) {
+      // 物种级筛选
+      if (selectedGen > 0 && p.generation !== selectedGen) continue
+      if (progressFilter === 'favorite' && !favoriteSet.has(p.id)) continue
+      if (progressFilter === 'caught' && !caughtSet.has(p.id)) continue
+      if (progressFilter === 'uncaught' && caughtSet.has(p.id)) continue
+      if (selectedTag !== 'all' && !formTagActive) {
+        if (!matchesSpecialTagForForm(p.tags ?? [], 'default', selectedTag)) continue
       }
-      if (!matchesSpecialTag(p.tags ?? [], p.regionalForms?.length ?? 0, selectedTag)) {
-        return false
+
+      const forms = getSpeciesForms(p)
+      const totalForms = forms.length
+
+      // 未开启全展开且没有任何形态相关条件：保持 1,025 只默认图鉴
+      if (!expandAllForms && !hasFormCriterion) {
+        list.push({
+          entry: forms[0],
+          totalForms,
+        })
+        continue
       }
-      if (progressFilter === 'favorite' && !favoriteSet.has(p.id)) return false
-      if (progressFilter === 'caught' && !caughtSet.has(p.id)) return false
-      if (progressFilter === 'uncaught' && caughtSet.has(p.id)) return false
-      if (abQuery && !(p.abilities ?? []).some((a) => a.toLowerCase().includes(abQuery))) {
-        return false
+
+      // 逐形态计算匹配结果
+      interface CandidateMatch {
+        entry: PokemonFormEntry
+        matchedAbilityName?: string
+        matchedAbilityIsHidden?: boolean
+        searchScore?: number
+        matchedByFormName: boolean
       }
-      if (q) {
-        const hit =
-          p.nameZh.toLowerCase().includes(q) ||
-          p.nameJa.toLowerCase().includes(q) ||
-          p.nameEn.toLowerCase().includes(q) ||
-          p.paddedId.includes(qDigits) ||
-          String(p.id) === qDigits ||
-          p.originRegion.toLowerCase().includes(q) ||
-          (p.abilities ?? []).some((a) => a.toLowerCase().includes(q)) ||
-          Object.values(p.regionalDex ?? {}).some((v) => v.toLowerCase().includes(qDigits))
-        if (!hit) return false
+      const matched: CandidateMatch[] = []
+
+      for (const form of forms) {
+        if (requiredTypes.length > 0 && !requiredTypes.every((t) => form.types.includes(t))) {
+          continue
+        }
+        if (formTagActive && !matchesSpecialTagForForm(p.tags ?? [], form.formKind, selectedTag)) {
+          continue
+        }
+
+        let matchedAbilityName: string | undefined
+        let matchedAbilityIsHidden: boolean | undefined
+        if (abQuery) {
+          const abHit = matchesAbilityOnForm(form.abilities, abQuery, abilityScope)
+          if (!abHit.matched) continue
+          matchedAbilityName = abHit.matchedName
+          matchedAbilityIsHidden = abHit.isHidden
+        } else if (abilityScope === 'hidden') {
+          if (form.abilities.hidden.length === 0) continue
+        } else if (abilityScope === 'normal') {
+          if (form.abilities.normal.length === 0) continue
+        }
+
+        let searchScore: number | undefined
+        let matchedByFormName = false
+        if (kwQuery) {
+          const scoreDetail = scoreFormSearchMatch(form, kwQuery)
+          if (!Number.isFinite(scoreDetail.score)) continue
+          searchScore = scoreDetail.score
+          matchedByFormName = scoreDetail.matchedByFormName
+        }
+
+        matched.push({
+          entry: form,
+          matchedAbilityName,
+          matchedAbilityIsHidden,
+          searchScore,
+          matchedByFormName,
+        })
       }
-      return true
-    })
+
+      if (matched.length === 0) continue
+
+      // 开启“展开全部形态”：所有命中形态直接展开
+      if (expandAllForms) {
+        for (const m of matched) {
+          list.push({
+            entry: m.entry,
+            totalForms,
+            matchedAbilityName: m.matchedAbilityName,
+            matchedAbilityIsHidden: m.matchedAbilityIsHidden,
+            searchScore: m.searchScore,
+          })
+        }
+        continue
+      }
+
+      // 智能形态聚焦 / 展开模式：
+      // 1) 关键词明确命中了特定非默认形态名（如“超级喷火龙 X”、“阿罗拉六尾”）-> 仅展示命中的具体形态
+      const specificFormNameHits = matched.filter((m) => !m.entry.isDefault && m.matchedByFormName)
+      if (specificFormNameHits.length > 0) {
+        for (const m of specificFormNameHits) {
+          list.push({
+            entry: m.entry,
+            totalForms,
+            matchedAbilityName: m.matchedAbilityName,
+            matchedAbilityIsHidden: m.matchedAbilityIsHidden,
+            searchScore: m.searchScore,
+          })
+        }
+        continue
+      }
+
+      const defaultHit = matched.find((m) => m.entry.isDefault)
+      const nonDefaultHits = matched.filter((m) => !m.entry.isDefault)
+
+      // 2) 仅非默认形态命中（如筛“硬爪”-> 超级喷火龙X，筛“火+龙”-> 超级喷火龙X，筛“超级进化”-> X/Y喷）
+      if (!defaultHit) {
+        for (const m of nonDefaultHits) {
+          list.push({
+            entry: m.entry,
+            totalForms,
+            matchedAbilityName: m.matchedAbilityName,
+            matchedAbilityIsHidden: m.matchedAbilityIsHidden,
+            searchScore: m.searchScore,
+          })
+        }
+        continue
+      }
+
+      // 3) 默认形态与非默认形态同时命中：先放入默认形态，再按“实质差异”决定是否同步展开非默认形态，避免纯外观/同属性重复刷屏
+      list.push({
+        entry: defaultHit.entry,
+        totalForms,
+        matchedAbilityName: defaultHit.matchedAbilityName,
+        matchedAbilityIsHidden: defaultHit.matchedAbilityIsHidden,
+        searchScore: defaultHit.searchScore,
+      })
+
+      for (const m of nonDefaultHits) {
+        const distinctTypes = !sameTypeSet(m.entry.types, defaultHit.entry.types)
+        const distinctAbilities = !sameAbilityConfig(m.entry.abilities, defaultHit.entry.abilities)
+        const shouldExpand =
+          formTagActive ||
+          (requiredTypes.length > 0 && distinctTypes) ||
+          ((abQuery.length > 0 || abilityScope !== 'all') && (distinctAbilities || distinctTypes))
+        if (shouldExpand) {
+          list.push({
+            entry: m.entry,
+            totalForms,
+            matchedAbilityName: m.matchedAbilityName,
+            matchedAbilityIsHidden: m.matchedAbilityIsHidden,
+            searchScore: m.searchScore,
+          })
+        }
+      }
+    }
 
     const sorted = [...list].sort((a, b) => {
-      const av = sortKey === 'id' ? a.id : a.baseStats?.[sortKey] ?? 0
-      const bv = sortKey === 'id' ? b.id : b.baseStats?.[sortKey] ?? 0
-      return sortAsc ? av - bv : bv - av
+      // 默认编号排序且有关键词输入时，优先展示精准/高相关命中项
+      if (sortKey === 'id' && kwQuery && sortAsc) {
+        const sa = a.searchScore ?? Number.POSITIVE_INFINITY
+        const sb = b.searchScore ?? Number.POSITIVE_INFINITY
+        if (sa !== sb) return sa - sb
+      }
+      const av = sortKey === 'id' ? a.entry.id : a.entry.baseStats?.[sortKey] ?? 0
+      const bv = sortKey === 'id' ? b.entry.id : b.entry.baseStats?.[sortKey] ?? 0
+      if (av !== bv) return sortAsc ? av - bv : bv - av
+      if (a.entry.id !== b.entry.id) return a.entry.id - b.entry.id
+      if (a.entry.isDefault !== b.entry.isDefault) return a.entry.isDefault ? -1 : 1
+      return a.entry.formKey.localeCompare(b.entry.formKey)
     })
 
     return sorted
@@ -230,10 +523,13 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     items,
     selectedGen,
     selectedType,
+    selectedType2,
     selectedTag,
     abilityFilter,
+    abilityScope,
     keyword,
     progressFilter,
+    expandAllForms,
     favoriteSet,
     caughtSet,
     sortKey,
@@ -241,31 +537,46 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
   ])
 
   const totalCount = items.length || meta?.total || 1025
-  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE))
+  const totalPages = Math.max(1, Math.ceil(filteredEntries.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
-  const pageItems = useMemo(() => {
+  const pageEntries = useMemo(() => {
     const start = (safePage - 1) * PAGE_SIZE
-    return filteredItems.slice(start, start + PAGE_SIZE)
-  }, [filteredItems, safePage])
+    return filteredEntries.slice(start, start + PAGE_SIZE)
+  }, [filteredEntries, safePage])
 
-  const caughtPct = totalCount > 0 ? Math.min(100, Math.round((caught.length / totalCount) * 1000) / 10) : 0
+  const hasNonDefaultShown = useMemo(
+    () => filteredEntries.some((item) => !item.entry.isDefault),
+    [filteredEntries],
+  )
+
+  const caughtPct =
+    totalCount > 0 ? Math.min(100, Math.round((caught.length / totalCount) * 1000) / 10) : 0
   const hasActiveFilter =
     selectedGen > 0 ||
     selectedType !== 'all' ||
+    selectedType2 !== 'all' ||
     selectedTag !== 'all' ||
     abilityFilter !== '' ||
+    abilityScope !== 'all' ||
     keyword !== '' ||
-    progressFilter !== 'all'
+    progressFilter !== 'all' ||
+    expandAllForms ||
+    sortKey !== 'id' ||
+    !sortAsc
 
   const resetAllFilters = () => {
     setSelectedGen(0)
     setSelectedType('all')
+    setSelectedType2('all')
     setSelectedTag('all')
     setAbilityFilter('')
+    setAbilityScope('all')
     setKeyword('')
     setProgressFilter('all')
+    setExpandAllForms(false)
+    setSortKey('id')
+    setSortAsc(true)
     setPage(1)
-    if (searchParams.size > 0) setSearchParams({})
   }
 
   const handleSort = (key: SortKey) => {
@@ -278,22 +589,50 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     setPage(1)
   }
 
+  const handlePrimaryTypeChange = (val: string | null) => {
+    const next = val ?? 'all'
+    if (next === 'all' && selectedType2 !== 'all') {
+      // 清空主属性时，将副属性顺位提为主属性，避免留空副属性
+      setSelectedType(selectedType2)
+      setSelectedType2('all')
+    } else {
+      setSelectedType(next)
+      if (next === selectedType2) setSelectedType2('all')
+    }
+    setPage(1)
+  }
+
+  const handleSecondaryTypeChange = (val: string | null) => {
+    const next = val ?? 'all'
+    if (selectedType === 'all' && next !== 'all') {
+      setSelectedType(next)
+      setSelectedType2('all')
+    } else if (next === selectedType) {
+      setSelectedType2('all')
+    } else {
+      setSelectedType2(next)
+    }
+    setPage(1)
+  }
+
   const handleRandomScan = async () => {
-    const pool = filteredItems.length > 0 ? filteredItems : items
+    const pool =
+      filteredEntries.length > 0
+        ? filteredEntries.map((item) => item.entry)
+        : items.map((p) => getSpeciesForms(p)[0])
     if (pool.length === 0) {
       throw new Error('图鉴索引尚未加载完成')
     }
     setScanningState(true)
     try {
       const target = pool[Math.floor(Math.random() * pool.length)]
-      // 真实异步加载详情 JSON 后再跳转
       await loadPokemonDetail(target.paddedId)
       markSeen(target.id)
-      toast.success(`扫描锁定：${target.dexNumber} ${target.nameZh}`, {
+      toast.success(`扫描锁定：${target.dexNumber} ${target.displayName}`, {
         description: `${target.originRegion} · ${target.types.join(' / ')}`,
       })
       setTimeout(() => {
-        navigate(`/pokemon/${target.paddedId}`)
+        navigate(buildFormDetailUrl(target.paddedId, target.formKey))
       }, 260)
     } finally {
       setTimeout(() => {
@@ -303,11 +642,11 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     }
   }
 
-  const handleCompareToggle = (p: PokemonIndexItem) => {
-    const res = toggleCompare(p.id)
+  const handleCompareToggle = (entry: PokemonFormEntry) => {
+    const res = toggleCompare(entry.id, entry.formKey)
     if (res.added) {
       toast.info(
-        res.replacedId ? `已替换对比槽：${p.nameZh}` : `已加入对比：${p.nameZh}`,
+        res.replacedId ? `已替换对比槽：${entry.displayName}` : `已加入对比：${entry.displayName}`,
         {
           description: `当前对比槽 ${res.compareIds.length}/2 只。`,
           action:
@@ -317,7 +656,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
         },
       )
     } else {
-      toast(`已从对比移出：${p.nameZh}`)
+      toast(`已从对比移出：${entry.displayName}`)
     }
   }
 
@@ -329,8 +668,25 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     [],
   )
 
+  const secondaryTypeOptions = useMemo(
+    () => [
+      { value: 'all', label: '第二属性' },
+      ...ALL_TYPES.filter((t) => t !== selectedType).map((t) => ({ value: t, label: `+ ${t}` })),
+    ],
+    [selectedType],
+  )
+
   const tagOptions = useMemo(
     () => SPECIAL_TAG_OPTIONS.map((t) => ({ value: t.value, label: t.label })),
+    [],
+  )
+
+  const sortOptions = useMemo(
+    () =>
+      (Object.entries(SORT_LABELS) as Array<[SortKey, string]>).map(([value, label]) => ({
+        value,
+        label,
+      })),
     [],
   )
 
@@ -471,18 +827,24 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
           })}
         </div>
 
-        {/* 主玻璃筛选行：含 GlassSelect，整行统一 48px (size="lg") */}
+        {/* 主玻璃筛选行：含双属性 GlassSelect，整行统一 48px (size="lg") */}
         <div className="flex flex-wrap items-center gap-2">
           <GlassSelect
-            label="属性筛选"
+            label="主属性筛选"
             placeholder="全部属性"
             options={typeOptions}
             value={selectedType}
-            onValueChange={(val) => {
-              setSelectedType(val ?? 'all')
-              setPage(1)
-            }}
-            className="w-40 max-w-full [&>*:first-child]:sr-only"
+            onValueChange={handlePrimaryTypeChange}
+            className="w-[144px]! max-w-full [&>*:first-child]:sr-only"
+          />
+
+          <GlassSelect
+            label="第二属性筛选"
+            placeholder="第二属性"
+            options={secondaryTypeOptions}
+            value={selectedType2}
+            onValueChange={handleSecondaryTypeChange}
+            className="w-[136px]! max-w-full [&>*:first-child]:sr-only"
           />
 
           <GlassSelect
@@ -494,7 +856,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
               setSelectedTag(val ?? 'all')
               setPage(1)
             }}
-            className="w-44 max-w-full [&>*:first-child]:sr-only"
+            className="w-[160px]! max-w-full [&>*:first-child]:sr-only"
           />
 
           <input
@@ -505,8 +867,8 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
               setKeyword(e.target.value)
               setPage(1)
             }}
-            placeholder="本地快筛名称 / 编号 / 特性"
-            className="h-12 min-w-[190px] flex-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-4 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+            placeholder="搜名称 / 形态（如 超级喷火龙 X）/ 特性 / 编号"
+            className="h-12 min-w-[200px] flex-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-4 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
           />
 
           <GlassTabs
@@ -548,33 +910,144 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
           )}
         </div>
 
-        {/* 特性筛选提示条 + 命中统计 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--dex-text-muted)]">
+        {/* 次级工具行：特性精准筛选（含普通/隐藏三态） + 展开全部形态开关 + 画廊/表格通用排序 */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--dex-border)]/70 pt-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span>
-              当前匹配 <strong className="lg-num text-[var(--dex-text)]">{filteredItems.length}</strong>{' '}
-              只宝可梦 · 第 <strong className="lg-num text-[var(--dex-text)]">{safePage}</strong> /{' '}
-              {totalPages} 页
-            </span>
-            {abilityFilter && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-sky-300 bg-sky-50 px-2.5 py-0.5 text-sky-900 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-200">
-                特性：{abilityFilter}
+            {/* 特性名筛选输入 + 普通/隐藏三态 */}
+            <div className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-1.5 pl-3 text-xs">
+              <Sparkles className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+              <input
+                type="search"
+                aria-label="按特性名筛选"
+                value={abilityFilter}
+                onChange={(e) => {
+                  setAbilityFilter(e.target.value)
+                  setPage(1)
+                }}
+                placeholder="按特性筛选（如 硬爪 / 日照）"
+                className="w-40 bg-transparent text-xs text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] sm:w-44"
+              />
+              {abilityFilter && (
                 <button
                   type="button"
                   onClick={() => {
                     setAbilityFilter('')
-                    setSearchParams((prev) => {
-                      const next = new URLSearchParams(prev)
-                      next.delete('ability')
-                      return next
-                    })
+                    setPage(1)
                   }}
-                  aria-label="移除特性筛选"
-                  className="cursor-pointer rounded-full p-0.5 hover:bg-black/10 dark:hover:bg-white/10"
+                  aria-label="清除特性名"
+                  className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] hover:bg-black/10 hover:text-[var(--dex-text)] dark:hover:bg-white/10"
                 >
                   <X className="size-3" />
                 </button>
-              </span>
+              )}
+              <div
+                role="group"
+                aria-label="特性类型范围"
+                className="inline-flex items-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-0.5"
+              >
+                {ABILITY_SCOPE_OPTIONS.map((opt) => {
+                  const active = abilityScope === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setAbilityScope(opt.value)
+                        setPage(1)
+                      }}
+                      className={`cursor-pointer rounded-full px-2 py-0.5 text-[11px] font-medium transition-colors ${
+                        active
+                          ? opt.value === 'hidden'
+                            ? 'bg-amber-500 text-white dark:bg-amber-500 dark:text-slate-950'
+                            : 'bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950'
+                          : 'text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 手动展开全部形态开关 */}
+            <button
+              type="button"
+              aria-pressed={expandAllForms}
+              onClick={() => {
+                setExpandAllForms((prev) => !prev)
+                setPage(1)
+              }}
+              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+                expandAllForms
+                  ? 'border-indigo-500 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-500 dark:text-slate-950'
+                  : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-indigo-400'
+              }`}
+            >
+              <Layers className="size-3.5" />
+              <span>展开全部形态</span>
+              {totalFormsCount > totalCount && (
+                <span className="lg-num opacity-80">({totalFormsCount.toLocaleString('zh-CN')})</span>
+              )}
+            </button>
+          </div>
+
+          {/* 排序控件（画廊与表格共用，按当前卡片独立种族值排序） */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <label htmlFor="home-sort-select" className="text-xs text-[var(--dex-text-muted)]">
+              排序
+            </label>
+            <select
+              id="home-sort-select"
+              value={sortKey}
+              onChange={(e) => {
+                const nextKey = e.target.value as SortKey
+                setSortKey(nextKey)
+                setSortAsc(nextKey === 'id')
+                setPage(1)
+              }}
+              className="h-9 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs font-medium text-[var(--dex-text)] outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+            >
+              {sortOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                setSortAsc((prev) => !prev)
+                setPage(1)
+              }}
+              aria-label={sortAsc ? '当前升序，点击切换降序' : '当前降序，点击切换升序'}
+              title={sortAsc ? '升序' : '降序'}
+              className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs font-medium text-[var(--dex-text)] hover:border-red-400"
+            >
+              {sortAsc ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />}
+              <span>{sortAsc ? '升序' : '降序'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 命中统计与快捷跳转条 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--dex-text-muted)]">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              当前匹配{' '}
+              <strong className="lg-num text-[var(--dex-text)]">{filteredEntries.length}</strong>{' '}
+              {expandAllForms || hasNonDefaultShown ? '个形态条目' : '只宝可梦'} · 第{' '}
+              <strong className="lg-num text-[var(--dex-text)]">{safePage}</strong> / {totalPages} 页
+            </span>
+            {abilityFilter.trim() && (
+              <button
+                type="button"
+                onClick={() => openAbility(abilityFilter.trim())}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-sky-300/80 bg-sky-50 px-2.5 py-0.5 text-sky-900 hover:bg-sky-100 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:bg-sky-900/60"
+              >
+                <span>查看「{abilityFilter.trim()}」特性百科</span>
+              </button>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -627,9 +1100,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
             重新加载数据
           </GlassButton>
         </div>
-      ) : pageItems.length === 0 ? (
+      ) : pageEntries.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-6 py-14 text-center">
-          <p className="text-base font-semibold">没有符合当前条件的宝可梦</p>
+          <p className="text-base font-semibold">没有符合当前条件的宝可梦或形态</p>
           <p className="text-sm text-[var(--dex-text-muted)]">尝试清空部分筛选条件，或换个关键词再找找。</p>
           <GlassButton size="md" icon={<RotateCcw />} iconPosition="start" onClick={resetAllFilters}>
             清空全部筛选
@@ -641,68 +1114,79 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
           aria-label="宝可梦画廊列表"
           className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
         >
-          {pageItems.map((p) => {
-            const primaryStyle = getTypeStyle(p.types[0] ?? '一般')
-            const isFav = favoriteSet.has(p.id)
-            const isSeen = seenSet.has(p.id)
-            const isCaught = caughtSet.has(p.id)
-            const inCompare = compareSet.has(p.id)
-            const hasRegional = (p.regionalForms?.length ?? 0) > 0
+          {pageEntries.map(({ entry, totalForms, matchedAbilityName, matchedAbilityIsHidden }) => {
+            const p = entry.species
+            const primaryStyle = getTypeStyle(entry.types[0] ?? '一般')
+            const isFav = favoriteSet.has(entry.id)
+            const isSeen = seenSet.has(entry.id)
+            const isCaught = caughtSet.has(entry.id)
+            const inCompare = compareEntrySet.has(`${entry.id}:${entry.formKey}`)
             const isLegend = (p.tags ?? []).some((t) => t.includes('传说') || t.includes('幻之'))
+            const formBadge = !entry.isDefault ? getFormKindBadge(entry.formKind) : null
+            const detailUrl = buildFormDetailUrl(entry.paddedId, entry.formKey)
 
             return (
               <article
-                key={p.id}
+                key={`${entry.id}:${entry.formKey}`}
                 className="group relative flex flex-col overflow-hidden rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] transition-colors hover:border-red-400/70"
                 style={{
                   backgroundImage: `radial-gradient(circle at 82% 18%, ${primaryStyle.softGlow}, transparent 58%)`,
                 }}
               >
                 <Link
-                  to={`/pokemon/${p.paddedId}`}
+                  to={detailUrl}
                   className="flex flex-1 flex-col p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3291FF]"
                 >
-                  {/* 编号 + 极短角标 */}
+                  {/* 编号 + 传说/形态角标 + 当前形态种族值总和 */}
                   <div className="relative z-20 flex items-center justify-between gap-2">
                     <span className="lg-num text-xs font-bold tracking-wider text-[var(--dex-text-muted)]">
-                      {p.dexNumber}
+                      {entry.dexNumber}
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-end gap-1">
                       {isLegend && (
                         <span className="rounded-full border border-amber-400/70 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:border-amber-500/60 dark:bg-amber-950/70 dark:text-amber-200">
                           传说
                         </span>
                       )}
-                      {!isLegend && hasRegional && (
-                        <span className="rounded-full border border-indigo-300/70 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-800 dark:border-indigo-700/70 dark:bg-indigo-950/60 dark:text-indigo-200">
-                          地区形态
+                      {formBadge ? (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${formBadge.className}`}
+                        >
+                          {formBadge.label}
                         </span>
-                      )}
+                      ) : totalForms > 1 ? (
+                        <span className="lg-num rounded-full border border-indigo-300/70 bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-800 dark:border-indigo-700/70 dark:bg-indigo-950/60 dark:text-indigo-200">
+                          {totalForms} 形态
+                        </span>
+                      ) : null}
                       <span
                         className="group/bst relative inline-flex cursor-help items-center"
                         aria-label={
-                          p.baseStats?.total != null
-                            ? `种族值总和 ${p.baseStats.total}`
+                          entry.baseStats?.total != null
+                            ? `${entry.displayName} 种族值总和 ${entry.baseStats.total}`
                             : '暂无种族值数据'
                         }
                       >
                         <span className="lg-num text-xs font-semibold text-[var(--dex-text-muted)]">
-                          {p.baseStats?.total ?? '—'}
+                          {entry.baseStats?.total ?? '—'}
                         </span>
                         <span
                           role="tooltip"
-                          className="pointer-events-none invisible absolute right-0 top-full z-30 mt-1.5 w-max max-w-[200px] rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1.5 text-left text-[11px] leading-snug text-[var(--dex-text)] opacity-0 shadow-xl transition-opacity duration-150 group-hover/bst:visible group-hover/bst:opacity-100"
+                          className="pointer-events-none invisible absolute right-0 top-full z-30 mt-1.5 w-max max-w-[210px] rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1.5 text-left text-[11px] leading-snug text-[var(--dex-text)] opacity-0 shadow-xl transition-opacity duration-150 group-hover/bst:visible group-hover/bst:opacity-100"
                         >
-                          {p.baseStats?.total != null ? (
+                          {entry.baseStats?.total != null ? (
                             <>
                               <span className="block font-semibold">
-                                种族值总和 {p.baseStats.total}
+                                {!entry.isDefault ? `${entry.displayName} · ` : ''}种族总和{' '}
+                                {entry.baseStats.total}
                               </span>
                               <span className="lg-num mt-0.5 block text-[10px] text-[var(--dex-text-muted)]">
-                                HP {p.baseStats.hp} · 攻 {p.baseStats.atk} · 防 {p.baseStats.def}
+                                HP {entry.baseStats.hp} · 攻 {entry.baseStats.atk} · 防{' '}
+                                {entry.baseStats.def}
                               </span>
                               <span className="lg-num block text-[10px] text-[var(--dex-text-muted)]">
-                                特攻 {p.baseStats.spa} · 特防 {p.baseStats.spd} · 速 {p.baseStats.spe}
+                                特攻 {entry.baseStats.spa} · 特防 {entry.baseStats.spd} · 速{' '}
+                                {entry.baseStats.spe}
                               </span>
                             </>
                           ) : (
@@ -715,7 +1199,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     </div>
                   </div>
 
-                  {/* 官方立绘（使用柔和地面阴影替代 filter drop-shadow，避免 Chromium 悬停重绘降采样模糊） */}
+                  {/* 官方立绘（按当前形态 mediaId 渲染，缺图平滑回退基础物种立绘） */}
                   <div className="relative mx-auto my-2 size-36 sm:size-40">
                     <span
                       aria-hidden
@@ -726,32 +1210,73 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                       }}
                     />
                     <MediaImage
-                      id={p.id}
+                      id={entry.mediaId}
+                      fallbackId={entry.id}
                       variant="artwork"
-                      alt={`${p.nameZh} 官方立绘`}
+                      alt={`${entry.displayName} 官方立绘`}
                       className="relative z-10 size-full"
                     />
                   </div>
 
-                  {/* 三语名 */}
+                  {/* 名称与副标 */}
                   <div className="mt-1 flex flex-col gap-0.5">
                     <h2 className="truncate text-lg font-bold tracking-tight text-[var(--dex-text)]">
-                      {p.nameZh}
+                      {entry.displayName}
                     </h2>
                     <p className="truncate text-xs text-[var(--dex-text-muted)]">
-                      {p.nameJa} · {p.nameEn}
+                      {entry.isDefault
+                        ? `${entry.nameJa} · ${entry.nameEn}`
+                        : `${entry.nameZh} · ${entry.slug || entry.nameEn}`}
                     </p>
                   </div>
 
+                  {/* 该形态专属特性（清晰标注普通 / 隐藏，命中特性高亮） */}
+                  {(entry.abilities.normal.length > 0 || entry.abilities.hidden.length > 0) && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                      {entry.abilities.normal.map((ab) => {
+                        const isHit = matchedAbilityName === ab && matchedAbilityIsHidden !== true
+                        return (
+                          <span
+                            key={`n-${ab}`}
+                            className={`rounded-full border px-2 py-0.5 text-[10px] font-medium leading-tight ${
+                              isHit
+                                ? 'border-sky-500 bg-sky-100 text-sky-900 dark:border-sky-400 dark:bg-sky-500/25 dark:text-sky-100'
+                                : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                            }`}
+                          >
+                            {ab}
+                          </span>
+                        )
+                      })}
+                      {entry.abilities.hidden.map((ab) => {
+                        const isHit = matchedAbilityName === ab && matchedAbilityIsHidden !== false
+                        return (
+                          <span
+                            key={`h-${ab}`}
+                            title={`隐藏特性：${ab}`}
+                            className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-medium leading-tight ${
+                              isHit
+                                ? 'border-amber-500 bg-amber-200/90 text-amber-950 dark:border-amber-400 dark:bg-amber-500/30 dark:text-amber-100'
+                                : 'border-amber-300/80 bg-amber-50/85 text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-200'
+                            }`}
+                          >
+                            <span>{ab}</span>
+                            <span className="text-[9px] opacity-80">隐</span>
+                          </span>
+                        )
+                      })}
+                    </div>
+                  )}
+
                   {/* 属性徽章与来源地区 */}
-                  <div className="mt-3 flex items-center justify-between gap-2">
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-3">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {p.types.map((t) => (
+                      {entry.types.map((t) => (
                         <TypeBadge key={t} type={t} size="sm" />
                       ))}
                     </div>
                     <span className="shrink-0 text-[11px] text-[var(--dex-text-muted)]">
-                      {p.originRegion}
+                      {entry.originRegion}
                     </span>
                   </div>
                 </Link>
@@ -760,8 +1285,8 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                 <div className="grid grid-cols-4 border-t border-[var(--dex-border)] bg-black/[0.02] text-[11px] dark:bg-white/[0.02]">
                   <button
                     type="button"
-                    aria-label={isSeen ? `取消已遇见 ${p.nameZh}` : `标记已遇见 ${p.nameZh}`}
-                    onClick={() => toggleSeen(p.id)}
+                    aria-label={isSeen ? `取消已遇见 ${entry.nameZh}` : `标记已遇见 ${entry.nameZh}`}
+                    onClick={() => toggleSeen(entry.id)}
                     className={`flex cursor-pointer items-center justify-center gap-1 py-2 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
                       isSeen ? 'text-sky-600 dark:text-sky-400' : 'text-[var(--dex-text-muted)]'
                     }`}
@@ -771,8 +1296,8 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   </button>
                   <button
                     type="button"
-                    aria-label={isCaught ? `取消已收服 ${p.nameZh}` : `标记已收服 ${p.nameZh}`}
-                    onClick={() => toggleCaught(p.id)}
+                    aria-label={isCaught ? `取消已收服 ${entry.nameZh}` : `标记已收服 ${entry.nameZh}`}
+                    onClick={() => toggleCaught(entry.id)}
                     className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] py-2 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
                       isCaught
                         ? 'text-emerald-600 dark:text-emerald-400'
@@ -784,10 +1309,10 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   </button>
                   <button
                     type="button"
-                    aria-label={isFav ? `取消收藏 ${p.nameZh}` : `收藏 ${p.nameZh}`}
+                    aria-label={isFav ? `取消收藏 ${entry.nameZh}` : `收藏 ${entry.nameZh}`}
                     onClick={() => {
-                      const added = toggleFavorite(p.id)
-                      toast(added ? `已收藏 ${p.nameZh}` : `已取消收藏 ${p.nameZh}`)
+                      const added = toggleFavorite(entry.id)
+                      toast(added ? `已收藏 ${entry.nameZh}` : `已取消收藏 ${entry.nameZh}`)
                     }}
                     className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] py-2 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
                       isFav ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--dex-text-muted)]'
@@ -798,8 +1323,8 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   </button>
                   <button
                     type="button"
-                    aria-label={inCompare ? `从对比移除 ${p.nameZh}` : `加入对比 ${p.nameZh}`}
-                    onClick={() => handleCompareToggle(p)}
+                    aria-label={inCompare ? `从对比移除 ${entry.nameZh}` : `加入对比 ${entry.nameZh}`}
+                    onClick={() => handleCompareToggle(entry)}
                     className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] py-2 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
                       inCompare
                         ? 'text-amber-600 dark:text-amber-400'
@@ -815,27 +1340,29 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
           })}
         </section>
       ) : (
-        /* 资料表格视图（可按编号 / 总种族值 / 六维排序） */
+        /* 资料表格视图（可按编号 / 总种族值 / 六维排序，含形态标签与特性列） */
         <section
           aria-label="宝可梦资料表格"
           className="rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]"
         >
           <div className="dex-table-scroll">
-            <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+            <table className="w-full min-w-[960px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-xs font-semibold text-[var(--dex-text-muted)]">
                   <th className="px-4 py-3">
                     <button
                       type="button"
                       onClick={() => handleSort('id')}
-                      className="inline-flex cursor-pointer items-center gap-1 hover:text-[var(--dex-text)]"
+                      className={`inline-flex cursor-pointer items-center gap-1 hover:text-[var(--dex-text)] ${
+                        sortKey === 'id' ? 'text-red-600 dark:text-red-400' : ''
+                      }`}
                     >
                       编号 <ArrowUpDown className="size-3" />
                     </button>
                   </th>
-                  <th className="px-3 py-3">宝可梦</th>
+                  <th className="px-3 py-3">宝可梦 / 形态</th>
                   <th className="px-3 py-3">属性</th>
-                  <th className="px-3 py-3">世代</th>
+                  <th className="px-3 py-3">特性（普通 / 隐藏）</th>
                   {(
                     [
                       ['total', '总和'],
@@ -864,55 +1391,113 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                 </tr>
               </thead>
               <tbody>
-                {pageItems.map((p) => {
-                  const isFav = favoriteSet.has(p.id)
-                  const isCaught = caughtSet.has(p.id)
-                  const inCompare = compareSet.has(p.id)
+                {pageEntries.map(({ entry, totalForms, matchedAbilityName, matchedAbilityIsHidden }) => {
+                  const isFav = favoriteSet.has(entry.id)
+                  const isCaught = caughtSet.has(entry.id)
+                  const inCompare = compareEntrySet.has(`${entry.id}:${entry.formKey}`)
+                  const formBadge = !entry.isDefault ? getFormKindBadge(entry.formKind) : null
+                  const detailUrl = buildFormDetailUrl(entry.paddedId, entry.formKey)
+
                   return (
                     <tr
-                      key={p.id}
-                      onClick={() => navigate(`/pokemon/${p.paddedId}`)}
+                      key={`${entry.id}:${entry.formKey}`}
+                      onClick={() => navigate(detailUrl)}
                       className="cursor-pointer border-b border-[var(--dex-border)]/70 last:border-b-0 hover:bg-black/[0.03] dark:hover:bg-white/[0.03]"
                     >
                       <td className="lg-num px-4 py-2.5 font-mono text-xs font-semibold text-[var(--dex-text-muted)]">
-                        {p.dexNumber}
+                        {entry.dexNumber}
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="flex items-center gap-3">
                           <MediaImage
-                            id={p.id}
+                            id={entry.mediaId}
+                            fallbackId={entry.id}
                             variant="home"
                             fallbackVariant="artwork"
-                            alt={p.nameZh}
+                            alt={entry.displayName}
                             className="size-10 shrink-0"
                           />
                           <div className="min-w-0">
-                            <p className="truncate font-semibold text-[var(--dex-text)]">{p.nameZh}</p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="truncate font-semibold text-[var(--dex-text)]">
+                                {entry.displayName}
+                              </p>
+                              {formBadge ? (
+                                <span
+                                  className={`rounded-full border px-1.5 py-0 text-[10px] font-medium ${formBadge.className}`}
+                                >
+                                  {formBadge.label}
+                                </span>
+                              ) : totalForms > 1 ? (
+                                <span className="lg-num rounded-full border border-indigo-300/70 bg-indigo-50 px-1.5 py-0 text-[10px] text-indigo-800 dark:border-indigo-700/60 dark:bg-indigo-950/60 dark:text-indigo-200">
+                                  {totalForms} 形态
+                                </span>
+                              ) : null}
+                            </div>
                             <p className="truncate text-[11px] text-[var(--dex-text-muted)]">
-                              {p.nameJa} · {p.nameEn}
+                              {entry.originRegion} ·{' '}
+                              {entry.isDefault ? `${entry.nameJa} · ${entry.nameEn}` : entry.slug || entry.nameEn}
                             </p>
                           </div>
                         </div>
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="flex flex-wrap gap-1">
-                          {p.types.map((t) => (
+                          {entry.types.map((t) => (
                             <TypeBadge key={t} type={t} size="sm" />
                           ))}
                         </div>
                       </td>
-                      <td className="px-3 py-2.5 text-xs text-[var(--dex-text-muted)]">
-                        {p.originRegion}
+                      <td
+                        className="px-3 py-2.5"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex max-w-[220px] flex-wrap gap-1">
+                          {entry.abilities.normal.map((ab) => (
+                            <button
+                              key={`tn-${ab}`}
+                              type="button"
+                              onClick={() => openAbility(ab)}
+                              className={`cursor-pointer rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors hover:border-sky-500 ${
+                                matchedAbilityName === ab && matchedAbilityIsHidden !== true
+                                  ? 'border-sky-500 bg-sky-100 text-sky-900 dark:border-sky-400 dark:bg-sky-500/25 dark:text-sky-100'
+                                  : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                              }`}
+                            >
+                              {ab}
+                            </button>
+                          ))}
+                          {entry.abilities.hidden.map((ab) => (
+                            <button
+                              key={`th-${ab}`}
+                              type="button"
+                              onClick={() => openAbility(ab)}
+                              title={`隐藏特性：${ab}`}
+                              className={`inline-flex cursor-pointer items-center gap-0.5 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors hover:border-amber-500 ${
+                                matchedAbilityName === ab && matchedAbilityIsHidden !== false
+                                  ? 'border-amber-500 bg-amber-200/90 text-amber-950 dark:border-amber-400 dark:bg-amber-500/30 dark:text-amber-100'
+                                  : 'border-amber-300/80 bg-amber-50 text-amber-900 dark:border-amber-700/70 dark:bg-amber-950/50 dark:text-amber-200'
+                              }`}
+                            >
+                              <span>{ab}</span>
+                              <span className="text-[9px] opacity-80">隐</span>
+                            </button>
+                          ))}
+                          {entry.abilities.normal.length === 0 &&
+                            entry.abilities.hidden.length === 0 && (
+                              <span className="text-xs text-[var(--dex-text-muted)]">—</span>
+                            )}
+                        </div>
                       </td>
                       <td className="lg-num px-2.5 py-2.5 text-right font-bold">
-                        {p.baseStats?.total ?? '—'}
+                        {entry.baseStats?.total ?? '—'}
                       </td>
-                      <td className="lg-num px-2.5 py-2.5 text-right">{p.baseStats?.hp ?? '—'}</td>
-                      <td className="lg-num px-2.5 py-2.5 text-right">{p.baseStats?.atk ?? '—'}</td>
-                      <td className="lg-num px-2.5 py-2.5 text-right">{p.baseStats?.def ?? '—'}</td>
-                      <td className="lg-num px-2.5 py-2.5 text-right">{p.baseStats?.spa ?? '—'}</td>
-                      <td className="lg-num px-2.5 py-2.5 text-right">{p.baseStats?.spd ?? '—'}</td>
-                      <td className="lg-num px-2.5 py-2.5 text-right">{p.baseStats?.spe ?? '—'}</td>
+                      <td className="lg-num px-2.5 py-2.5 text-right">{entry.baseStats?.hp ?? '—'}</td>
+                      <td className="lg-num px-2.5 py-2.5 text-right">{entry.baseStats?.atk ?? '—'}</td>
+                      <td className="lg-num px-2.5 py-2.5 text-right">{entry.baseStats?.def ?? '—'}</td>
+                      <td className="lg-num px-2.5 py-2.5 text-right">{entry.baseStats?.spa ?? '—'}</td>
+                      <td className="lg-num px-2.5 py-2.5 text-right">{entry.baseStats?.spd ?? '—'}</td>
+                      <td className="lg-num px-2.5 py-2.5 text-right">{entry.baseStats?.spe ?? '—'}</td>
                       <td
                         className="px-4 py-2.5 text-right"
                         onClick={(e) => e.stopPropagation()}
@@ -920,8 +1505,8 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                         <div className="inline-flex items-center gap-1.5">
                           <TableActionTipButton
                             label={isCaught ? '取消收服' : '标记收服'}
-                            ariaLabel={isCaught ? `取消收服 ${p.nameZh}` : `标记收服 ${p.nameZh}`}
-                            onClick={() => toggleCaught(p.id)}
+                            ariaLabel={isCaught ? `取消收服 ${entry.nameZh}` : `标记收服 ${entry.nameZh}`}
+                            onClick={() => toggleCaught(entry.id)}
                             activeClassName={
                               isCaught ? 'text-emerald-600 dark:text-emerald-400' : 'text-[var(--dex-text-muted)]'
                             }
@@ -930,8 +1515,8 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                           </TableActionTipButton>
                           <TableActionTipButton
                             label={isFav ? '取消收藏' : '加入收藏'}
-                            ariaLabel={isFav ? `取消收藏 ${p.nameZh}` : `收藏 ${p.nameZh}`}
-                            onClick={() => toggleFavorite(p.id)}
+                            ariaLabel={isFav ? `取消收藏 ${entry.nameZh}` : `收藏 ${entry.nameZh}`}
+                            onClick={() => toggleFavorite(entry.id)}
                             activeClassName={
                               isFav ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--dex-text-muted)]'
                             }
@@ -940,9 +1525,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                           </TableActionTipButton>
                           <TableActionTipButton
                             label={inCompare ? '移出对比' : '加入对比'}
-                            ariaLabel={inCompare ? `移除对比 ${p.nameZh}` : `加入对比 ${p.nameZh}`}
+                            ariaLabel={inCompare ? `移除对比 ${entry.nameZh}` : `加入对比 ${entry.nameZh}`}
                             align="right"
-                            onClick={() => handleCompareToggle(p)}
+                            onClick={() => handleCompareToggle(entry)}
                             activeClassName={
                               inCompare ? 'text-amber-600 dark:text-amber-400' : 'text-[var(--dex-text-muted)]'
                             }
@@ -961,7 +1546,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
       )}
 
       {/* 分页控件（GlassButtonGroup 共享一体玻璃，内部仅用 Item / Separator） */}
-      {filteredItems.length > PAGE_SIZE && (
+      {filteredEntries.length > PAGE_SIZE && (
         <nav
           ref={pagePickerRef}
           aria-label="图鉴分页"

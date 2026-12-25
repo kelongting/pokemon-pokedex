@@ -536,6 +536,189 @@ def main() -> int:
         _assert("1" in ep_data and "133" in ep_data, f"egg-parents.json 含妙蛙种子(#1)与伊布(#133): #1键={len(ep_data.get('1', {}))}, #133键={len(ep_data.get('133', {}))}")
         print(f"  egg-parents.json 体积={egg_parents_path.stat().st_size / 1024:.1f} KB")
 
+    # 校验总索引多形态升级契约与源头数据回归断言
+    print("-" * 68)
+    print("总索引多形态契约与源头修复回归断言:")
+    idx_by_id = {it["id"]: it for it in index_data}
+    valid_ab_set = set(ab_map.keys())
+    trad_form_re = re.compile(r"[凱陣曉紋晝檔貪飄捨鋒銳腦鰻爭緊癒凍恆淨艷術]")
+    valid_form_kinds = {"mega", "gmax", "primal", "regional", "form"}
+
+    # 1. 红线：严禁包含 isFinalEvo
+    has_final_evo = [
+        it["id"] for it in index_data
+        if "isFinalEvo" in it or any("isFinalEvo" in f for f in it.get("forms", []))
+    ]
+    _assert(len(has_final_evo) == 0, f"pokedex-index.json 不含 isFinalEvo 字段, 命中={has_final_evo[:5]}")
+
+    # 2. 1025 物种 + 224 多形态物种 + 292 额外形态契约完整性、无繁体/无未知特性
+    idx_multi_cnt = 0
+    idx_extra_forms_cnt = 0
+    bad_idx_schema: list[str] = []
+    bad_ab_refs: list[str] = []
+    unknown_ab_hits: list[str] = []
+    trad_name_hits: list[str] = []
+    tag_mega_mismatch: list[str] = []
+
+    for it in index_data:
+        pid = it["id"]
+        d = _load(it["paddedId"])
+        d_forms = d.get("forms") or []
+        ab_det = it.get("abilitiesDetail")
+        if not isinstance(ab_det, dict) or not isinstance(ab_det.get("normal"), list) or not isinstance(ab_det.get("hidden"), list):
+            bad_idx_schema.append(f"#{pid} 缺 abilitiesDetail")
+        else:
+            expected_flat = []
+            for a in (*ab_det["normal"], *ab_det["hidden"]):
+                if a not in expected_flat:
+                    expected_flat.append(a)
+            if it.get("abilities") != expected_flat:
+                bad_idx_schema.append(f"#{pid} abilities != abilitiesDetail 展平")
+            for a in expected_flat:
+                if a == "未知":
+                    unknown_ab_hits.append(f"#{pid}:default")
+                elif valid_ab_set and a not in valid_ab_set:
+                    bad_ab_refs.append(f"#{pid}:default:{a}")
+
+        # 核查 defaultFormName
+        def_fname = d_forms[0]["name"] if d_forms else it["nameZh"]
+        if def_fname != it["nameZh"]:
+            if it.get("defaultFormName") != def_fname:
+                bad_idx_schema.append(f"#{pid} defaultFormName={it.get('defaultFormName')!r} != {def_fname!r}")
+        elif "defaultFormName" in it:
+            bad_idx_schema.append(f"#{pid} 多余 defaultFormName")
+
+        # 核查 forms 摘要
+        idx_forms = it.get("forms")
+        if len(d_forms) > 1:
+            idx_multi_cnt += 1
+            if not isinstance(idx_forms, list) or len(idx_forms) != len(d_forms) - 1:
+                bad_idx_schema.append(f"#{pid} forms 数量不符")
+            else:
+                idx_extra_forms_cnt += len(idx_forms)
+                for f in idx_forms:
+                    fk = f.get("key")
+                    if not fk or fk == "default" or f.get("kind") not in valid_form_kinds:
+                        bad_idx_schema.append(f"#{pid}:{fk} 非法 key/kind")
+                    if not f.get("types") or not isinstance(f.get("baseStats"), dict) or f["baseStats"].get("total", 0) <= 0:
+                        bad_idx_schema.append(f"#{pid}:{fk} 缺 types/baseStats")
+                    fab = f.get("abilities")
+                    if not isinstance(fab, dict) or not isinstance(fab.get("normal"), list) or not isinstance(fab.get("hidden"), list):
+                        bad_idx_schema.append(f"#{pid}:{fk} 缺 abilities 分组")
+                    else:
+                        for a in (*fab["normal"], *fab["hidden"]):
+                            if a == "未知":
+                                unknown_ab_hits.append(f"#{pid}:{fk}")
+                            elif valid_ab_set and a not in valid_ab_set:
+                                bad_ab_refs.append(f"#{pid}:{fk}:{a}")
+                    if trad_form_re.search(f.get("name", "")):
+                        trad_name_hits.append(f"#{pid}:{fk}:{f.get('name')}")
+        else:
+            if idx_forms is not None:
+                bad_idx_schema.append(f"#{pid} 单形态不应含 forms")
+
+        for df in d_forms:
+            if trad_form_re.search(df.get("name", "")):
+                trad_name_hits.append(f"detail#{pid}:{df['key']}:{df['name']}")
+            for a in df.get("abilitiesDetail", []):
+                an = a.get("name", "")
+                if an == "未知":
+                    unknown_ab_hits.append(f"detail#{pid}:{df['key']}")
+                elif valid_ab_set and an not in valid_ab_set:
+                    bad_ab_refs.append(f"detail#{pid}:{df['key']}:{an}")
+
+        has_mega = any(df.get("kind") == "mega" for df in d_forms)
+        if has_mega != ("有超级进化" in it.get("tags", [])):
+            tag_mega_mismatch.append(f"#{pid} {it['nameZh']}")
+
+    _assert(len(bad_idx_schema) == 0, f"pokedex-index.json 新契约字段完整 (多形态物种={idx_multi_cnt}, 额外形态={idx_extra_forms_cnt}), 异常={bad_idx_schema[:5]}")
+    _assert(idx_multi_cnt == 224 and idx_extra_forms_cnt == 292, f"多形态计数准确: 224 物种 / 292 额外形态 (实际 {idx_multi_cnt}/{idx_extra_forms_cnt})")
+    _assert(len(unknown_ab_hits) == 0, f"全库无 '未知' 占位特性进入索引与详情, 命中={unknown_ab_hits[:5]}")
+    _assert(len(bad_ab_refs) == 0, f"全库特性名 100% 简体归一化并匹配 abilities.json, 异常={bad_ab_refs[:8]}")
+    _assert(len(trad_name_hits) == 0, f"全库形态名无繁体残留, 异常={trad_name_hits[:8]}")
+    _assert(len(tag_mega_mismatch) == 0 and "有超级进化" not in idx_by_id[382]["tags"] and "有超级进化" not in idx_by_id[383]["tags"], f"标签 '有超级进化' 与实测 Mega 形态 100% 一致（已移除 #382/#383 误标）, 异常={tag_mega_mismatch[:5]}")
+
+    # 3. abilities.json 0 持有者特性仅限 #76 杂音（鲜艳之躯/鳗鳗高升已恢复）
+    if abilities_path.exists():
+        zero_holder_names = [a["nameZh"] for a in json.loads(abilities_path.read_text(encoding="utf-8")) if not a.get("holders")]
+        _assert(
+            zero_holder_names == ["杂音"],
+            f"abilities.json 无持有者特性仅限 ['杂音']（鲜艳之躯={len(ab_map.get('鲜艳之躯', {}).get('holders', []))}人, 鳗鳗高升={len(ab_map.get('鳗鳗高升', {}).get('holders', []))}人）, 实际={zero_holder_names}",
+        )
+
+    # 4. 13 处 baseStatsIndex 与 #710/#711 顶层 baseStats 精准回归断言
+    def _form_stats(pid_int: int, fkey: str) -> dict:
+        if fkey == "default":
+            return idx_by_id[pid_int]["baseStats"]
+        return next(f["baseStats"] for f in idx_by_id[pid_int].get("forms", []) if f["key"] == fkey)
+
+    bs_regression_checks = [
+        (133, "starter", {"total": 435}),
+        (359, "mega-z", {"atk": 154, "spe": 151, "total": 565}),
+        (382, "primal", {"total": 770}),
+        (383, "primal", {"total": 770}),
+        (445, "mega-z", {"spa": 141, "spe": 151, "total": 700}),
+        (448, "mega-z", {"spa": 164, "spe": 151, "total": 625}),
+        (555, "galar-standard", {"atk": 140, "spe": 95, "total": 480}),
+        (658, "battle-bond", {"total": 640}),
+        (681, "blade", {"atk": 140, "def": 50, "total": 500}),
+        (710, "default", {"hp": 49, "spe": 51, "total": 335}),
+        (711, "default", {"hp": 65, "atk": 90, "spe": 84, "total": 494}),
+        (800, "dawn", {"spa": 157, "total": 680}),
+        (875, "noice", {"def": 70, "spe": 130, "total": 470}),
+    ]
+    bad_bs_reg = []
+    for pid_int, fkey, expect in bs_regression_checks:
+        got = _form_stats(pid_int, fkey)
+        if not all(got.get(k) == v for k, v in expect.items()):
+            bad_bs_reg.append(f"#{pid_int}:{fkey} got={got} expect={expect}")
+    _assert(len(bad_bs_reg) == 0, f"13 处多形态种族值回归校验 100% 通过 (含 Z-Mega/伽勒尔达摩狒狒/南瓜精中颗种), 异常={bad_bs_reg[:5]}")
+
+    # 5. 全库 1025/1025 属性相克表覆盖（含 #0408 头盖龙）与多形态 typeEffIndex 精准匹配校验
+    _assert(present["typeEffectiveness"] == EXPECTED_TOTAL, f"属性相克表全覆盖 1025/1025 (含 #0408 头盖龙), 实际={present['typeEffectiveness']}")
+    te_chart = {
+        "一般": {"岩石": 0.5, "幽灵": 0.0, "钢": 0.5},
+        "火": {"火": 0.5, "水": 0.5, "草": 2.0, "冰": 2.0, "虫": 2.0, "岩石": 0.5, "龙": 0.5, "钢": 2.0},
+        "水": {"火": 2.0, "水": 0.5, "草": 0.5, "地面": 2.0, "岩石": 2.0, "龙": 0.5},
+        "电": {"水": 2.0, "电": 0.5, "草": 0.5, "地面": 0.0, "飞行": 2.0, "龙": 0.5},
+        "草": {"火": 0.5, "水": 2.0, "草": 0.5, "毒": 0.5, "地面": 2.0, "飞行": 0.5, "虫": 0.5, "岩石": 2.0, "龙": 0.5, "钢": 0.5},
+        "冰": {"火": 0.5, "水": 0.5, "草": 2.0, "冰": 0.5, "地面": 2.0, "飞行": 2.0, "龙": 2.0, "钢": 0.5},
+        "格斗": {"一般": 2.0, "冰": 2.0, "毒": 0.5, "飞行": 0.5, "超能力": 0.5, "虫": 0.5, "岩石": 2.0, "幽灵": 0.0, "恶": 2.0, "钢": 2.0, "妖精": 0.5},
+        "毒": {"草": 2.0, "毒": 0.5, "地面": 0.5, "岩石": 0.5, "幽灵": 0.5, "钢": 0.0, "妖精": 2.0},
+        "地面": {"火": 2.0, "电": 2.0, "草": 0.5, "毒": 2.0, "飞行": 0.0, "虫": 0.5, "岩石": 2.0, "钢": 2.0},
+        "飞行": {"电": 0.5, "草": 2.0, "格斗": 2.0, "虫": 2.0, "岩石": 0.5, "钢": 0.5},
+        "超能力": {"格斗": 2.0, "毒": 2.0, "超能力": 0.5, "恶": 0.0, "钢": 0.5},
+        "虫": {"火": 0.5, "草": 2.0, "格斗": 0.5, "毒": 0.5, "飞行": 0.5, "超能力": 2.0, "幽灵": 0.5, "恶": 2.0, "钢": 0.5, "妖精": 0.5},
+        "岩石": {"火": 2.0, "冰": 2.0, "格斗": 0.5, "地面": 0.5, "飞行": 2.0, "虫": 2.0, "钢": 0.5},
+        "幽灵": {"一般": 0.0, "超能力": 2.0, "幽灵": 2.0, "恶": 0.5},
+        "龙": {"龙": 2.0, "钢": 0.5, "妖精": 0.0},
+        "恶": {"格斗": 0.5, "超能力": 2.0, "幽灵": 2.0, "恶": 0.5, "妖精": 0.5},
+        "钢": {"火": 0.5, "水": 0.5, "电": 0.5, "冰": 2.0, "岩石": 2.0, "钢": 0.5, "妖精": 2.0},
+        "妖精": {"火": 0.5, "格斗": 2.0, "毒": 0.5, "龙": 2.0, "恶": 2.0, "钢": 0.5},
+    }
+    bad_te_idx = []
+    for it in index_data:
+        d = _load(it["paddedId"])
+        te_sets = d.get("battle", {}).get("typeEffectivenessSets", [])
+        for df in d.get("forms", []):
+            ti = df.get("typeEffIndex", 0)
+            if not (0 <= ti < len(te_sets)):
+                bad_te_idx.append(f"#{it['id']}:{df['key']} out-of-range")
+                continue
+            exp = {atk: (te_chart[atk].get(df["types"][0], 1.0) * (te_chart[atk].get(df["types"][1], 1.0) if len(df["types"]) > 1 else 1.0)) for atk in te_chart}
+            if te_sets[ti].get("multipliers") != exp:
+                bad_te_idx.append(f"#{it['id']}:{df['key']} ({df['types']}) -> {te_sets[ti].get('label')}")
+    _assert(len(bad_te_idx) == 0, f"全部 1,317 形态 typeEffIndex 与标准 18x18 属性相克表 100% 匹配, 异常={bad_te_idx[:6]}")
+
+    # 6. 喷火龙 / 六尾特性不再混杂断言
+    _assert(
+        idx_by_id[6]["abilities"] == ["猛火", "太阳之力"]
+        and idx_by_id[6]["abilitiesDetail"] == {"normal": ["猛火"], "hidden": ["太阳之力"]}
+        and idx_by_id[37]["abilities"] == ["引火", "日照"]
+        and idx_by_id[37]["abilitiesDetail"] == {"normal": ["引火"], "hidden": ["日照"]},
+        f"总索引特性按形态严格解耦: 喷火龙={idx_by_id[6]['abilitiesDetail']}, 六尾={idx_by_id[37]['abilitiesDetail']}",
+    )
+
     print("=" * 68)
     if errors:
         print("校验结果: FAIL")

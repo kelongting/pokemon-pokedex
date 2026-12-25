@@ -4,6 +4,10 @@ import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTheme } from '@/hooks/useTheme'
 import { ERA_ACTIVE_TYPES } from '@/lib/battleEngine'
+import {
+  expandSearchQueryVariants,
+  normalizePokemonSearchText,
+} from '@/lib/pokemonSearch'
 import { ALL_TYPES, getTypeStyle } from '@/lib/typeColors'
 import type { BattleRosterEntry, TypeChartEra } from '@/types/battle'
 import type { PokemonTypeZh } from '@/types/pokemon'
@@ -24,11 +28,54 @@ interface TypePickerBarProps {
   onSelectTeraType: (type: PokemonTypeZh | null) => void
 }
 
+const REGIONAL_KEY_PREFIXES: Array<{ key: string; zh: string }> = [
+  { key: 'alola', zh: '阿罗拉' },
+  { key: 'galar', zh: '伽勒尔' },
+  { key: 'hisui', zh: '洗翠' },
+  { key: 'paldea', zh: '帕底亚' },
+]
+
 function getDisplayName(entry: BattleRosterEntry): string {
   if (entry.isDefault || !entry.formName || entry.formName === entry.speciesName) {
     return entry.speciesName
   }
   return entry.formName
+}
+
+function buildEntrySearchNames(entry: BattleRosterEntry): {
+  speciesNorm: string
+  formNames: string[]
+  typesNorm: string[]
+} {
+  const speciesNorm = normalizePokemonSearchText(entry.speciesName)
+  const formNorm = normalizePokemonSearchText(entry.formName)
+  const names = new Set<string>()
+  if (formNorm) names.add(formNorm)
+  if (!entry.isDefault && formNorm) {
+    if (speciesNorm && !formNorm.includes(speciesNorm)) {
+      names.add(`${speciesNorm}${formNorm}`)
+      names.add(`${formNorm}${speciesNorm}`)
+    }
+    const stripped = formNorm.replace(/(?:的样子|形态)$/g, '')
+    if (stripped && stripped !== formNorm) {
+      names.add(stripped)
+      if (speciesNorm && !stripped.includes(speciesNorm)) {
+        names.add(`${stripped}${speciesNorm}`)
+        names.add(`${speciesNorm}${stripped}`)
+      }
+    }
+    for (const { key, zh } of REGIONAL_KEY_PREFIXES) {
+      if (entry.formKey === key || entry.formKey.startsWith(`${key}-`)) {
+        names.add(`${zh}${speciesNorm}`)
+        names.add(`${speciesNorm}${zh}`)
+      }
+    }
+  }
+  return {
+    speciesNorm,
+    formNames: Array.from(names),
+    typesNorm: entry.types.map((t) => normalizePokemonSearchText(t)).filter(Boolean),
+  }
 }
 
 export function TypePickerBar({
@@ -63,43 +110,82 @@ export function TypePickerBar({
     return () => document.removeEventListener('mousedown', onPointerDown)
   }, [])
 
+  const indexedRoster = useMemo(
+    () =>
+      roster.map((entry) => ({
+        entry,
+        ...buildEntrySearchNames(entry),
+        idStr: String(entry.id),
+        padded: String(entry.id).padStart(4, '0'),
+      })),
+    [roster],
+  )
+
   const searchResults = useMemo(() => {
-    const q = searchText.trim().toLowerCase()
-    const qDigits = q.replace(/^#/, '')
-    if (!q) return []
+    const trimmed = searchText.trim()
+    if (!trimmed) return []
 
-    const exact: BattleRosterEntry[] = []
-    const starts: BattleRosterEntry[] = []
-    const contains: BattleRosterEntry[] = []
+    const variants = expandSearchQueryVariants(trimmed)
+    const qLower = trimmed.toLowerCase()
+    const qDigits = qLower.replace(/^#/, '')
+    const isPureDigits = /^\d+$/.test(qDigits)
 
-    for (const entry of roster) {
-      const sp = entry.speciesName.toLowerCase()
-      const fm = entry.formName.toLowerCase()
-      const idStr = String(entry.id)
-      const padded = idStr.padStart(4, '0')
-      const isMatch =
-        sp === q || fm === q || idStr === qDigits || padded === qDigits
-      if (isMatch) {
-        if (entry.isDefault) exact.unshift(entry)
-        else exact.push(entry)
-      } else if (
-        sp.startsWith(q) ||
-        fm.startsWith(q) ||
-        (qDigits.length > 0 && (padded.startsWith(qDigits) || idStr.startsWith(qDigits)))
-      ) {
-        if (entry.isDefault) starts.unshift(entry)
-        else starts.push(entry)
-      } else if (
-        sp.includes(q) ||
-        fm.includes(q) ||
-        entry.types.some((t) => t.includes(q))
-      ) {
-        contains.push(entry)
+    const scored: Array<{ entry: BattleRosterEntry; score: number }> = []
+
+    for (const row of indexedRoster) {
+      const { entry, speciesNorm, formNames, typesNorm, idStr, padded } = row
+      let best = Number.POSITIVE_INFINITY
+
+      if (qDigits) {
+        if (idStr === qDigits || padded === qDigits) {
+          best = Math.min(best, entry.isDefault ? 1 : 4)
+        } else if (isPureDigits && (padded.startsWith(qDigits) || idStr.startsWith(qDigits))) {
+          best = Math.min(best, entry.isDefault ? 12 : 16)
+        }
+      }
+
+      for (const v of variants) {
+        if (!v) continue
+        if (speciesNorm === v) {
+          best = Math.min(best, entry.isDefault ? 1 : 6)
+        } else if (speciesNorm.startsWith(v)) {
+          best = Math.min(best, entry.isDefault ? 10 : 15)
+        } else if (speciesNorm.includes(v)) {
+          best = Math.min(best, entry.isDefault ? 22 : 27)
+        }
+
+        if (!entry.isDefault) {
+          for (const fn of formNames) {
+            if (fn === v) {
+              best = Math.min(best, 0.5)
+            } else if (fn.startsWith(v)) {
+              best = Math.min(best, 3)
+            } else if (fn.includes(v)) {
+              const onlySpeciesHit = speciesNorm.includes(v)
+              best = Math.min(best, onlySpeciesHit ? 26 : 8)
+            }
+          }
+        }
+
+        if (typesNorm.some((t) => t === v || t.includes(v))) {
+          best = Math.min(best, entry.isDefault ? 30 : 34)
+        }
+      }
+
+      if (Number.isFinite(best)) {
+        scored.push({ entry, score: best })
       }
     }
 
-    return [...exact, ...starts, ...contains].slice(0, 12)
-  }, [roster, searchText])
+    scored.sort((a, b) => {
+      if (a.score !== b.score) return a.score - b.score
+      if (a.entry.id !== b.entry.id) return a.entry.id - b.entry.id
+      if (a.entry.isDefault !== b.entry.isDefault) return a.entry.isDefault ? -1 : 1
+      return a.entry.formKey.localeCompare(b.entry.formKey)
+    })
+
+    return scored.slice(0, 12).map((s) => s.entry)
+  }, [indexedRoster, searchText])
 
   return (
     <section
@@ -129,7 +215,7 @@ export function TypePickerBar({
                   setDropdownOpen(false)
                 }
               }}
-              placeholder="搜宝可梦自动填属性（如 烈咬陆鲨 / 445）"
+              placeholder="搜宝可梦 / 形态自动填属性（如 超级喷火龙 X / 445）"
               aria-label="搜索宝可梦并自动填入属性"
               className="min-w-0 flex-1 bg-transparent text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)]"
             />

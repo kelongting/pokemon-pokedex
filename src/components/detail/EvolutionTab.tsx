@@ -4,12 +4,19 @@ import { ArrowDown, ArrowRight, Check, GitBranch, Layers } from 'lucide-react'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
+import { usePokedexIndex } from '@/hooks/usePokedexData'
 import { padPokemonId } from '@/lib/dataLoader'
+import {
+  buildFormDetailUrl,
+  findSpeciesFormByName,
+  normalizePokemonSearchText,
+} from '@/lib/pokemonSearch'
 import type {
   PokemonDetail,
   PokemonEvolutionNode,
   PokemonFormKind,
   PokemonFormProfile,
+  PokemonIndexItem,
 } from '@/types/pokemon'
 
 interface EvolutionTabProps {
@@ -17,6 +24,25 @@ interface EvolutionTabProps {
   forms: PokemonFormProfile[]
   activeForm: PokemonFormProfile
   onSelectForm: (formKey: string) => void
+}
+
+const EVOLUTION_NODE_ALIAS_IDS: Record<string, number> = {
+  迭失棺: 563,
+  迭失板: 867,
+  仆斩将军: 983,
+  厄鬼椪: 1017,
+}
+
+function resolveNodeTargetId(
+  node: PokemonEvolutionNode,
+  indexByNormName: Map<string, PokemonIndexItem>,
+): number | undefined {
+  if (typeof node.targetId === 'number' && Number.isInteger(node.targetId) && node.targetId > 0) {
+    return node.targetId
+  }
+  const norm = normalizePokemonSearchText(node.name)
+  if (!norm) return undefined
+  return indexByNormName.get(norm)?.id ?? EVOLUTION_NODE_ALIAS_IDS[norm]
 }
 
 function safePad(id: number | undefined): string | null {
@@ -69,6 +95,115 @@ function getFormKindMeta(kind: PokemonFormKind): { label: string; className: str
   }
 }
 
+function matchLocalProfileForm(
+  forms: PokemonFormProfile[],
+  rawFormName: string,
+): PokemonFormProfile | null {
+  const normTarget = normalizePokemonSearchText(rawFormName)
+  if (!normTarget) return null
+  const stripped = normTarget.replace(/(?:的样子|形态)$/g, '')
+
+  for (const f of forms) {
+    const nf = normalizePokemonSearchText(f.name)
+    if (nf && nf === normTarget) return f
+  }
+
+  const regionalPrefixes: Array<{ key: string; zh: string }> = [
+    { key: 'alola', zh: '阿罗拉' },
+    { key: 'galar', zh: '伽勒尔' },
+    { key: 'hisui', zh: '洗翠' },
+    { key: 'paldea', zh: '帕底亚' },
+  ]
+  for (const { key, zh } of regionalPrefixes) {
+    if (normTarget.includes(zh)) {
+      const hit = forms.find(
+        (f) =>
+          f.key === key ||
+          f.key.startsWith(`${key}-`) ||
+          normalizePokemonSearchText(f.name).includes(zh),
+      )
+      if (hit) return hit
+    }
+  }
+
+  for (const f of forms) {
+    const nf = normalizePokemonSearchText(f.name)
+    if (!nf) continue
+    if (
+      nf.includes(normTarget) ||
+      normTarget.includes(nf) ||
+      (stripped && nf.includes(stripped))
+    ) {
+      return f
+    }
+  }
+  return null
+}
+
+function resolveEvolutionNodeForm(
+  node: PokemonEvolutionNode,
+  resolvedTargetId: number | undefined,
+  detail: PokemonDetail,
+  forms: PokemonFormProfile[],
+  targetIndex: PokemonIndexItem | undefined,
+): {
+  mediaId: number | undefined
+  formKey: string | undefined
+  isDefaultForm: boolean
+} {
+  const rawForm = node.form?.trim()
+  const defaultFormKey = forms[0]?.key ?? 'default'
+
+  if (!rawForm) {
+    return {
+      mediaId: resolvedTargetId,
+      formKey: undefined,
+      isDefaultForm: true,
+    }
+  }
+
+  // 当前物种节点优先对照详情页完整 forms 列表
+  if (resolvedTargetId === detail.id && forms.length > 0) {
+    const localHit = matchLocalProfileForm(forms, rawForm)
+    if (localHit) {
+      const isDefault = localHit.key === defaultFormKey || localHit.key === 'default'
+      return {
+        mediaId: localHit.mediaId || detail.id,
+        formKey: isDefault ? undefined : localHit.key,
+        isDefaultForm: isDefault,
+      }
+    }
+  }
+
+  // 其他物种（或本地兜底）：通过总索引 forms 匹配形态 mediaId 与 formKey
+  if (targetIndex) {
+    if (
+      targetIndex.defaultFormName &&
+      normalizePokemonSearchText(targetIndex.defaultFormName) === normalizePokemonSearchText(rawForm)
+    ) {
+      return {
+        mediaId: targetIndex.id,
+        formKey: undefined,
+        isDefaultForm: true,
+      }
+    }
+    const matched = findSpeciesFormByName(targetIndex, rawForm)
+    if (matched) {
+      return {
+        mediaId: matched.mediaId,
+        formKey: matched.isDefault ? undefined : matched.formKey,
+        isDefaultForm: matched.isDefault,
+      }
+    }
+  }
+
+  return {
+    mediaId: resolvedTargetId,
+    formKey: undefined,
+    isDefaultForm: true,
+  }
+}
+
 export function EvolutionTab({
   detail,
   forms,
@@ -77,8 +212,30 @@ export function EvolutionTab({
 }: EvolutionTabProps) {
   const location = useLocation()
   const { openAbility } = useAbilityDialog()
+  const { items: indexItems } = usePokedexIndex()
   const nodes = detail.evolution?.nodes ?? []
   const note = detail.evolution?.note?.trim() ?? ''
+  const defaultFormKey = forms[0]?.key ?? 'default'
+
+  const { indexById, indexByNormName } = useMemo(() => {
+    const byId = new Map<number, PokemonIndexItem>()
+    const byName = new Map<string, PokemonIndexItem>()
+    for (const item of indexItems) {
+      byId.set(item.id, item)
+      const norm = normalizePokemonSearchText(item.nameZh)
+      if (norm && !byName.has(norm)) byName.set(norm, item)
+    }
+    return { indexById: byId, indexByNormName: byName }
+  }, [indexItems])
+
+  const currentSpeciesNodeCount = useMemo(() => {
+    let count = 0
+    for (const node of nodes) {
+      const tid = resolveNodeTargetId(node, indexByNormName)
+      if (tid === detail.id) count += 1
+    }
+    return count
+  }, [nodes, detail.id, indexByNormName])
 
   const stages = useMemo(() => {
     const map = new Map<number, PokemonEvolutionNode[]>()
@@ -136,13 +293,29 @@ export function EvolutionTab({
                       阶段 {stageIdx + 1}
                     </div>
                     {stageNodes.map((node, nodeIdx) => {
-                      const padded = safePad(node.targetId)
-                      const isCurrent = node.targetId === detail.id
+                      const resolvedTargetId = resolveNodeTargetId(node, indexByNormName)
+                      const targetIndex = resolvedTargetId ? indexById.get(resolvedTargetId) : undefined
+                      const nodeForm = resolveEvolutionNodeForm(
+                        node,
+                        resolvedTargetId,
+                        detail,
+                        forms,
+                        targetIndex,
+                      )
+                      const padded = safePad(resolvedTargetId)
+                      const isCurrentSpecies = resolvedTargetId === detail.id
+                      const isCurrent =
+                        isCurrentSpecies &&
+                        (currentSpeciesNodeCount <= 1 ||
+                          (nodeForm.isDefaultForm
+                            ? activeForm.key === defaultFormKey
+                            : activeForm.key === nodeForm.formKey))
+                      const canSwitchLocalForm = isCurrentSpecies && !isCurrent && forms.length > 1
                       const cardClass = `group flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition-colors ${
                         isCurrent
                           ? 'border-red-500 bg-red-50/70 dark:border-red-400 dark:bg-red-950/35'
-                          : padded
-                            ? 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] hover:border-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500'
+                          : padded || canSwitchLocalForm
+                            ? 'cursor-pointer border-[var(--dex-border)] bg-[var(--dex-panel-bg)] hover:border-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500'
                             : 'border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80'
                       }`
 
@@ -155,12 +328,13 @@ export function EvolutionTab({
                           )}
 
                           <div className="relative size-20 shrink-0">
-                            {node.targetId ? (
+                            {nodeForm.mediaId ? (
                               <MediaImage
-                                id={node.targetId}
+                                id={nodeForm.mediaId}
+                                fallbackId={resolvedTargetId}
                                 variant="artwork"
                                 fallbackVariant="home"
-                                alt={node.name}
+                                alt={node.form ? `${node.name}（${node.form}）` : node.name}
                                 className="size-full"
                               />
                             ) : (
@@ -203,11 +377,23 @@ export function EvolutionTab({
                         </>
                       )
 
-                      if (padded && !isCurrent) {
+                      if (canSwitchLocalForm) {
+                        return (
+                          <button
+                            key={`${node.name}-${node.form ?? ''}-${nodeIdx}`}
+                            type="button"
+                            onClick={() => onSelectForm(nodeForm.formKey ?? defaultFormKey)}
+                            className={cardClass}
+                          >
+                            {inner}
+                          </button>
+                        )
+                      }
+                      if (padded && !isCurrentSpecies) {
                         return (
                           <Link
                             key={`${node.name}-${node.form ?? ''}-${nodeIdx}`}
-                            to={`/pokemon/${padded}`}
+                            to={buildFormDetailUrl(padded, nodeForm.formKey)}
                             state={location.state}
                             className={cardClass}
                           >

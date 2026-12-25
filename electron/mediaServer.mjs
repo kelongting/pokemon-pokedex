@@ -377,13 +377,16 @@ export async function startMediaServer({
         const contentType = detectStaticContentType(targetFile)
         const isHtml = path.extname(targetFile).toLowerCase() === '.html'
         const isHashedAsset = relativePath.startsWith('assets/') || relativePath.startsWith('assets\\')
+        const isDataJson =
+          (relativePath.startsWith('data/') || relativePath.startsWith('data\\')) &&
+          path.extname(targetFile).toLowerCase() === '.json'
 
         res.statusCode = 200
         res.setHeader('Content-Type', contentType)
         res.setHeader('Content-Length', String(stat.size))
         res.setHeader(
           'Cache-Control',
-          isHtml
+          isHtml || isDataJson
             ? 'no-cache'
             : isHashedAsset
               ? 'public, max-age=31536000, immutable'

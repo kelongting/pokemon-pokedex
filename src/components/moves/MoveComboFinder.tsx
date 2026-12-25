@@ -31,6 +31,7 @@ import {
   queryMoveCombo,
   type ComboSlotQuery,
 } from '@/lib/moveLookup'
+import { buildFormDetailUrl, matchTextNormalized } from '@/lib/pokemonSearch'
 import {
   collectSortedAbilities,
   collectSortedEggGroups,
@@ -364,10 +365,7 @@ function AbilityPickerField({
   const filtered = useMemo(() => {
     const q = query.trim()
     if (!q) return abilities.slice(0, 48)
-    const normQ = normalizeZhKey(q)
-    return abilities
-      .filter((ab) => ab.includes(q) || (normQ && normalizeZhKey(ab).includes(normQ)))
-      .slice(0, 48)
+    return abilities.filter((ab) => matchTextNormalized(ab, q)).slice(0, 48)
   }, [abilities, query])
 
   const isFiltered = Boolean(value)
@@ -518,7 +516,7 @@ export function MoveComboFinder({
 }: MoveComboFinderProps) {
   const navigate = useNavigate()
   const location = useLocation()
-  const { caughtSet, compareSet, toggleCompare } = useTrainerProgress()
+  const { caughtSet, compareEntrySet, toggleCompare } = useTrainerProgress()
 
   const [openPickerSlotId, setOpenPickerSlotId] = useState<string | null>(null)
   const [activePresetHint, setActivePresetHint] = useState<string | null>(null)
@@ -697,24 +695,33 @@ export function MoveComboFinder({
     if (openPickerSlotId === slotId) setOpenPickerSlotId(null)
   }
 
-  const handleCompareClick = (e: React.MouseEvent, item: { id: number; nameZh: string }) => {
+  const handleCompareClick = (
+    e: React.MouseEvent,
+    item: { id: number; nameZh: string; formKey?: string; formName?: string },
+  ) => {
     e.stopPropagation()
-    const res = toggleCompare(item.id)
+    const normFormKey = item.formKey && item.formKey !== 'default' ? item.formKey : null
+    const displayLabel =
+      item.formName && normFormKey
+        ? item.formName.includes(item.nameZh)
+          ? item.formName
+          : `${item.nameZh}（${item.formName}）`
+        : item.nameZh
+    const res = toggleCompare(item.id, normFormKey)
     if (!res.added) {
-      toast.info(`已将「${item.nameZh}」移出对比`)
+      toast.info(`已将「${displayLabel}」移出对比`)
       return
     }
     if (res.replacedId) {
       const oldName = indexMap.get(res.replacedId)?.nameZh ?? `#${String(res.replacedId).padStart(4, '0')}`
-      toast.info(`对比名单已满 2 只，已用「${item.nameZh}」替换「${oldName}」`)
+      toast.info(`对比名单已满 2 只，已用「${displayLabel}」替换「${oldName}」`)
     } else {
-      toast.success(`已将「${item.nameZh}」加入对比（${res.compareIds.length}/2）`)
+      toast.success(`已将「${displayLabel}」加入对比（${res.compareIds.length}/2）`)
     }
   }
 
   const navigateToDetail = (paddedId: string, formKey?: string) => {
-    const queryStr = formKey ? `?form=${encodeURIComponent(formKey)}` : ''
-    navigate(`/pokemon/${paddedId}${queryStr}`, {
+    navigate(buildFormDetailUrl(paddedId, formKey), {
       state: { backTo, backLabel: '返回招式工坊' },
     })
   }
@@ -1528,7 +1535,9 @@ export function MoveComboFinder({
               <>
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
                   {shownMatches.map((match) => {
-                    const inCompare = compareSet.has(match.id)
+                    const normFormKey =
+                      match.formKey && match.formKey !== 'default' ? match.formKey : 'default'
+                    const inCompare = compareEntrySet.has(`${match.id}:${normFormKey}`)
                     const isCaught = caughtSet.has(match.id)
                     const glow = getTypeStyle(match.types[0] ?? '一般').softGlow
                     return (

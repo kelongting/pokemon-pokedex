@@ -167,8 +167,9 @@ function resolveForms(detail: PokemonDetail | null): PokemonFormProfile[] {
     hasDistinctMedia: typeof form.hasDistinctMedia === 'boolean' ? form.hasDistinctMedia : true,
     types: form.types?.length ? form.types : detail.types ?? ['一般'],
     category: form.category || detail.category || '',
-    abilitiesDetail:
-      form.abilitiesDetail?.length ? form.abilitiesDetail : detail.profile?.abilitiesDetail ?? [],
+    abilitiesDetail: Array.isArray(form.abilitiesDetail)
+      ? form.abilitiesDetail
+      : detail.profile?.abilitiesDetail ?? [],
   }))
 }
 
@@ -190,7 +191,7 @@ export default function PokemonDetailPage() {
     favoriteSet,
     seenSet,
     caughtSet,
-    compareSet,
+    compareEntrySet,
     toggleFavorite,
     toggleSeen,
     toggleCaught,
@@ -298,11 +299,26 @@ export default function PokemonDetailPage() {
     )
   }
 
+  const defaultFormKey = forms[0]?.key ?? 'default'
+  const activeFormKeyForCompare = activeForm
+    ? activeForm.key !== defaultFormKey && activeForm.key !== 'default'
+      ? activeForm.key
+      : null
+    : formParam && formParam !== 'default'
+      ? formParam
+      : null
+
   const isFav = favoriteSet.has(dexId)
   const isSeen = seenSet.has(dexId)
   const isCaught = caughtSet.has(dexId)
-  const isCompared = compareSet.has(dexId)
+  const isCompared = compareEntrySet.has(`${dexId}:${activeFormKeyForCompare ?? 'default'}`)
   const displayName = detail?.nameZh ?? neighborMap.get(dexId) ?? `#${padPokemonId(dexId)}`
+  const activeCompareLabel =
+    activeFormKeyForCompare && activeForm?.name
+      ? activeForm.name.includes(displayName)
+        ? activeForm.name
+        : `${displayName}（${activeForm.name}）`
+      : displayName
 
   const runWithUndo = (title: string, description: string, action: () => void) => {
     const prevSnapshot = getProgressSnapshot()
@@ -350,9 +366,9 @@ export default function PokemonDetailPage() {
 
   const handleToggleCompare = () => {
     const prevSnapshot = getProgressSnapshot()
-    const result = toggleCompare(dexId)
+    const result = toggleCompare(dexId, activeFormKeyForCompare)
     if (!result.added) {
-      toast.info(`已将「${displayName}」移出对比槽`, {
+      toast.info(`已将「${activeCompareLabel}」移出对比槽`, {
         action: { label: '撤销', onAction: () => restoreProgress(prevSnapshot) },
       })
       return
@@ -360,7 +376,7 @@ export default function PokemonDetailPage() {
     const replacedName = result.replacedId
       ? neighborMap.get(result.replacedId) ?? `#${padPokemonId(result.replacedId)}`
       : null
-    toast.success(`已将「${displayName}」加入对比`, {
+    toast.success(`已将「${activeCompareLabel}」加入对比`, {
       description: replacedName
         ? `对比槽已满，已替换「${replacedName}」。当前共 ${result.compareIds.length}/2 只。`
         : `当前已选 ${result.compareIds.length}/2 只，前往顶部“对比”查看双精灵分析。`,

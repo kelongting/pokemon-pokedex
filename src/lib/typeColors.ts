@@ -1,4 +1,4 @@
-import type { PokemonTypeZh } from '@/types/pokemon'
+import type { PokemonFormKind, PokemonTypeZh } from '@/types/pokemon'
 
 export const ALL_TYPES: PokemonTypeZh[] = [
   '一般',
@@ -491,11 +491,21 @@ export const SPECIAL_TAG_OPTIONS: SpecialTagOption[] = [
   { value: 'regional', label: '地区形态', keywords: ['地区形态', '有地区形态'] },
   { value: 'mega', label: '超级进化', keywords: ['超级进化', '有超级进化', 'Mega'] },
   { value: 'gmax', label: '超极巨化', keywords: ['超极巨化', '有超极巨化'] },
+  { value: 'primal', label: '原始回归', keywords: ['原始回归'] },
   { value: 'legendary', label: '传说的宝可梦', keywords: ['传说', '传说的宝可梦'] },
   { value: 'mythical', label: '幻之宝可梦', keywords: ['幻之', '幻之宝可梦'] },
   { value: 'ub', label: '究极异兽', keywords: ['究极异兽'] },
   { value: 'paradox', label: '悖谬宝可梦', keywords: ['悖谬', '悖谬宝可梦'] },
 ]
+
+export function isFormSpecificTag(selectedValue: string): boolean {
+  return (
+    selectedValue === 'regional' ||
+    selectedValue === 'mega' ||
+    selectedValue === 'gmax' ||
+    selectedValue === 'primal'
+  )
+}
 
 export function matchesSpecialTag(
   tags: string[],
@@ -504,6 +514,21 @@ export function matchesSpecialTag(
 ): boolean {
   if (selectedValue === 'all') return true
   if (selectedValue === 'regional' && regionalFormsCount > 0) return true
+  const option = SPECIAL_TAG_OPTIONS.find((item) => item.value === selectedValue)
+  if (!option) return true
+  return tags.some((tag) => option.keywords.some((kw) => tag.includes(kw)))
+}
+
+export function matchesSpecialTagForForm(
+  tags: string[],
+  formKind: PokemonFormKind,
+  selectedValue: string,
+): boolean {
+  if (selectedValue === 'all') return true
+  if (selectedValue === 'regional') return formKind === 'regional'
+  if (selectedValue === 'mega') return formKind === 'mega'
+  if (selectedValue === 'gmax') return formKind === 'gmax'
+  if (selectedValue === 'primal') return formKind === 'primal'
   const option = SPECIAL_TAG_OPTIONS.find((item) => item.value === selectedValue)
   if (!option) return true
   return tags.some((tag) => option.keywords.some((kw) => tag.includes(kw)))

@@ -1,8 +1,14 @@
+import {
+  findSpeciesForm,
+  getSpeciesForms,
+  matchesAbilityOnForm,
+} from '@/lib/pokemonSearch'
 import { normalizeTypeZh } from '@/lib/typeColors'
 import type {
   EggParentsMap,
   MoveLearnsetData,
   MoveMethodBucket,
+  PokemonAbilityGroup,
   PokemonIndexItem,
   PokemonTypeZh,
 } from '@/types/pokemon'
@@ -57,47 +63,51 @@ export function hasNonEggMethodMask(mask: number): boolean {
   return (mask & ~METHOD_BIT.egg) !== 0
 }
 
-function resolveFormMeta(item: PokemonIndexItem, formKey: string): {
+function resolveFormMeta(
+  item: PokemonIndexItem,
+  formKey: string,
+): {
   formName?: string
   mediaId: number
   types: PokemonTypeZh[]
+  baseStats: PokemonIndexItem['baseStats']
+  abilities: string[]
+  abilitiesDetail: PokemonAbilityGroup
 } {
-  if (!formKey) {
+  const cleanKey = formKey.trim()
+  const forms = getSpeciesForms(item)
+  const defaultForm = forms[0]
+  if (!cleanKey || cleanKey === 'default') {
     return {
       formName: undefined,
-      mediaId: item.id,
-      types: item.types,
+      mediaId: defaultForm.mediaId,
+      types: defaultForm.types,
+      baseStats: defaultForm.baseStats,
+      abilities: defaultForm.allAbilities,
+      abilitiesDetail: defaultForm.abilities,
     }
   }
-  const rf = item.regionalForms.find((f) => f.formKey === formKey)
-  if (rf) {
+
+  const matched = forms.find((f) => f.formKey === cleanKey)
+  if (matched) {
     return {
-      formName: rf.name,
-      mediaId: rf.mediaId ?? item.id,
-      types: rf.types?.length ? rf.types : item.types,
+      formName: matched.isDefault ? undefined : matched.formName,
+      mediaId: matched.mediaId,
+      types: matched.types,
+      baseStats: matched.baseStats,
+      abilities: matched.allAbilities,
+      abilitiesDetail: matched.abilities,
     }
   }
-  // 常见非地区形态键美化
-  const fallbackLabels: Record<string, string> = {
-    heat: '加热洛托姆',
-    wash: '清洗洛托姆',
-    frost: '结冰洛托姆',
-    fan: '旋转洛托姆',
-    mow: '切割洛托姆',
-    attack: '攻击形态',
-    defense: '防御形态',
-    speed: '速度形态',
-    sky: '天空形态',
-    origin: '起源形态',
-    therian: '灵兽形态',
-    plant: '草木蓑衣',
-    sandy: '砂土蓑衣',
-    trash: '垃圾蓑衣',
-  }
+
+  const fallback = findSpeciesForm(item, cleanKey)
   return {
-    formName: fallbackLabels[formKey] ?? formKey,
-    mediaId: item.id,
-    types: item.types,
+    formName: cleanKey,
+    mediaId: fallback.mediaId,
+    types: fallback.types,
+    baseStats: fallback.baseStats,
+    abilities: fallback.allAbilities,
+    abilitiesDetail: fallback.abilities,
   }
 }
 
@@ -122,6 +132,7 @@ export interface MoveLearnerItem {
   types: PokemonTypeZh[]
   baseStats: PokemonIndexItem['baseStats']
   abilities: string[]
+  abilitiesDetail: PokemonAbilityGroup
   methodMask: number
   methods: MoveMethodBucket[]
   hints: string[]
@@ -192,8 +203,9 @@ export function getMoveLearners(
       formName: formMeta.formName,
       mediaId: formMeta.mediaId,
       types: formMeta.types,
-      baseStats: item.baseStats,
-      abilities: item.abilities,
+      baseStats: formMeta.baseStats,
+      abilities: formMeta.abilities,
+      abilitiesDetail: formMeta.abilitiesDetail,
       methodMask: rec.mask,
       methods,
       hints: rec.hints,
@@ -238,6 +250,7 @@ export interface ComboMatchItem {
   mediaId: number
   types: PokemonTypeZh[]
   abilities: string[]
+  abilitiesDetail: PokemonAbilityGroup
   eggGroups: string[]
   baseStats: PokemonIndexItem['baseStats']
   easeTotal: number
@@ -336,10 +349,18 @@ export function queryMoveCombo(
   const eggGroupFilter = options.eggGroup && options.eggGroup !== 'all' ? options.eggGroup.trim() : ''
   const sortBy = options.sortBy ?? 'ease'
 
-  const passesSpeciesFilters = (item: PokemonIndexItem, formTypes: PokemonTypeZh[]): boolean => {
+  const passesFormFilters = (
+    item: PokemonIndexItem,
+    formMeta: ReturnType<typeof resolveFormMeta>,
+  ): boolean => {
     if (options.onlyCaught && !options.onlyCaught.has(item.id)) return false
-    if (normTypeFilter && !formTypes.includes(normTypeFilter)) return false
-    if (abilityFilter && !item.abilities.includes(abilityFilter)) return false
+    if (normTypeFilter && !formMeta.types.includes(normTypeFilter)) return false
+    if (
+      abilityFilter &&
+      !matchesAbilityOnForm(formMeta.abilitiesDetail, abilityFilter, 'all', true).matched
+    ) {
+      return false
+    }
     if (eggGroupFilter && !(item.eggGroups ?? []).includes(eggGroupFilter)) return false
     return true
   }
@@ -438,7 +459,7 @@ export function queryMoveCombo(
       const item = indexMap.get(pid)
       if (!item) continue
       const formMeta = resolveFormMeta(item, formKey)
-      if (!passesSpeciesFilters(item, formMeta.types)) continue
+      if (!passesFormFilters(item, formMeta)) continue
 
       const baseObj: ComboMatchItem = {
         id: item.id,
@@ -449,9 +470,10 @@ export function queryMoveCombo(
         formName: formMeta.formName,
         mediaId: formMeta.mediaId,
         types: formMeta.types,
-        abilities: item.abilities,
+        abilities: formMeta.abilities,
+        abilitiesDetail: formMeta.abilitiesDetail,
         eggGroups: item.eggGroups ?? [],
-        baseStats: item.baseStats,
+        baseStats: formMeta.baseStats,
         easeTotal,
         matchedSlots,
       }

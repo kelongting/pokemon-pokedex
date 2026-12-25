@@ -575,16 +575,7 @@ def clean_field(text: str | None) -> str | None:
 # ---------------------------------------------------------------------------
 # 1. 构建 battle-roster.json
 # ---------------------------------------------------------------------------
-# 明确修正已知 pokemon/*.json 中非默认形态的 baseStatsIndex 错配
-BASE_STATS_INDEX_FIXES: dict[tuple[int, str], int] = {
-    (133, "starter"): 1,       # 搭档伊布 435
-    (382, "primal"): 1,        # 原始盖欧卡 770
-    (383, "primal"): 1,        # 原始固拉多 770
-    (658, "battle-bond"): 2,   # 小智版甲贺忍蛙 640
-    (681, "blade"): 1,         # 坚盾剑怪刀剑形态 500
-    (800, "dawn"): 2,          # 奈克洛兹玛拂晓之翼 680
-    (875, "noice"): 1,         # 冰砌鹅解冻形态 470
-}
+# （所有形态 baseStatsIndex 已在源头 scripts/extract_52poke.py 根治修正，无需补丁表）
 
 # 旧译/异体宝可梦名归一化 -> national dex id（用于修复 evolution.nodes targetId is None）
 EVO_NAME_ALIASES: dict[str, int] = {
@@ -830,7 +821,7 @@ def build_battle_roster() -> tuple[dict[str, Any], dict[int, dict[str, Any]], di
             types = [t for t in f.get("types", []) if t in STANDARD_TYPES]
             assert 1 <= len(types) <= 2, f"非法属性: {pid}:{fkey} {types}"
 
-            bi = BASE_STATS_INDEX_FIXES.get((pid, fkey), f["baseStatsIndex"])
+            bi = f["baseStatsIndex"]
             bs_raw = bs_sets[bi]
             base_stats = {
                 "hp": int(bs_raw["hp"]),

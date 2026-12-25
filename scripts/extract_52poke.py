@@ -392,6 +392,10 @@ TRAD_TO_SIMP_MAP: dict[str, str] = {
     "維": "维", "亞": "亚", "綴": "缀", "莖": "茎", "閩": "闽", "壞": "坏", "嬰": "婴", "粵": "粤",
     "傑": "杰", "顎": "颚", "殼": "壳", "盔": "盔", "濕": "湿", "潤": "润", "黏": "黏", "椪": "椪", "詭": "诡", "戈": "戈", "熾": "炽", "瀾": "澜", "礎": "础", "竈": "灶", "灶": "灶", "騎": "骑", "鎧": "铠", "連": "连", "擊": "击",
     "豔": "艳", "捲": "卷", "髮": "发", "軀": "躯", "鮮": "鲜",
+    "貪": "贪", "飄": "飘", "捨": "舍", "鋒": "锋", "銳": "锐", "腦": "脑",
+    "鰻": "鳗", "爭": "争", "緊": "紧", "癒": "愈", "凍": "冻", "恆": "恒",
+    "淨": "净", "艷": "艳", "術": "术", "凱": "凯", "陣": "阵", "曉": "晓",
+    "紋": "纹", "晝": "昼", "檔": "档", "膚": "肤",
     "Ｈ": "H", "Ｐ": "P", "０": "0", "１": "1", "２": "2", "３": "3", "４": "4",
     "５": "5", "６": "6", "７": "7", "８": "8", "９": "9",
     "Ａ": "A", "Ｂ": "B", "Ｃ": "C", "Ｄ": "D", "Ｅ": "E", "Ｆ": "F",
@@ -3018,39 +3022,181 @@ def _match_form_to_pokeapi(
     return None
 
 
-def _match_best_index(form_name: str, is_default: bool, sets: list[dict[str, Any]], base_name: str = "") -> int:
-    if not sets:
-        return 0
-    if is_default or len(sets) == 1:
+_IGNORED_ABILITY_NAMES: set[str] = {"无", "暂无", "—", "-", "未知"}
+
+# 第六世代起标准 18x18 属性相克倍率表（进攻属性 -> {防御属性: 倍率}，缺省为 1.0）
+_TYPE_EFF_CHART: dict[str, dict[str, float]] = {
+    "一般": {"岩石": 0.5, "幽灵": 0.0, "钢": 0.5},
+    "火": {"火": 0.5, "水": 0.5, "草": 2.0, "冰": 2.0, "虫": 2.0, "岩石": 0.5, "龙": 0.5, "钢": 2.0},
+    "水": {"火": 2.0, "水": 0.5, "草": 0.5, "地面": 2.0, "岩石": 2.0, "龙": 0.5},
+    "电": {"水": 2.0, "电": 0.5, "草": 0.5, "地面": 0.0, "飞行": 2.0, "龙": 0.5},
+    "草": {"火": 0.5, "水": 2.0, "草": 0.5, "毒": 0.5, "地面": 2.0, "飞行": 0.5, "虫": 0.5, "岩石": 2.0, "龙": 0.5, "钢": 0.5},
+    "冰": {"火": 0.5, "水": 0.5, "草": 2.0, "冰": 0.5, "地面": 2.0, "飞行": 2.0, "龙": 2.0, "钢": 0.5},
+    "格斗": {"一般": 2.0, "冰": 2.0, "毒": 0.5, "飞行": 0.5, "超能力": 0.5, "虫": 0.5, "岩石": 2.0, "幽灵": 0.0, "恶": 2.0, "钢": 2.0, "妖精": 0.5},
+    "毒": {"草": 2.0, "毒": 0.5, "地面": 0.5, "岩石": 0.5, "幽灵": 0.5, "钢": 0.0, "妖精": 2.0},
+    "地面": {"火": 2.0, "电": 2.0, "草": 0.5, "毒": 2.0, "飞行": 0.0, "虫": 0.5, "岩石": 2.0, "钢": 2.0},
+    "飞行": {"电": 0.5, "草": 2.0, "格斗": 2.0, "虫": 2.0, "岩石": 0.5, "钢": 0.5},
+    "超能力": {"格斗": 2.0, "毒": 2.0, "超能力": 0.5, "恶": 0.0, "钢": 0.5},
+    "虫": {"火": 0.5, "草": 2.0, "格斗": 0.5, "毒": 0.5, "飞行": 0.5, "超能力": 2.0, "幽灵": 0.5, "恶": 2.0, "钢": 0.5, "妖精": 0.5},
+    "岩石": {"火": 2.0, "冰": 2.0, "格斗": 0.5, "地面": 0.5, "飞行": 2.0, "虫": 2.0, "钢": 0.5},
+    "幽灵": {"一般": 0.0, "超能力": 2.0, "幽灵": 2.0, "恶": 0.5},
+    "龙": {"龙": 2.0, "钢": 0.5, "妖精": 0.0},
+    "恶": {"格斗": 0.5, "超能力": 2.0, "幽灵": 2.0, "恶": 0.5, "妖精": 0.5},
+    "钢": {"火": 0.5, "水": 0.5, "电": 0.5, "冰": 2.0, "岩石": 2.0, "钢": 0.5, "妖精": 2.0},
+    "妖精": {"火": 0.5, "格斗": 2.0, "毒": 0.5, "龙": 2.0, "恶": 2.0, "钢": 0.5},
+}
+
+
+def _calc_type_multipliers(def_types: list[str]) -> dict[str, float]:
+    out: dict[str, float] = {}
+    for atk in STANDARD_TYPES:
+        mult = 1.0
+        chart_row = _TYPE_EFF_CHART[atk]
+        for dt in def_types:
+            mult *= chart_row.get(dt, 1.0)
+        out[atk] = mult
+    return out
+
+
+def _clean_abilities_detail(raw_list: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    cleaned: list[dict[str, Any]] = []
+    seen: set[tuple[str, bool, str | None]] = set()
+    for item in raw_list or []:
+        aname = clean_text(str(item.get("name", "")), convert_simp=True)
+        if not aname or aname in _IGNORED_ABILITY_NAMES:
+            continue
+        is_hidden = bool(item.get("isHidden", False))
+        form_hint = item.get("form")
+        sig = (aname, is_hidden, form_hint)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        out_item: dict[str, Any] = {"name": aname, "isHidden": is_hidden}
+        if form_hint:
+            out_item["form"] = form_hint
+        cleaned.append(out_item)
+    return cleaned
+
+
+def _split_abilities_group(details: list[dict[str, Any]]) -> dict[str, list[str]]:
+    normal: list[str] = []
+    hidden: list[str] = []
+    for item in details:
+        aname = clean_text(str(item.get("name", "")), convert_simp=True)
+        if not aname or aname in _IGNORED_ABILITY_NAMES:
+            continue
+        target = hidden if item.get("isHidden") else normal
+        if aname not in target:
+            target.append(aname)
+    return {"normal": normal, "hidden": hidden}
+
+
+def _match_base_stats_index(
+    form_name: str,
+    form_key: str,
+    form_kind: str,
+    is_default: bool,
+    sets: list[dict[str, Any]],
+    base_name: str = "",
+) -> int:
+    if not sets or len(sets) == 1:
         return 0
     fn = clean_text(form_name, convert_simp=True)
-    # 精确匹配或去掉物种名后匹配
-    short_fn = fn.replace(base_name, "").strip()
+    bn = clean_text(base_name, convert_simp=True)
+    short_fn = fn.replace(bn, "").strip()
+
+    def is_historical(lbl: str) -> bool:
+        return any(w in lbl for w in ("之前", "以前", "传说 Z-A", "传说 阿尔宙斯", "第六世代）"))
+
+    # 精确匹配（同步解决 #710 南瓜精 / #711 南瓜怪人 default='中颗种' 而 sets[0]='小颗种'）
     for i, s in enumerate(sets):
         lbl = clean_text(s.get("label", ""), convert_simp=True)
         if not lbl:
             continue
         if lbl == fn or (short_fn and lbl == short_fn):
             return i
-    # 关键词打分
-    keywords = ["超级", "超极巨", "洗翠", "阿罗拉", "伽勒尔", "帕底亚", "X", "Y", "攻击", "防御", "速度",
-                "加热", "清洗", "结冰", "旋转", "切割", "水井", "火灶", "础石", "太晶", "星晶",
-                "白马", "黑马", "起源", "天空", "灵兽", "达摩", "焰白", "暗黑", "完全体", "10%",
-                "赫月", "黄昏", "拂晓", "究极", "剑之王", "盾之王", "无极巨化", "全能", "一击", "连击"]
+
+    if is_default:
+        return 0
+
+    keywords = [
+        "超级", "超极巨", "原始", "洗翠", "阿罗拉", "伽勒尔", "帕底亚",
+        "X", "Y", "Z", "攻击", "防御", "速度",
+        "加热", "清洗", "结冰", "旋转", "切割",
+        "水井", "火灶", "础石", "太晶", "星晶",
+        "白马", "黑马", "起源", "天空", "灵兽", "达摩", "普通模式",
+        "焰白", "暗黑", "完全体", "10%", "10％",
+        "赫月", "黄昏", "拂晓", "究极", "剑之王", "盾之王",
+        "无极巨化", "全能", "一击", "连击",
+        "搭档", "小智", "牵绊", "刀剑", "盾牌", "解冻", "结冻",
+        "小颗种", "中颗种", "大颗种", "巨颗种",
+        "雄性", "雌性", "低姿态", "高姿态", "满腹", "空腹", "英雄",
+    ]
     best_idx = 0
-    best_score = 0
+    best_score = -999
     for i, s in enumerate(sets):
         lbl = clean_text(s.get("label", ""), convert_simp=True)
         score = 0
+        if is_historical(lbl):
+            score -= 50
         for kw in keywords:
             if kw in fn and kw in lbl:
-                score += 10
-        if ("X" in fn and "Y" in lbl) or ("Y" in fn and "X" in lbl):
+                score += 12
+        if form_key == "battle-bond" and ("小智" in lbl or "牵绊" in lbl):
+            score += 30
+        if form_key == "primal" and "原始" in lbl:
+            score += 30
+        if form_key == "starter" and "搭档" in lbl:
+            score += 30
+        if form_key == "blade" and "刀剑" in lbl:
+            score += 30
+        if form_key == "noice" and "解冻" in lbl:
+            score += 30
+        if form_key == "dawn" and "拂晓" in lbl:
+            score += 30
+        if form_key == "dusk" and "黄昏" in lbl:
+            score += 30
+        if form_key == "galar-standard":
+            if "伽勒尔" in lbl and "达摩" not in lbl:
+                score += 30
+            if "达摩" in lbl:
+                score -= 30
+        if form_key == "galar-zen":
+            if "伽勒尔" in lbl and "达摩" in lbl:
+                score += 30
+        if ("X" in fn and ("Y" in lbl or "Z" in lbl)) or ("Y" in fn and ("X" in lbl or "Z" in lbl)):
+            score -= 30
+        if "Z" in fn and "Z" not in lbl:
             score -= 20
+        if "Z" not in fn and "Z" in lbl and "传说 Z-A" not in lbl:
+            score -= 20
+        if "普通模式" in fn and "达摩" in lbl:
+            score -= 25
+        if "达摩" in fn and "达摩" not in lbl:
+            score -= 25
         if score > best_score:
             best_score = score
             best_idx = i
-    return best_idx
+    return best_idx if best_score > 0 else 0
+
+
+def _match_type_eff_index(form_types: list[str], type_eff_sets: list[dict[str, Any]]) -> int:
+    if not type_eff_sets or len(type_eff_sets) == 1:
+        return 0
+    expected = _calc_type_multipliers(form_types)
+    exact = [i for i, s in enumerate(type_eff_sets) if s.get("multipliers") == expected]
+    if exact:
+        exact.sort(key=lambda i: (len(type_eff_sets[i].get("label", "")), i))
+        return exact[0]
+    scored: list[tuple[int, int, int, int]] = []
+    for i, s in enumerate(type_eff_sets):
+        mults = s.get("multipliers") or {}
+        diffs = sum(1 for t in STANDARD_TYPES if mults.get(t) != expected[t])
+        lbl = s.get("label", "")
+        type_hit = sum(1 for t in form_types if t in lbl)
+        scored.append((diffs, -type_hit, len(lbl), i))
+    scored.sort()
+    return scored[0][3]
 
 
 def _find_form_infobox_table(tr: Tag) -> Tag | None:
@@ -3113,15 +3259,17 @@ def extract_all_forms(
             evo_desc_map[en_lbl] = ef["description"]
 
     if len(tabs) <= 1:
+        def_types = default_infobox.get("types") or list(base_item["types"])
+        def_name = tabs.get(1) or name_zh
         return [{
             "key": "default",
-            "name": tabs.get(1) or name_zh,
+            "name": def_name,
             "kind": "default",
             "mediaId": pid,
             "hasDistinctMedia": True,
-            "types": default_infobox.get("types") or list(base_item["types"]),
+            "types": def_types,
             "category": default_infobox["category"],
-            "abilitiesDetail": default_infobox["abilitiesDetail"],
+            "abilitiesDetail": _clean_abilities_detail(default_infobox.get("abilitiesDetail", [])),
             "height": default_infobox["height"],
             "weight": default_infobox["weight"],
             "bodyShape": default_infobox["bodyShape"],
@@ -3132,8 +3280,8 @@ def extract_all_forms(
             "hatchCycles": default_infobox["hatchCycles"],
             "expAt100": default_infobox["expAt100"],
             "evYield": default_infobox["evYield"],
-            "baseStatsIndex": 0,
-            "typeEffIndex": 0,
+            "baseStatsIndex": _match_base_stats_index(def_name, "default", "default", True, base_stats_sets, name_zh),
+            "typeEffIndex": _match_type_eff_index(def_types, type_eff_sets),
         }]
 
     candidates = _get_pokeapi_candidates(name_en, pokeapi_catalog_all)
@@ -3199,15 +3347,17 @@ def extract_all_forms(
                     desc = v_d
                     break
 
+        form_types = f_info.get("types") or list(base_item["types"])
+        cleaned_form_abilities = _clean_abilities_detail(f_info.get("abilitiesDetail", []))
         entry: dict[str, Any] = {
             "key": form_key,
             "name": form_name,
             "kind": kind,
             "mediaId": media_id,
             "hasDistinctMedia": has_distinct_media,
-            "types": f_info.get("types") or list(base_item["types"]),
+            "types": form_types,
             "category": f_info["category"],
-            "abilitiesDetail": f_info["abilitiesDetail"],
+            "abilitiesDetail": cleaned_form_abilities,
             "height": f_info["height"],
             "weight": f_info["weight"],
             "bodyShape": f_info["bodyShape"],
@@ -3218,8 +3368,8 @@ def extract_all_forms(
             "hatchCycles": f_info["hatchCycles"],
             "expAt100": f_info["expAt100"],
             "evYield": f_info["evYield"],
-            "baseStatsIndex": _match_best_index(form_name, is_default, base_stats_sets, name_zh),
-            "typeEffIndex": _match_best_index(form_name, is_default, type_eff_sets, name_zh),
+            "baseStatsIndex": _match_base_stats_index(form_name, form_key, kind, is_default, base_stats_sets, name_zh),
+            "typeEffIndex": _match_type_eff_index(form_types, type_eff_sets),
         }
         if pokeapi_slug:
             entry["pokeapiSlug"] = pokeapi_slug
@@ -3405,7 +3555,7 @@ def extract_all_abilities(zim: Archive, all_details: list[dict[str, Any]]) -> li
             fmedia = f.get("mediaId", pid)
             for ab_ref in f.get("abilitiesDetail", []):
                 aname = clean_text(ab_ref.get("name", ""), convert_simp=True)
-                if not aname or aname not in ab_by_name:
+                if not aname or aname in _IGNORED_ABILITY_NAMES or aname not in ab_by_name:
                     continue
                 is_hidden = bool(ab_ref.get("isHidden", False))
                 sig = (pid, fkey, fmedia, is_hidden)
@@ -4280,22 +4430,12 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
 
     # 2. 种族值
     base_stats_sets = extract_base_stats_sets(content)
-    primary_stats = (
-        {
-            "hp": base_stats_sets[0]["hp"],
-            "atk": base_stats_sets[0]["atk"],
-            "def": base_stats_sets[0]["def"],
-            "spa": base_stats_sets[0]["spa"],
-            "spd": base_stats_sets[0]["spd"],
-            "spe": base_stats_sets[0]["spe"],
-            "total": base_stats_sets[0]["total"],
-        }
-        if base_stats_sets
-        else {"hp": 0, "atk": 0, "def": 0, "spa": 0, "spd": 0, "spe": 0, "total": 0}
-    )
 
-    # 3. 属性相性
+    # 3. 属性相性（若源站缺列导致解析为空，如 #0408 头盖龙，按标准 18x18 属性相克表兜底补齐）
     type_eff_sets = extract_type_effectiveness_sets(content)
+    if not type_eff_sets:
+        fallback_types = infobox.get("types") or list(base_item["types"])
+        type_eff_sets = [{"label": "常规", "multipliers": _calc_type_multipliers(fallback_types)}]
 
     # 4. 携带物品
     held_items = extract_held_items(content)
@@ -4325,16 +4465,53 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
         evo_forms=evolution["forms"],
     )
 
-    # 聚合全部形态去重特性（过滤“无”/空占位）
-    all_abilities: list[str] = []
-    for ab in infobox["abilities"]:
-        if ab and ab not in ("无", "暂无", "—", "-") and ab not in all_abilities:
-            all_abilities.append(ab)
-    for f in forms:
-        for ab_ref in f.get("abilitiesDetail", []):
-            aname = clean_text(ab_ref.get("name", ""), convert_simp=True)
-            if aname and aname not in ("无", "暂无", "—", "-") and aname not in all_abilities:
-                all_abilities.append(aname)
+    # 统一清洗默认档案特性（移除“未知”等占位）
+    infobox["abilitiesDetail"] = _clean_abilities_detail(infobox.get("abilitiesDetail", []))
+
+    def _stats_from_set(bs_idx: int) -> dict[str, int]:
+        if not base_stats_sets:
+            return {"hp": 0, "atk": 0, "def": 0, "spa": 0, "spd": 0, "spe": 0, "total": 0}
+        safe_idx = bs_idx if 0 <= bs_idx < len(base_stats_sets) else 0
+        s = base_stats_sets[safe_idx]
+        return {
+            "hp": int(s["hp"]),
+            "atk": int(s["atk"]),
+            "def": int(s["def"]),
+            "spa": int(s["spa"]),
+            "spd": int(s["spd"]),
+            "spe": int(s["spe"]),
+            "total": int(s["total"]),
+        }
+
+    default_form = forms[0] if forms else None
+    primary_stats = _stats_from_set(default_form["baseStatsIndex"] if default_form else 0)
+
+    # 仅默认形态的简体特性分组（普通在前、隐藏在后，去重，已过滤“未知”）
+    default_ab_details = default_form["abilitiesDetail"] if default_form else infobox["abilitiesDetail"]
+    default_abilities_group = _split_abilities_group(default_ab_details)
+    default_abilities: list[str] = []
+    for ab in (*default_abilities_group["normal"], *default_abilities_group["hidden"]):
+        if ab not in default_abilities:
+            default_abilities.append(ab)
+
+    # 构建总索引多形态摘要（仅 224 只多形态物种输出，包含全部非默认形态）
+    index_forms: list[dict[str, Any]] = []
+    for f in forms[1:]:
+        f_ab_group = _split_abilities_group(f.get("abilitiesDetail", []))
+        f_summary: dict[str, Any] = {
+            "key": f["key"],
+            "name": f["name"],
+            "kind": f["kind"],
+            "mediaId": f["mediaId"],
+            "types": f["types"],
+            "baseStats": _stats_from_set(f.get("baseStatsIndex", 0)),
+            "abilities": f_ab_group,
+        }
+        if not f.get("hasDistinctMedia", True):
+            f_summary["hasDistinctMedia"] = False
+        if f.get("pokeapiSlug"):
+            f_summary["slug"] = f["pokeapiSlug"]
+        index_forms.append(f_summary)
 
     # 为 regionalForms 关联 formKey 与 mediaId
     enriched_regional_forms: list[dict[str, Any]] = []
@@ -4402,7 +4579,7 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
     # 8. 动画/旁支/名字/原型/细节
     lore = extract_lore(content, zim, wiki_title)
 
-    # 补充标签：确保有地区形态 / 超级进化 / 超极巨化 与实测形态一致
+    # 补充与校准标签：确保有地区形态 / 超级进化 / 超极巨化 与实测形态一致（移除 #382/#383 原始回归误标“有超级进化”）
     tags = list(base_item["tags"])
     if regional_forms and "有地区形态" not in tags:
         tags.append("有地区形态")
@@ -4411,6 +4588,11 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
             tags.append("有超级进化")
         elif f.get("mediaVariant") == "gmax" and "有超极巨化" not in tags:
             tags.append("有超极巨化")
+    has_mega_form = any(f.get("kind") == "mega" for f in forms)
+    if has_mega_form and "有超级进化" not in tags:
+        tags.append("有超级进化")
+    elif not has_mega_form and "有超级进化" in tags:
+        tags = [t for t in tags if t != "有超级进化"]
 
     index_item: dict[str, Any] = {
         "id": pid,
@@ -4424,7 +4606,8 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
         "originRegion": base_item["originRegion"],
         "types": base_item["types"],
         "category": infobox["category"],
-        "abilities": all_abilities,
+        "abilities": default_abilities,
+        "abilitiesDetail": default_abilities_group,
         "tags": tags,
         "regionalForms": enriched_regional_forms,
         "regionalDex": infobox["regionalDex"],
@@ -4434,6 +4617,10 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
         "formCount": len(forms),
         "formMediaIds": form_media_ids,
     }
+    if default_form and default_form.get("name") and default_form["name"] != base_item["nameZh"]:
+        index_item["defaultFormName"] = default_form["name"]
+    if index_forms:
+        index_item["forms"] = index_forms
 
     detail_item: dict[str, Any] = {
         **index_item,

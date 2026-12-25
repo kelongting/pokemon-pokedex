@@ -220,6 +220,9 @@ const fold = (text: string) =>
     .replace(/ı/g, 'i')
     .toLowerCase()
 
+const compactFold = (text: string) =>
+  fold(text).replace(/[\s\u3000·・•（）()[\]【】\-—–_'’]/g, '')
+
 /** How well a result answers what was typed: 0 = not at all. The start of the label counts most, then the start of a word, then anywhere, then a keyword. */
 function rank(item: GlassSearchItem, typed: string) {
   if (!typed) return 1
@@ -228,6 +231,14 @@ function rank(item: GlassSearchItem, typed: string) {
   if (text.split(/[\s\-_./]+/).some((word) => word.startsWith(typed))) return 4
   if (text.includes(typed)) return 3
   if (item.keywords?.some((word) => fold(word).includes(typed))) return 2
+
+  const compactTyped = compactFold(typed)
+  if (compactTyped && compactTyped !== typed) {
+    const compactText = compactFold(item.label)
+    if (compactText.startsWith(compactTyped)) return 5
+    if (compactText.includes(compactTyped)) return 3
+    if (item.keywords?.some((word) => compactFold(word).includes(compactTyped))) return 2
+  }
   return 0
 }
 

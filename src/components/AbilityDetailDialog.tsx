@@ -35,6 +35,7 @@ import {
   type OpenAbilityEventDetail,
   type ResumeDialogState,
 } from '@/lib/encyclopediaBridge'
+import { buildFormDetailUrl, matchTextNormalized } from '@/lib/pokemonSearch'
 import { getGenLabel } from '@/lib/typeColors'
 import type { AbilityEntry, AbilityHolderRef } from '@/types/pokemon'
 
@@ -153,13 +154,16 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
 
   const filteredHolders = useMemo<AbilityHolderRef[]>(() => {
     const list = entry?.holders ?? []
-    const q = holderFilter.trim().toLowerCase()
+    const q = holderFilter.trim()
     if (!q) return list
+    const qDigits = q.toLowerCase().replace(/^#/, '')
     return list.filter(
       (h) =>
-        h.nameZh.toLowerCase().includes(q) ||
-        (h.formName ?? '').toLowerCase().includes(q) ||
-        h.paddedId.includes(q.replace(/^#/, '')),
+        matchTextNormalized(h.nameZh, q) ||
+        matchTextNormalized(h.formName, q) ||
+        matchTextNormalized(`${h.nameZh}${h.formName ?? ''}`, q) ||
+        matchTextNormalized(`${h.formName ?? ''}${h.nameZh}`, q) ||
+        (qDigits.length > 0 && h.paddedId.includes(qDigits)),
     )
   }, [entry, holderFilter])
 
@@ -179,11 +183,7 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
       ? { kind: 'ability', name: displayName }
       : undefined
     setOpen(false)
-    const query =
-      holder.formKey && holder.formKey !== 'default'
-        ? `?form=${encodeURIComponent(holder.formKey)}`
-        : ''
-    navigate(`/pokemon/${holder.paddedId}${query}`, {
+    navigate(buildFormDetailUrl(holder.paddedId, holder.formKey), {
       state: resumeDialog ? { resumeDialog } : undefined,
     })
   }

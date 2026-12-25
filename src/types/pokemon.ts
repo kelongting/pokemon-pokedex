@@ -30,6 +30,25 @@ export interface PokemonBaseStats {
 
 export type PokemonFormKind = 'default' | 'regional' | 'mega' | 'gmax' | 'primal' | 'form'
 
+export type PokemonIndexFormKind = Exclude<PokemonFormKind, 'default'>
+
+export interface PokemonAbilityGroup {
+  normal: string[]
+  hidden: string[]
+}
+
+export interface PokemonIndexFormSummary {
+  key: string
+  name: string
+  kind: PokemonIndexFormKind
+  mediaId: number
+  hasDistinctMedia?: boolean
+  types: PokemonTypeZh[]
+  baseStats: PokemonBaseStats
+  abilities: PokemonAbilityGroup
+  slug?: string
+}
+
 export interface AbilityHolderRef {
   id: number
   paddedId: string
@@ -105,7 +124,14 @@ export interface PokemonIndexItem {
   originRegion: string
   types: PokemonTypeZh[]
   category: string
+  /** 仅默认形态的简体特性名数组（普通在前、隐藏在后，已过滤“未知”） */
   abilities: string[]
+  /** 默认形态区分普通与隐藏特性（简体，已过滤“未知”） */
+  abilitiesDetail?: PokemonAbilityGroup
+  /** 仅当默认形态名与 nameZh 不同时写出（简体，如“普通形态”、“雄性的样子”） */
+  defaultFormName?: string
+  /** 仅对多形态物种输出，包含所有非默认形态的独立属性/种族值/特性摘要 */
+  forms?: PokemonIndexFormSummary[]
   tags: string[]
   regionalForms: PokemonRegionalForm[]
   regionalDex: Record<string, string>
@@ -337,7 +363,7 @@ export interface PokemonLore {
   trivia: string[]
 }
 
-export interface PokemonDetail extends PokemonIndexItem {
+export interface PokemonDetail extends Omit<PokemonIndexItem, 'forms'> {
   wikiUrl: string
   permalink: string
   archiveDate: string

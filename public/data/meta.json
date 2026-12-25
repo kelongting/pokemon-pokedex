@@ -12,10 +12,10 @@
     "8": 96,
     "9": 120
   },
-  "generatedAt": "2026-12-25T08:10:38.705229+00:00",
+  "generatedAt": "2026-12-25T15:08:07.326749+00:00",
   "abilitiesCount": 318,
   "movesCount": 935,
-  "moveLearnsetTuplesCount": 292015,
+  "moveLearnsetTuplesCount": 292071,
   "eggParentsSpeciesCount": 817,
   "multiFormSpeciesCount": 224,
   "extraFormsCount": 292,
@@ -23,8 +23,8 @@
   "coverage": {
     "baseStats": 1025,
     "baseStatsRate": "100.00%",
-    "typeEffectiveness": 1024,
-    "typeEffectivenessRate": "99.90%",
+    "typeEffectiveness": 1025,
+    "typeEffectivenessRate": "100.00%",
     "availability": 1025,
     "availabilityRate": "100.00%",
     "flavorTexts": 1025,

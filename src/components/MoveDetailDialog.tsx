@@ -65,6 +65,7 @@ import {
   METHOD_ORDER,
   type MoveLearnerItem,
 } from '@/lib/moveLookup'
+import { buildFormDetailUrl, matchTextNormalized } from '@/lib/pokemonSearch'
 import {
   getAttackTypeMatchups,
   getCategoryStyle,
@@ -426,17 +427,19 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
 
   const filteredLearners = useMemo<MoveLearnerItem[]>(() => {
     const methodBit = selectedMethod === 'all' ? 0 : METHOD_BIT[selectedMethod]
-    const q = learnerFilter.trim().toLowerCase()
-    const qDigits = q.replace(/^#/, '')
+    const q = learnerFilter.trim()
+    const qDigits = q.toLowerCase().replace(/^#/, '')
 
     const list = genLearners.filter((item) => {
       if (methodBit !== 0 && (item.methodMask & methodBit) === 0) return false
       if (!q) return true
       return (
-        item.nameZh.toLowerCase().includes(q) ||
-        item.nameEn.toLowerCase().includes(q) ||
-        (item.formName ?? '').toLowerCase().includes(q) ||
-        item.paddedId.includes(qDigits)
+        matchTextNormalized(item.nameZh, q) ||
+        matchTextNormalized(item.nameEn, q) ||
+        matchTextNormalized(item.formName, q) ||
+        matchTextNormalized(`${item.nameZh}${item.formName ?? ''}`, q) ||
+        matchTextNormalized(`${item.formName ?? ''}${item.nameZh}`, q) ||
+        (qDigits.length > 0 && item.paddedId.includes(qDigits))
       )
     })
 
@@ -527,11 +530,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
       : undefined
     setOpen(false)
     setShowDraftPicker(false)
-    const query =
-      learner.formKey && learner.formKey !== 'default'
-        ? `?form=${encodeURIComponent(learner.formKey)}`
-        : ''
-    navigate(`/pokemon/${learner.paddedId}${query}`, {
+    navigate(buildFormDetailUrl(learner.paddedId, learner.formKey), {
       state: resumeDialog ? { resumeDialog } : undefined,
     })
   }

@@ -45,6 +45,12 @@ import { useTheme } from '@/hooks/useTheme'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { loadMovesList, normalizeZhKey } from '@/lib/dataLoader'
 import {
+  buildFormDetailUrl,
+  collectAbilityFormCounts,
+  matchTextNormalized,
+  searchPokemonForms,
+} from '@/lib/pokemonSearch'
+import {
   getSharedDraftMoveCount,
   MOVES_DRAFT_UPDATED_EVENT,
   openMoveFromBridge,
@@ -319,16 +325,24 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     void refreshStorageStats()
   }, [cacheOpen, refreshStorageStats])
 
-  const abilityPool = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const item of indexItems) {
-      for (const ab of item.abilities ?? []) {
-        if (!ab) continue
-        map.set(ab, (map.get(ab) ?? 0) + 1)
-      }
+  const abilityPool = useMemo(() => collectAbilityFormCounts(indexItems), [indexItems])
+
+  const formKindTag = (kind: string): string => {
+    switch (kind) {
+      case 'mega':
+        return '超级进化'
+      case 'gmax':
+        return '超极巨化'
+      case 'primal':
+        return '原始回归'
+      case 'regional':
+        return '地区形态'
+      case 'form':
+        return '形态变化'
+      default:
+        return ''
     }
-    return Array.from(map.entries()).map(([name, count]) => ({ name, count }))
-  }, [indexItems])
+  }
 
   const searchLayers = useMemo<GlassSearchLayer[]>(
     () => [
@@ -337,60 +351,38 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         label: '宝可梦',
         icon: <Search className="size-4" />,
         search: async (query, signal) => {
-          const q = query.trim().toLowerCase()
-          const qDigits = q.replace(/^#/, '')
+          const q = query.trim()
           if (!q || signal.aborted) return []
 
-          const exact: PokemonIndexItem[] = []
-          const starts: PokemonIndexItem[] = []
-          const others: PokemonIndexItem[] = []
-
-          for (const p of indexItems) {
-            const nameZh = p.nameZh.toLowerCase()
-            const nameEn = p.nameEn.toLowerCase()
-            const nameJa = p.nameJa.toLowerCase()
-            const idStr = String(p.id)
-            const padded = p.paddedId.toLowerCase()
-            const regionalValues = Object.values(p.regionalDex ?? {}).map((v) => v.toLowerCase())
-            const matchesRegional = regionalValues.some((v) => v.includes(qDigits))
-            const matchesType = p.types.some((t) => t.toLowerCase().includes(q))
-            const matchesAbility = (p.abilities ?? []).some((a) => a.toLowerCase().includes(q))
-
-            if (
-              nameZh === q ||
-              nameEn === q ||
-              nameJa === q ||
-              idStr === qDigits ||
-              padded === qDigits ||
-              p.dexNumber.toLowerCase() === q
-            ) {
-              exact.push(p)
-            } else if (
-              nameZh.startsWith(q) ||
-              nameEn.startsWith(q) ||
-              nameJa.startsWith(q) ||
-              padded.startsWith(qDigits)
-            ) {
-              starts.push(p)
-            } else if (
-              nameZh.includes(q) ||
-              nameEn.includes(q) ||
-              nameJa.includes(q) ||
-              idStr.includes(qDigits) ||
-              matchesRegional ||
-              matchesType ||
-              matchesAbility
-            ) {
-              others.push(p)
+          const hits = searchPokemonForms(indexItems, q, { limit: 18 })
+          return hits.map(({ entry }) => {
+            const kindLabel = entry.isDefault ? entry.originRegion : formKindTag(entry.formKind) || entry.originRegion
+            const bstText = entry.baseStats?.total ? `种族 ${entry.baseStats.total}` : ''
+            const descParts = [
+              entry.isDefault ? entry.nameEn : entry.slug || entry.nameEn,
+              entry.types.join('/'),
+              bstText,
+              kindLabel,
+            ].filter(Boolean)
+            return {
+              value: `${entry.paddedId}:${entry.formKey}`,
+              label: `${entry.dexNumber} ${entry.displayName}`,
+              description: descParts.join(' · '),
+              keywords: [
+                entry.nameZh,
+                entry.displayName,
+                entry.formName,
+                entry.nameJa,
+                entry.nameEn,
+                entry.slug,
+                entry.paddedId,
+                String(entry.id),
+                ...entry.types,
+                ...entry.allAbilities,
+                q,
+              ].filter(Boolean),
             }
-          }
-
-          return [...exact, ...starts, ...others].slice(0, 18).map((p) => ({
-            value: p.paddedId,
-            label: `${p.dexNumber} ${p.nameZh}`,
-            description: `${p.nameEn} · ${p.types.join('/')} · ${p.originRegion}`,
-            keywords: [p.nameJa, p.nameEn, p.paddedId, String(p.id), ...p.types, ...(p.abilities ?? [])],
-          }))
+          })
         },
       },
       {
@@ -416,15 +408,19 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         label: '特性',
         icon: <Zap className="size-4" />,
         search: async (query, signal) => {
-          const q = query.trim().toLowerCase()
+          const q = query.trim()
           if (!q || signal.aborted) return []
           return abilityPool
-            .filter((entry) => entry.name.toLowerCase().includes(q))
+            .filter((entry) => matchTextNormalized(entry.name, q))
             .slice(0, 15)
             .map((entry) => ({
               value: entry.name,
               label: entry.name,
-              description: `约 ${entry.count} 只宝可梦拥有`,
+              description:
+                entry.hiddenCount > 0
+                  ? `${entry.count} 个形态拥有（普通 ${entry.normalCount} / 隐藏 ${entry.hiddenCount}）`
+                  : `${entry.count} 个形态拥有`,
+              keywords: [entry.name, q],
             }))
         },
       },
@@ -736,7 +732,8 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
               className="w-full"
               onAction={(item, layer) => {
                 if (layer.value === 'pokemon') {
-                  navigate(`/pokemon/${item.value}`)
+                  const [paddedId, formKey] = item.value.split(':')
+                  navigate(buildFormDetailUrl(paddedId, formKey))
                 } else if (layer.value === 'type') {
                   navigate(`/?type=${encodeURIComponent(item.value)}`)
                 } else if (layer.value === 'ability') {

@@ -42,6 +42,14 @@ const SPECIAL_RULES: Array<{
 
 const BLIND_BATCH = 36
 
+function extractFormKeyFromSpot(spotKey: string): string | null {
+  const sepIdx = spotKey.indexOf(':')
+  if (sepIdx < 0) return null
+  const formKey = spotKey.slice(sepIdx + 1).trim()
+  if (!formKey || formKey === 'default') return null
+  return formKey
+}
+
 export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) {
   const { isDark } = useTheme()
   const [attackTypes, setAttackTypes] = useState<PokemonTypeZh[]>(['地面', '岩石', '冰'])
@@ -490,10 +498,14 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
               {displayedBlind.map((spot) => {
                 const eff = getEffectivenessStyle(spot.bestMultiplier)
                 const padded = String(spot.id).padStart(4, '0')
+                const formKey = extractFormKeyFromSpot(spot.key)
+                const detailTo = formKey
+                  ? `/pokemon/${padded}?form=${encodeURIComponent(formKey)}`
+                  : `/pokemon/${padded}`
                 return (
                   <Link
                     key={spot.key}
-                    to={`/pokemon/${padded}`}
+                    to={detailTo}
                     state={{ backTo, backLabel: '返回对战工坊' }}
                     className="group flex flex-col items-center gap-1.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-2.5 text-center transition-colors hover:border-sky-400/70"
                   >

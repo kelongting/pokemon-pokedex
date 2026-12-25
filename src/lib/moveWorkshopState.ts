@@ -1,4 +1,5 @@
 import { normalizeZhKey } from '@/lib/dataLoader'
+import { getSpeciesForms } from '@/lib/pokemonSearch'
 import type { MoveEntryDict, PokemonIndexItem } from '@/types/pokemon'
 
 export const MOVES_WORKSHOP_DRAFT_KEY = 'pokedex:moves-workshop-draft'
@@ -542,9 +543,11 @@ export function collectSortedEggGroups(items: PokemonIndexItem[]): string[] {
 export function collectSortedAbilities(items: PokemonIndexItem[]): string[] {
   const set = new Set<string>()
   for (const item of items) {
-    for (const ab of item.abilities ?? []) {
-      const cleaned = ab.trim()
-      if (cleaned) set.add(cleaned)
+    for (const form of getSpeciesForms(item)) {
+      for (const ab of form.allAbilities) {
+        const cleaned = ab.trim()
+        if (cleaned && cleaned !== '未知') set.add(cleaned)
+      }
     }
   }
   return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'))

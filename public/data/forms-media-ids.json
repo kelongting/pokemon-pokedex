@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-25T08:10:38.705229+00:00",
+  "generatedAt": "2026-12-25T15:08:07.326749+00:00",
   "count": 277,
   "mediaIds": [
     10001,
@@ -422,7 +422,7 @@
       "paddedId": "0550",
       "nameZh": "野蛮鲈鱼",
       "formKey": "blue-striped",
-      "formName": "蓝条紋的样子",
+      "formName": "蓝条纹的样子",
       "pokeapiSlug": "basculin-blue-striped"
     },
     {
@@ -638,7 +638,7 @@
       "paddedId": "0127",
       "nameZh": "凯罗斯",
       "formKey": "mega",
-      "formName": "超级凱罗斯",
+      "formName": "超级凯罗斯",
       "pokeapiSlug": "pinsir-mega"
     },
     {
@@ -1340,7 +1340,7 @@
       "paddedId": "0800",
       "nameZh": "奈克洛兹玛",
       "formKey": "dawn",
-      "formName": "拂曉之翼",
+      "formName": "拂晓之翼",
       "pokeapiSlug": "necrozma-dawn"
     },
     {
@@ -2573,7 +2573,7 @@
       "paddedId": "0870",
       "nameZh": "列阵兵",
       "formKey": "mega",
-      "formName": "超级列陣兵",
+      "formName": "超级列阵兵",
       "pokeapiSlug": "falinks-mega"
     },
     {
