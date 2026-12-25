@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
+  ArrowUpDown,
   Check,
+  ChevronDown,
   CircleCheck,
   Egg,
   GitCompareArrows,
@@ -12,11 +14,9 @@ import {
   RotateCcw,
   Search,
   Sparkles,
-  Trash2,
   X,
 } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { Switch } from '@/components/liquid-glass-safe-controls'
 import { MediaImage } from '@/components/MediaImage'
@@ -76,13 +76,18 @@ interface MoveComboFinderProps {
 
 const RESULTS_BATCH = 48
 
-const METHOD_FILTER_OPTIONS: Array<{ value: MoveSlotMethodFilter; label: string; title: string }> = [
-  { value: 'all', label: '全部', title: '不限习得途径（含蛋招式与进化前）' },
-  { value: 'noEgg', label: '排除蛋招式', title: '至少存在一种非蛋招式习得方式' },
-  { value: 'easyOnly', label: '仅升级与学习器', title: '必须可通过升级或学习器习得' },
+const METHOD_FILTER_OPTIONS: Array<{
+  value: MoveSlotMethodFilter
+  shortLabel: string
+  label: string
+  desc: string
+}> = [
+  { value: 'all', shortLabel: '不限', label: '不限来源', desc: '包含升级、学习器、传授、进化前与蛋招式' },
+  { value: 'noEgg', shortLabel: '排除蛋招式', label: '排除蛋招式', desc: '至少存在一种非遗传习得方式' },
+  { value: 'easyOnly', shortLabel: '限升级/学习器', label: '仅升级与学习器', desc: '无需传授、进化前回忆或孵蛋' },
 ]
 
-const SORT_OPTIONS = [
+const SORT_OPTIONS: Array<{ value: MoveWorkshopSortBy; label: string }> = [
   { value: 'ease', label: '按习得省事度' },
   { value: 'id', label: '按全国编号' },
   { value: 'total', label: '按种族值总和' },
@@ -90,6 +95,237 @@ const SORT_OPTIONS = [
   { value: 'atk', label: '按物攻' },
   { value: 'spa', label: '按特攻' },
 ]
+
+const EMPTY_SLOT_EXAMPLES = [
+  '如：点到为止',
+  '如：催眠术 / 蘑菇孢子',
+  '如：反射壁 / 挑衅',
+  '如：顺风 / 急速折返',
+]
+
+function getMethodShortLabel(filter: MoveSlotMethodFilter): string {
+  return METHOD_FILTER_OPTIONS.find((opt) => opt.value === filter)?.shortLabel ?? '不限'
+}
+
+/** 单张配招卡左下角的轻量习得来源菜单（默认低调降噪，启用限制时柔和着色） */
+function SlotSourceFilterButton({
+  value,
+  slotLabel,
+  onChange,
+}: {
+  value: MoveSlotMethodFilter
+  slotLabel: string
+  onChange: (next: MoveSlotMethodFilter) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const onOutside = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onOutside)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onOutside)
+    }
+  }, [open])
+
+  const toneClass =
+    value === 'noEgg'
+      ? 'border-amber-300/80 bg-amber-50/90 text-amber-800 hover:bg-amber-100/80 dark:border-amber-500/45 dark:bg-amber-500/15 dark:text-amber-200 dark:hover:bg-amber-500/25'
+      : value === 'easyOnly'
+        ? 'border-sky-300/80 bg-sky-50/90 text-sky-800 hover:bg-sky-100/80 dark:border-sky-500/45 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25'
+        : 'border-transparent bg-transparent text-[var(--dex-text-muted)] hover:bg-black/[0.05] hover:text-[var(--dex-text)] dark:hover:bg-white/[0.08]'
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={`${slotLabel} 习得途径限制`}
+        className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors ${toneClass}`}
+      >
+        <span>习得途径：{getMethodShortLabel(value)}</span>
+        <ChevronDown className={`size-3 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          aria-label={`${slotLabel} 习得途径`}
+          className="absolute bottom-full left-0 z-30 mb-1.5 w-56 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/98 p-1.5 shadow-[0_14px_30px_rgba(15,23,42,0.16)] backdrop-blur-xl"
+        >
+          {METHOD_FILTER_OPTIONS.map((opt) => {
+            const active = value === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="menuitemradio"
+                aria-checked={active}
+                onClick={() => {
+                  onChange(opt.value)
+                  setOpen(false)
+                }}
+                className={`flex w-full cursor-pointer items-start justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors ${
+                  active
+                    ? 'bg-sky-50 text-sky-900 dark:bg-sky-500/18 dark:text-sky-100'
+                    : 'text-[var(--dex-text)] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold">{opt.label}</div>
+                  <div className="mt-0.5 text-[10px] leading-snug text-[var(--dex-text-muted)]">
+                    {opt.desc}
+                  </div>
+                </div>
+                {active && <Check className="mt-0.5 size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 统一轻量胶囊下拉选择器（用于属性 / 蛋群 / 结果排序） */
+function FilterPillDropdown({
+  prefix,
+  options,
+  value,
+  defaultLabel = '全部',
+  size = 'md',
+  align = 'left',
+  leadingIcon,
+  onChange,
+}: {
+  prefix: string
+  options: Array<{ value: string; label: string }>
+  value: string
+  defaultLabel?: string
+  size?: 'sm' | 'md'
+  align?: 'left' | 'right'
+  leadingIcon?: React.ReactNode
+  onChange: (next: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const wrapperRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    const onOutside = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) {
+        setOpen(false)
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('mousedown', onOutside)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('mousedown', onOutside)
+    }
+  }, [open])
+
+  const isFiltered = size === 'md' && value !== 'all'
+  const selectedLabel =
+    value === 'all'
+      ? defaultLabel
+      : options.find((opt) => opt.value === value)?.label ?? value
+
+  return (
+    <div ref={wrapperRef} className="relative">
+      <div
+        className={`inline-flex items-center rounded-full border transition-colors ${
+          size === 'sm' ? 'h-9 px-3 text-xs' : 'h-10 px-3.5 text-xs'
+        } ${
+          isFiltered
+            ? 'border-sky-400/75 bg-sky-50/90 text-sky-900 dark:border-sky-500/50 dark:bg-sky-500/18 dark:text-sky-100'
+            : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 text-[var(--dex-text)] hover:border-sky-300/70 dark:bg-white/[0.06]'
+        }`}
+      >
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          aria-label={`选择${prefix}`}
+          className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap"
+        >
+          {leadingIcon && <span className="opacity-65">{leadingIcon}</span>}
+          <span className={isFiltered ? 'opacity-75' : 'text-[var(--dex-text-muted)]'}>
+            {prefix}：
+          </span>
+          <span className="font-semibold">{selectedLabel}</span>
+          <ChevronDown
+            className={`size-3.5 shrink-0 opacity-60 transition-transform ${open ? 'rotate-180' : ''}`}
+          />
+        </button>
+        {isFiltered && (
+          <button
+            type="button"
+            onClick={() => {
+              onChange('all')
+              setOpen(false)
+            }}
+            aria-label={`清除${prefix}筛选`}
+            className="ml-1.5 inline-flex size-4.5 cursor-pointer items-center justify-center rounded-full text-sky-700/80 hover:bg-sky-200/70 hover:text-sky-950 dark:text-sky-200/80 dark:hover:bg-sky-500/30"
+          >
+            <X className="size-3" />
+          </button>
+        )}
+      </div>
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label={`${prefix}选项`}
+          className={`absolute top-full z-40 mt-1.5 min-w-[168px] rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/98 p-1.5 shadow-[0_16px_34px_rgba(15,23,42,0.16)] backdrop-blur-xl ${
+            align === 'right' ? 'right-0' : 'left-0'
+          }`}
+        >
+          <div className="dex-scroll max-h-60 overflow-y-auto">
+            {options.map((opt) => {
+              const selected = opt.value === value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  onClick={() => {
+                    onChange(opt.value)
+                    setOpen(false)
+                  }}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors ${
+                    selected
+                      ? 'bg-sky-50 font-semibold text-sky-800 dark:bg-sky-500/18 dark:text-sky-200'
+                      : 'text-[var(--dex-text)] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <span className="truncate">{opt.label}</span>
+                  {selected && <Check className="size-3.5 shrink-0" />}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 function AbilityPickerField({
   abilities,
@@ -134,31 +370,44 @@ function AbilityPickerField({
       .slice(0, 48)
   }, [abilities, query])
 
+  const isFiltered = Boolean(value)
+
   return (
-    <div ref={wrapperRef} className="relative w-full">
-      <div className="flex h-12 w-full items-center rounded-full border border-black/10 bg-white/60 px-4 text-sm text-neutral-900 transition-colors dark:border-white/15 dark:bg-white/10 dark:text-white">
+    <div ref={wrapperRef} className="relative">
+      <div
+        className={`inline-flex h-10 items-center rounded-full border px-3.5 text-xs transition-colors ${
+          isFiltered
+            ? 'border-sky-400/75 bg-sky-50/90 text-sky-900 dark:border-sky-500/50 dark:bg-sky-500/18 dark:text-sky-100'
+            : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 text-[var(--dex-text)] hover:border-sky-300/70 dark:bg-white/[0.06]'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
+          className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap"
           aria-expanded={open}
           aria-label="筛选特性"
         >
-          <Search className="size-4 shrink-0 opacity-55" />
-          <span className={`truncate ${value ? 'font-medium' : 'opacity-60'}`}>
-            {value ? `特性：${value}` : '全部特性（可搜索）'}
+          <span className={isFiltered ? 'opacity-75' : 'text-[var(--dex-text-muted)]'}>
+            特性：
           </span>
+          <span className="max-w-[128px] truncate font-semibold">
+            {value ?? '全部'}
+          </span>
+          <ChevronDown
+            className={`size-3.5 shrink-0 opacity-60 transition-transform ${open ? 'rotate-180' : ''}`}
+          />
         </button>
         {value && (
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="ml-1 flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => dispatchOpenAbilityDialog(value)}
               title="查看该特性百科"
               aria-label={`查看特性 ${value} 详情`}
-              className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-sky-700 hover:bg-sky-100 dark:text-sky-300 dark:hover:bg-sky-500/20"
+              className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-sky-700 hover:bg-sky-200/70 dark:text-sky-300 dark:hover:bg-sky-500/30"
             >
-              <Sparkles className="size-3.5" />
+              <Sparkles className="size-3" />
             </button>
             <button
               type="button"
@@ -167,9 +416,9 @@ function AbilityPickerField({
                 setQuery('')
               }}
               aria-label="清除特性筛选"
-              className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] hover:bg-black/10 hover:text-[var(--dex-text)] dark:hover:bg-white/15"
+              className="inline-flex size-4.5 cursor-pointer items-center justify-center rounded-full text-sky-700/80 hover:bg-sky-200/70 hover:text-sky-950 dark:text-sky-200/80 dark:hover:bg-sky-500/30"
             >
-              <X className="size-3.5" />
+              <X className="size-3" />
             </button>
           </div>
         )}
@@ -179,7 +428,7 @@ function AbilityPickerField({
         <div
           role="listbox"
           aria-label="特性列表"
-          className="absolute top-full left-0 z-40 mt-2 w-full min-w-[240px] rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/98 p-2 shadow-[0_18px_36px_rgba(15,23,42,0.18)] backdrop-blur-xl"
+          className="absolute top-full left-0 z-40 mt-1.5 w-64 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/98 p-2 shadow-[0_16px_34px_rgba(15,23,42,0.16)] backdrop-blur-xl"
         >
           <div className="relative mb-2">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[var(--dex-text-muted)]" />
@@ -203,8 +452,8 @@ function AbilityPickerField({
               }}
               className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs ${
                 !value
-                  ? 'bg-sky-50 font-semibold text-sky-800 dark:bg-sky-500/15 dark:text-sky-200'
-                  : 'text-[var(--dex-text)] hover:bg-black/5 dark:hover:bg-white/5'
+                  ? 'bg-sky-50 font-semibold text-sky-800 dark:bg-sky-500/18 dark:text-sky-200'
+                  : 'text-[var(--dex-text)] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
               }`}
             >
               <span>不限特性</span>
@@ -228,8 +477,8 @@ function AbilityPickerField({
                     }}
                     className={`flex w-full cursor-pointer items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-xs ${
                       selected
-                        ? 'bg-sky-50 font-semibold text-sky-800 dark:bg-sky-500/15 dark:text-sky-200'
-                        : 'text-[var(--dex-text)] hover:bg-black/5 dark:hover:bg-white/5'
+                        ? 'bg-sky-50 font-semibold text-sky-800 dark:bg-sky-500/18 dark:text-sky-200'
+                        : 'text-[var(--dex-text)] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                     }`}
                   >
                     <span>{ab}</span>
@@ -470,6 +719,16 @@ export function MoveComboFinder({
     })
   }
 
+  const handleAddSlotAndPick = () => {
+    if (draft.slots.length >= MAX_COMBO_SLOTS) return
+    const nextSlot = createEmptySlot()
+    onDraftChange((prev) => {
+      if (prev.slots.length >= MAX_COMBO_SLOTS) return prev
+      return { ...prev, slots: [...prev.slots, nextSlot] }
+    })
+    setOpenPickerSlotId(nextSlot.id)
+  }
+
   const hasAnyFilter = Boolean(
     draft.slots.some((s) => s.moveNames.length > 0) ||
       draft.ability ||
@@ -477,6 +736,37 @@ export function MoveComboFinder({
       draft.eggGroup ||
       draft.onlyCaught,
   )
+
+  const activePickerIndex = openPickerSlotId
+    ? draft.slots.findIndex((s) => s.id === openPickerSlotId)
+    : -1
+  const activePickerSlot = activePickerIndex >= 0 ? draft.slots[activePickerIndex] : null
+
+  const summaryParts = useMemo(() => {
+    const genText = draft.gen === 'all' ? '全世代' : `第 ${draft.gen} 世代`
+    const moveClauses = draft.slots
+      .map((slot) => {
+        if (slot.moveNames.length === 0) return null
+        const resolved = slot.moveNames.map((n) => resolveCanonicalMoveName(n, movesMap) ?? n)
+        const suffix =
+          slot.methodFilter === 'noEgg'
+            ? '·不含蛋'
+            : slot.methodFilter === 'easyOnly'
+              ? '·限升级/学习器'
+              : ''
+        if (resolved.length === 1) return `【${resolved[0]}${suffix}】`
+        return `【${resolved.join(' / ')} 任选其一${suffix}】`
+      })
+      .filter((x): x is string => Boolean(x))
+
+    const extras: string[] = []
+    if (draft.ability) extras.push(`特性「${draft.ability}」`)
+    if (draft.type) extras.push(`属性「${draft.type}」`)
+    if (draft.eggGroup) extras.push(`蛋群「${draft.eggGroup}」`)
+    if (draft.onlyCaught) extras.push('仅限已收服')
+
+    return { genText, moveClauses, extras }
+  }, [draft, movesMap])
 
   return (
     <div className="flex flex-col gap-4">
@@ -798,142 +1088,130 @@ export function MoveComboFinder({
         </div>
       </section>
 
-      {/* 三、战术槽位卡区（Slot-based AND-of-ORs） */}
+      {/* 三、紧凑并排配招格区（像游戏里的技能格一样直觉） */}
       <section
-        aria-label="多招式组合槽位"
-        className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md"
+        aria-label="选择必备招式组合"
+        className="flex flex-col gap-3.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md sm:p-5"
       >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
-            <h2 className="text-sm font-bold text-[var(--dex-text)]">
-              招式组合槽位（槽间为“且”，槽内多个招式为“或”）
+            <h2 className="text-sm font-bold text-[var(--dex-text)] sm:text-base">
+              想找会哪些招式的宝可梦？
             </h2>
-            <p className="text-[11px] text-[var(--dex-text-muted)]">
-              点击已选招式名称可直接打开百科详情；支持最多 {MAX_COMBO_SLOTS} 个必选槽。
+            <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
+              每一格都是<strong>必须会</strong>的招式；同一格加多个代表<strong>满足任一即可</strong>，点招式名可看百科。
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <GlassButton
-              size="sm"
-              icon={<Plus />}
-              disabled={draft.slots.length >= MAX_COMBO_SLOTS}
-              onClick={() =>
-                onDraftChange((prev) => {
-                  if (prev.slots.length >= MAX_COMBO_SLOTS) return prev
-                  return { ...prev, slots: [...prev.slots, createEmptySlot()] }
-                })
-              }
-            >
-              新增必选槽（且）
-            </GlassButton>
-            <GlassButton
-              size="sm"
-              icon={<RotateCcw />}
-              disabled={!hasAnyFilter && draft.slots.length <= 2}
-              onClick={() => {
-                onDraftChange(() => ({
-                  ...createDefaultDraft(),
-                  gen: draft.gen,
-                }))
-                setOpenPickerSlotId(null)
-                setActivePresetHint(null)
-              }}
-            >
-              重置条件
-            </GlassButton>
-          </div>
+          <GlassButton
+            size="sm"
+            icon={<RotateCcw />}
+            disabled={!hasAnyFilter && draft.slots.length <= 2}
+            onClick={() => {
+              onDraftChange(() => ({
+                ...createDefaultDraft(),
+                gen: draft.gen,
+              }))
+              setOpenPickerSlotId(null)
+              setActivePresetHint(null)
+            }}
+          >
+            重置条件
+          </GlassButton>
         </div>
 
-        <div className="flex flex-col gap-2">
+        {/* 紧凑响应式配招格网格 + 末尾虚线幽灵卡 */}
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
           {draft.slots.map((slot, idx) => {
             const isPickerOpen = openPickerSlotId === slot.id
+            const isEmpty = slot.moveNames.length === 0
+            const isChoiceGroup = slot.moveNames.length >= 2
+            const slotLabel = `招式 ${idx + 1}`
+            const exampleHint = EMPTY_SLOT_EXAMPLES[idx] ?? '如：守住 / 替身'
+
             return (
-              <div key={slot.id} className="flex flex-col gap-2">
-                {idx > 0 && (
-                  <div className="flex items-center gap-2 px-2">
-                    <span className="h-px flex-1 bg-[var(--dex-border)]/70" />
-                    <span className="rounded-full border border-red-300/80 bg-red-50 px-2.5 py-0.5 text-[11px] font-bold text-red-700 dark:border-red-500/40 dark:bg-red-500/15 dark:text-red-200">
-                      且
+              <div
+                key={slot.id}
+                className={`flex min-h-[146px] flex-col rounded-2xl border p-3.5 transition-all ${
+                  isPickerOpen
+                    ? 'border-sky-400/90 bg-sky-50/45 ring-2 ring-sky-400/25 dark:border-sky-400/70 dark:bg-sky-500/10'
+                    : isEmpty
+                      ? 'border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 hover:border-sky-300/80'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75'
+                }`}
+              >
+                {/* 卡片头：清晰人话标题 + 状态小标 + 轻巧 × 按钮 */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="lg-num text-xs font-bold text-[var(--dex-text)]">
+                      {slotLabel}
                     </span>
-                    <span className="h-px flex-1 bg-[var(--dex-border)]/70" />
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        isChoiceGroup
+                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-500/22 dark:text-sky-200'
+                          : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/[0.09]'
+                      }`}
+                    >
+                      {isChoiceGroup ? '任选其一' : '必备'}
+                    </span>
                   </div>
-                )}
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveSlot(slot.id)}
+                    disabled={draft.slots.length <= 1 && isEmpty && slot.methodFilter === 'all'}
+                    title={draft.slots.length <= 1 ? '清空这一格' : `移除${slotLabel}`}
+                    aria-label={draft.slots.length <= 1 ? '清空招式 1' : `移除${slotLabel}`}
+                    className="inline-flex size-6 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] transition-colors hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-[var(--dex-text-muted)] dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
 
-                <div className="rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="lg-num rounded-full bg-black/[0.06] px-2.5 py-0.5 text-xs font-bold text-[var(--dex-text)] dark:bg-white/[0.1]">
-                        槽位 {idx + 1}
-                      </span>
-
-                      {/* 单槽习得方式过滤 */}
-                      <div
-                        role="group"
-                        aria-label={`槽位 ${idx + 1} 习得方式过滤`}
-                        className="inline-flex rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 p-0.5"
-                      >
-                        {METHOD_FILTER_OPTIONS.map((opt) => {
-                          const active = slot.methodFilter === opt.value
-                          return (
-                            <button
-                              key={opt.value}
-                              type="button"
-                              title={opt.title}
-                              onClick={() =>
-                                onDraftChange((prev) => ({
-                                  ...prev,
-                                  slots: prev.slots.map((s) =>
-                                    s.id === slot.id ? { ...s, methodFilter: opt.value } : s,
-                                  ),
-                                }))
-                              }
-                              className={`cursor-pointer rounded-full px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
-                                active
-                                  ? 'bg-neutral-900 text-white dark:bg-white dark:text-neutral-900'
-                                  : 'text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          )
-                        })}
-                      </div>
-                    </div>
-
+                {/* 卡片主体：空态大按钮 / 已选属性微光招式胶囊 */}
+                {isEmpty ? (
+                  <div className="flex flex-1 flex-col items-center justify-center py-3">
                     <button
                       type="button"
-                      onClick={() => handleRemoveSlot(slot.id)}
-                      aria-label={draft.slots.length <= 1 ? '清空槽位 1' : `删除槽位 ${idx + 1}`}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-xs text-[var(--dex-text-muted)] transition-colors hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                      data-move-picker-trigger="true"
+                      onClick={() => setOpenPickerSlotId(isPickerOpen ? null : slot.id)}
+                      className={`inline-flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-bold transition-all ${
+                        isPickerOpen
+                          ? 'border-sky-500 bg-sky-500 text-white shadow-xs'
+                          : 'border-sky-300/80 bg-white/85 text-sky-700 hover:border-sky-400 hover:bg-sky-50 dark:border-sky-500/45 dark:bg-white/[0.06] dark:text-sky-200 dark:hover:bg-sky-500/18'
+                      }`}
                     >
-                      <Trash2 className="size-3.5" />
-                      <span>{draft.slots.length <= 1 ? '清空' : '删除槽'}</span>
+                      <Plus className="size-4" />
+                      <span>{isPickerOpen ? '正在选择招式…' : `选择第 ${idx + 1} 个必备招式`}</span>
                     </button>
+                    <span className="mt-1.5 text-[11px] text-[var(--dex-text-muted)]/85">
+                      {exampleHint}
+                    </span>
                   </div>
-
-                  {/* 槽内已选招式胶囊 + 添加按钮 */}
-                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                ) : (
+                  <div className="mt-2.5 flex flex-1 flex-wrap content-start items-center gap-1.5">
                     {slot.moveNames.map((name, mIdx) => {
                       const entry =
                         movesMap.get(name) ?? movesMap.get(normalizeZhKey(name)) ?? null
-                      const typeStyle = entry ? getTypeStyle(entry.type) : null
+                      const typeStyle = entry ? getTypeStyle(entry.type) : getTypeStyle('一般')
                       return (
-                        <div key={`${slot.id}-${name}`} className="inline-flex items-center gap-1.5">
+                        <div key={`${slot.id}-${name}`} className="inline-flex items-center gap-1">
                           {mIdx > 0 && (
-                            <span className="text-[11px] font-semibold text-[var(--dex-text-muted)]">
+                            <span className="text-[11px] font-medium text-[var(--dex-text-muted)]/80">
                               或
                             </span>
                           )}
                           <span
-                            className="inline-flex items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] py-1 pr-1.5 pl-2.5 text-xs font-semibold text-[var(--dex-text)] shadow-2xs"
+                            style={{
+                              backgroundColor: typeStyle.softGlow,
+                              borderColor: `${typeStyle.hex}55`,
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full border py-1 pr-1.5 pl-2.5 text-xs font-bold text-[var(--dex-text)] transition-transform hover:-translate-y-px"
                           >
-                            {typeStyle && (
-                              <span
-                                aria-hidden
-                                className="size-2 shrink-0 rounded-full"
-                                style={{ backgroundColor: typeStyle.hex }}
-                              />
-                            )}
+                            <span
+                              aria-hidden
+                              className="size-2 shrink-0 rounded-full"
+                              style={{ backgroundColor: typeStyle.hex }}
+                            />
                             <button
                               type="button"
                               onClick={() =>
@@ -943,7 +1221,7 @@ export function MoveComboFinder({
                                   gen: draft.gen,
                                 })
                               }
-                              className="cursor-pointer hover:text-sky-600 dark:hover:text-sky-400"
+                              className="cursor-pointer hover:underline"
                               title="查看招式百科"
                             >
                               {entry?.nameZh ?? name}
@@ -952,7 +1230,7 @@ export function MoveComboFinder({
                               type="button"
                               onClick={() => handleToggleMoveInSlot(slot.id, name)}
                               aria-label={`移除 ${name}`}
-                              className="ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] hover:bg-black/10 hover:text-[var(--dex-text)] dark:hover:bg-white/15"
+                              className="ml-0.5 inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text)]/55 hover:bg-black/10 hover:text-[var(--dex-text)] dark:hover:bg-white/20"
                             >
                               <X className="size-3" />
                             </button>
@@ -963,100 +1241,161 @@ export function MoveComboFinder({
 
                     <button
                       type="button"
-                      onMouseDown={(e) => {
-                        if (isPickerOpen) e.stopPropagation()
-                      }}
+                      data-move-picker-trigger="true"
                       onClick={() => setOpenPickerSlotId(isPickerOpen ? null : slot.id)}
-                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed px-3 py-1 text-xs font-semibold transition-colors ${
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed px-2.5 py-1 text-[11px] font-semibold transition-colors ${
                         isPickerOpen
-                          ? 'border-sky-500 bg-sky-50 text-sky-800 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-200'
-                          : 'border-sky-400/70 bg-transparent text-sky-700 hover:bg-sky-50/70 dark:border-sky-500/50 dark:text-sky-300 dark:hover:bg-sky-500/15'
+                          ? 'border-sky-500 bg-sky-100 text-sky-900 dark:border-sky-400 dark:bg-sky-500/25 dark:text-sky-100'
+                          : 'border-sky-400/65 text-sky-700 hover:bg-sky-50 dark:border-sky-500/45 dark:text-sky-300 dark:hover:bg-sky-500/15'
                       }`}
                     >
-                      <Plus className="size-3.5" />
-                      {slot.moveNames.length > 0 ? '或替代招式' : '添加招式'}
+                      <Plus className="size-3" />
+                      <span>{isPickerOpen ? '编辑中' : '加备选（任选其一）'}</span>
                     </button>
                   </div>
+                )}
 
-                  {/* 内联招式选择浮层 */}
-                  <MovePickerPopover
-                    open={isPickerOpen}
-                    movesList={movesList}
-                    movesMap={movesMap}
-                    selectedNames={slot.moveNames}
-                    slotLabel={`槽位 ${idx + 1}`}
-                    onToggleMove={(canonicalName) => handleToggleMoveInSlot(slot.id, canonicalName)}
-                    onAddPack={(canonicalNames, packLabel) =>
-                      handleAddPackToSlot(slot.id, canonicalNames, packLabel)
+                {/* 卡片底栏：降噪后的习得途径切换 */}
+                <div className="mt-2.5 flex items-center justify-between border-t border-[var(--dex-border)]/50 pt-2">
+                  <SlotSourceFilterButton
+                    value={slot.methodFilter}
+                    slotLabel={slotLabel}
+                    onChange={(next) =>
+                      onDraftChange((prev) => ({
+                        ...prev,
+                        slots: prev.slots.map((s) =>
+                          s.id === slot.id ? { ...s, methodFilter: next } : s,
+                        ),
+                      }))
                     }
-                    onClose={() => setOpenPickerSlotId(null)}
                   />
+                  {!isEmpty && (
+                    <span className="lg-num text-[10px] text-[var(--dex-text-muted)]/75">
+                      {slot.moveNames.length} 个招式
+                    </span>
+                  )}
                 </div>
               </div>
             )
           })}
+
+          {/* 末尾虚线幽灵卡：一键再加一个必备招式并立即打开选择器 */}
+          {draft.slots.length < MAX_COMBO_SLOTS && (
+            <button
+              type="button"
+              data-move-picker-trigger="true"
+              onClick={handleAddSlotAndPick}
+              className="flex min-h-[146px] cursor-pointer flex-col items-center justify-center gap-1 rounded-2xl border border-dashed border-[var(--dex-border)] bg-transparent p-4 text-center transition-all hover:border-sky-400/80 hover:bg-sky-50/45 dark:hover:bg-sky-500/10"
+            >
+              <span className="inline-flex size-8 items-center justify-center rounded-full bg-black/[0.05] text-[var(--dex-text-muted)] dark:bg-white/[0.08]">
+                <Plus className="size-4" />
+              </span>
+              <span className="mt-0.5 text-xs font-bold text-[var(--dex-text)]">
+                再加一个必备招式
+              </span>
+              <span className="text-[11px] text-[var(--dex-text-muted)]">
+                需与前面招式同时会（最多 {MAX_COMBO_SLOTS} 格）
+              </span>
+            </button>
+          )}
         </div>
 
-        {/* 跨维度叠加筛选行 */}
-        <div className="mt-1 grid grid-cols-1 gap-2.5 border-t border-[var(--dex-border)]/70 pt-3 sm:grid-cols-2 lg:grid-cols-4">
-          <AbilityPickerField
-            abilities={allAbilities}
-            value={draft.ability}
-            onChange={(next) => onDraftChange((prev) => ({ ...prev, ability: next }))}
-          />
-
-          <GlassSelect
-            label="属性"
-            options={typeOptions}
-            value={draft.type ?? 'all'}
-            onValueChange={(val) =>
-              onDraftChange((prev) => ({
-                ...prev,
-                type: val && val !== 'all' ? val : undefined,
-              }))
+        {/* 全宽招式选择器：固定展开在网格正下方，彻底避免窄卡挤压变形 */}
+        {activePickerSlot && (
+          <MovePickerPopover
+            open
+            movesList={movesList}
+            movesMap={movesMap}
+            selectedNames={activePickerSlot.moveNames}
+            slotLabel={`招式 ${activePickerIndex + 1}`}
+            onToggleMove={(canonicalName) =>
+              handleToggleMoveInSlot(activePickerSlot.id, canonicalName)
             }
-            className="w-full [&>*:first-child]:sr-only"
-          />
-
-          <GlassSelect
-            label="蛋群"
-            options={eggGroupOptions}
-            value={draft.eggGroup ?? 'all'}
-            onValueChange={(val) =>
-              onDraftChange((prev) => ({
-                ...prev,
-                eggGroup: val && val !== 'all' ? val : undefined,
-              }))
+            onAddPack={(canonicalNames, packLabel) =>
+              handleAddPackToSlot(activePickerSlot.id, canonicalNames, packLabel)
             }
-            className="w-full [&>*:first-child]:sr-only"
+            onClose={() => setOpenPickerSlotId(null)}
           />
+        )}
 
-          <GlassSelect
-            label="排序方式"
-            options={SORT_OPTIONS}
-            value={draft.sortBy ?? 'ease'}
-            onValueChange={(val) =>
-              onDraftChange((prev) => ({
-                ...prev,
-                sortBy: (val as MoveWorkshopSortBy) || 'ease',
-              }))
-            }
-            className="w-full [&>*:first-child]:sr-only"
-          />
-        </div>
+        {/* 实时大白话条件预览条 */}
+        {hasAnyFilter && (
+          <div
+            aria-live="polite"
+            className="flex flex-wrap items-center gap-x-1.5 gap-y-1 rounded-2xl border border-sky-200/80 bg-sky-50/65 px-3.5 py-2 text-xs text-sky-950 dark:border-sky-500/30 dark:bg-sky-500/10 dark:text-sky-100"
+          >
+            <span className="font-bold text-sky-800 dark:text-sky-300">查找条件：</span>
+            <span>{summaryParts.genText}</span>
+            {summaryParts.moveClauses.length > 0 && (
+              <>
+                <span className="opacity-45">·</span>
+                <span>
+                  {summaryParts.moveClauses.length >= 2 ? '同时会' : '会'}
+                  <strong className="ml-0.5 font-semibold">
+                    {summaryParts.moveClauses.join(' + ')}
+                  </strong>
+                </span>
+              </>
+            )}
+            {summaryParts.extras.map((ex) => (
+              <span key={ex} className="inline-flex items-center gap-1.5">
+                <span className="opacity-45">·</span>
+                <span className="font-medium">{ex}</span>
+              </span>
+            ))}
+          </div>
+        )}
 
-        <div className="flex flex-wrap items-center gap-6 pt-1">
-          <Switch
-            label="仅看已收服"
-            checked={Boolean(draft.onlyCaught)}
-            onChange={(checked) => onDraftChange((prev) => ({ ...prev, onlyCaught: checked }))}
-          />
-          <Switch
-            label="图图犬写生提示"
-            description="置顶显示万能写生备选 #0235"
-            checked={Boolean(draft.showSmeargle)}
-            onChange={(checked) => onDraftChange((prev) => ({ ...prev, showSmeargle: checked }))}
-          />
+        {/* 附加限定区：统一轻盈胶囊外观 + 安全开关 */}
+        <div className="flex flex-col gap-3 border-t border-[var(--dex-border)]/65 pt-3.5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="mr-0.5 text-xs font-semibold text-[var(--dex-text-muted)]">
+              附加限定
+            </span>
+            <AbilityPickerField
+              abilities={allAbilities}
+              value={draft.ability}
+              onChange={(next) => onDraftChange((prev) => ({ ...prev, ability: next }))}
+            />
+            <FilterPillDropdown
+              prefix="属性"
+              options={typeOptions}
+              value={draft.type ?? 'all'}
+              onChange={(val) =>
+                onDraftChange((prev) => ({
+                  ...prev,
+                  type: val && val !== 'all' ? val : undefined,
+                }))
+              }
+            />
+            <FilterPillDropdown
+              prefix="蛋群"
+              options={eggGroupOptions}
+              value={draft.eggGroup ?? 'all'}
+              onChange={(val) =>
+                onDraftChange((prev) => ({
+                  ...prev,
+                  eggGroup: val && val !== 'all' ? val : undefined,
+                }))
+              }
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-5">
+            <Switch
+              label="仅看已收服"
+              checked={Boolean(draft.onlyCaught)}
+              onChange={(checked) => onDraftChange((prev) => ({ ...prev, onlyCaught: checked }))}
+            />
+            <div className="inline-flex items-center gap-1.5" title="开启后置顶显示可通过「写生」复制绝大多数招式的万能备选 #0235 图图犬">
+              <Switch
+                label="图图犬写生提示"
+                checked={Boolean(draft.showSmeargle)}
+                onChange={(checked) => onDraftChange((prev) => ({ ...prev, showSmeargle: checked }))}
+              />
+              <span className="text-[11px] text-[var(--dex-text-muted)]">(#0235)</span>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1129,10 +1468,10 @@ export function MoveComboFinder({
         {comboResult.activeSlotCount === 0 ? (
           <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-3xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/70 p-8 text-center">
             <p className="text-sm font-bold text-[var(--dex-text)]">
-              先在上方槽位添加至少 1 个招式，或点一个场景预设秒查
+              点上方空白格选择至少 1 个招式，或直接套用上面的场景预设
             </p>
             <p className="max-w-md text-xs text-[var(--dex-text-muted)]">
-              比如点击「🎯 万能抓宠工具人」即可立即反查第 9 世代中同时会「点到为止」与睡眠 / 麻痹控场的宝可梦。
+              比如点击「🎯 万能抓宠工具人」，立刻查出第 9 世代中同时会「点到为止」与睡眠 / 麻痹控场的宝可梦。
             </p>
           </div>
         ) : (
@@ -1148,16 +1487,32 @@ export function MoveComboFinder({
                     ? ` · 当前显示前 ${shownMatches.length} 项`
                     : ''}
                 </span>
+                {draft.ability && (
+                  <button
+                    type="button"
+                    onClick={() => dispatchOpenAbilityDialog(draft.ability!)}
+                    className="cursor-pointer rounded-full border border-sky-300/80 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200"
+                  >
+                    特性：{draft.ability}（看百科）
+                  </button>
+                )}
               </div>
-              {draft.ability && (
-                <button
-                  type="button"
-                  onClick={() => dispatchOpenAbilityDialog(draft.ability!)}
-                  className="cursor-pointer rounded-full border border-sky-300/80 bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800 hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200"
-                >
-                  当前特性：{draft.ability}（查看百科）
-                </button>
-              )}
+
+              <FilterPillDropdown
+                prefix="排序"
+                size="sm"
+                align="right"
+                leadingIcon={<ArrowUpDown className="size-3.5" />}
+                options={SORT_OPTIONS}
+                value={draft.sortBy ?? 'ease'}
+                defaultLabel="按习得省事度"
+                onChange={(val) =>
+                  onDraftChange((prev) => ({
+                    ...prev,
+                    sortBy: (val as MoveWorkshopSortBy) || 'ease',
+                  }))
+                }
+              />
             </div>
 
             {comboResult.matches.length === 0 ? (
@@ -1337,7 +1692,7 @@ export function MoveComboFinder({
                 最接近的候选（仅缺 1 项条件）
               </h3>
               <p className="text-xs text-[var(--dex-text-muted)]">
-                绿色实标为已满足槽位，灰色虚标为唯一缺失槽位，可直接点击「放宽该槽」移除对应限制。
+                绿色实标为已满足招式，灰色虚标为唯一缺失条件，可直接点击「去掉这项」放宽限制。
               </p>
             </div>
             <span className="lg-num text-xs font-medium text-[var(--dex-text-muted)]">
@@ -1353,7 +1708,7 @@ export function MoveComboFinder({
                     .map((n) => resolveCanonicalMoveName(n, movesMap) ?? n)
                     .slice(0, 2)
                     .join(' / ') + (missingSlot.moveNames.length > 2 ? ' 等' : '')
-                : `槽位 ${near.missingSlotIndex + 1}`
+                : `招式 ${near.missingSlotIndex + 1}`
 
               return (
                 <div
@@ -1390,7 +1745,7 @@ export function MoveComboFinder({
                         onClick={() => handleRemoveSlot(missingSlot.id)}
                         className="shrink-0 cursor-pointer rounded-full border border-amber-400/80 bg-amber-100/80 px-2.5 py-1 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-200 dark:border-amber-500/50 dark:bg-amber-500/20 dark:text-amber-100 dark:hover:bg-amber-500/30"
                       >
-                        放宽该槽
+                        去掉这项
                       </button>
                     )}
                   </div>

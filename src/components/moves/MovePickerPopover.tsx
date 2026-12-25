@@ -29,6 +29,40 @@ interface SearchHit {
 
 const MAX_RENDER_RESULTS = 40
 
+/** 空搜索时优先推荐的高频抓宠 / 对战实用招式 */
+const FEATURED_MOVE_NAMES: string[] = [
+  '点到为止',
+  '蘑菇孢子',
+  '催眠术',
+  '电磁波',
+  '哈欠',
+  '浸水',
+  '识破',
+  '气味侦测',
+  '反射壁',
+  '光墙',
+  '挑衅',
+  '顺风',
+  '戏法空间',
+  '击掌奇袭',
+  '冰冻之风',
+  '守住',
+  '替身',
+  '急速折返',
+  '伏特替换',
+  '抛下狠话',
+  '大晴天',
+  '求雨',
+  '雪景',
+  '沙暴',
+  '接棒',
+  '黑雾',
+  '剑舞',
+  '诡计',
+  '自我再生',
+  '羽栖',
+]
+
 function formatPower(power: string): string {
   const t = (power || '').trim()
   if (!t || t === '—' || t === '-' || t === '变化') return '—'
@@ -53,10 +87,11 @@ export function MovePickerPopover({
   useEffect(() => {
     if (!open) return
     const timer = window.setTimeout(() => {
-      inputRef.current?.focus()
+      containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      inputRef.current?.focus({ preventScroll: true })
     }, 30)
     return () => window.clearTimeout(timer)
-  }, [open])
+  }, [open, slotLabel])
 
   useEffect(() => {
     if (!open) return
@@ -67,8 +102,10 @@ export function MovePickerPopover({
       }
     }
     const handlePointerDown = (e: MouseEvent) => {
-      const target = e.target as Node | null
+      const target = e.target as HTMLElement | null
       if (!target) return
+      // 点击招式格上的触发按钮时交给对应按钮自行切换/切换目标格
+      if (target.closest('[data-move-picker-trigger="true"]')) return
       if (containerRef.current && !containerRef.current.contains(target)) {
         onClose()
       }
@@ -90,11 +127,22 @@ export function MovePickerPopover({
     const isDigitQuery = /^\d+$/.test(digitQ)
 
     if (!rawQ) {
-      // 默认优先展示高频实用非 Z/非极巨招式
-      const featured: SearchHit[] = movesList
-        .filter((m) => !m.isZMove && !m.isMaxMove && !m.isGmaxMove)
-        .slice(0, MAX_RENDER_RESULTS)
-        .map((move) => ({ move, score: 10 }))
+      // 默认优先展示高频抓宠与对战实用招式，再去重补足常规招式
+      const seenIds = new Set<number>()
+      const featured: SearchHit[] = []
+      for (const name of FEATURED_MOVE_NAMES) {
+        const move = movesMap.get(name) ?? movesMap.get(normalizeZhKey(name))
+        if (move && !seenIds.has(move.id) && !move.isZMove && !move.isMaxMove && !move.isGmaxMove) {
+          seenIds.add(move.id)
+          featured.push({ move, score: 5 })
+        }
+      }
+      for (const move of movesList) {
+        if (featured.length >= MAX_RENDER_RESULTS) break
+        if (seenIds.has(move.id) || move.isZMove || move.isMaxMove || move.isGmaxMove) continue
+        seenIds.add(move.id)
+        featured.push({ move, score: 10 })
+      }
       return { hits: featured, totalMatched: movesList.length }
     }
 
@@ -157,7 +205,7 @@ export function MovePickerPopover({
       hits: matched.slice(0, MAX_RENDER_RESULTS),
       totalMatched: matched.length,
     }
-  }, [open, query, movesList])
+  }, [open, query, movesList, movesMap])
 
   if (!open) return null
 
@@ -170,22 +218,27 @@ export function MovePickerPopover({
   return (
     <div
       ref={containerRef}
-      role="dialog"
-      aria-label={`${slotLabel} 选择招式`}
-      className="mt-2.5 flex w-full max-w-full flex-col overflow-hidden rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/98 shadow-[0_18px_40px_rgba(15,23,42,0.18)] backdrop-blur-xl sm:w-[min(520px,100%)]"
+      role="region"
+      aria-label={`正在为「${slotLabel}」选择招式`}
+      className="flex w-full flex-col overflow-hidden rounded-2xl border border-sky-400/55 bg-[var(--dex-panel-bg)]/98 shadow-[0_14px_34px_rgba(15,23,42,0.12)] backdrop-blur-xl dark:border-sky-500/45"
     >
-      {/* 头部标题与关闭 */}
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--dex-border)]/70 px-3.5 py-2.5">
-        <span className="text-xs font-semibold text-[var(--dex-text)]">
-          向{slotLabel}添加招式（多选之间为“或”关系）
-        </span>
+      {/* 头部标题与完成按钮 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--dex-border)]/70 bg-sky-50/75 px-4 py-2.5 dark:bg-sky-500/12">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span className="text-xs font-bold text-[var(--dex-text)]">
+            正在为「{slotLabel}」添加招式
+          </span>
+          <span className="text-[11px] text-[var(--dex-text-muted)]">
+            多选即任选其一，点上方卡片随时切换编辑
+          </span>
+        </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="关闭招式选择器"
-          className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] transition-colors hover:bg-black/6 hover:text-[var(--dex-text)] dark:hover:bg-white/10"
+          className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border border-sky-400/60 bg-white/90 px-3 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-100 dark:border-sky-400/45 dark:bg-sky-500/20 dark:text-sky-100 dark:hover:bg-sky-500/30"
         >
-          <X className="size-4" />
+          <Check className="size-3.5" />
+          <span>完成</span>
         </button>
       </div>
 
@@ -237,25 +290,25 @@ export function MovePickerPopover({
       </div>
 
       {/* 匹配结果统计 */}
-      <div className="flex items-center justify-between px-3.5 py-1.5 text-[11px] text-[var(--dex-text-muted)]">
+      <div className="flex items-center justify-between px-4 py-1.5 text-[11px] text-[var(--dex-text-muted)]">
         <span className="lg-num">
           {query.trim()
             ? totalMatched > MAX_RENDER_RESULTS
               ? `共匹配 ${totalMatched} 条，显示前 ${MAX_RENDER_RESULTS} 条`
               : `共匹配 ${totalMatched} 条招式`
-            : `输入关键词筛选全部 ${movesList.length} 条招式（当前预览前 ${hits.length} 条）`}
+            : `高频实用推荐 · 输入关键词可检索全部 ${movesList.length} 条招式（当前展示 ${hits.length} 条）`}
         </span>
-        <span className="lg-num">已选 {selectedNames.length}</span>
+        <span className="lg-num">当前格已选 {selectedNames.length} 个</span>
       </div>
 
-      {/* 列表滚动区 */}
-      <div className="dex-scroll max-h-64 overflow-y-auto px-2 pb-2.5">
+      {/* 列表滚动区（宽屏双列排布，视野更舒展） */}
+      <div className="dex-scroll max-h-72 overflow-y-auto px-2.5 pb-3">
         {hits.length === 0 ? (
           <div className="px-3 py-8 text-center text-xs text-[var(--dex-text-muted)]">
             未找到匹配「{query.trim()}」的招式，试试换个旧译或英文名。
           </div>
         ) : (
-          <ul className="flex flex-col gap-1">
+          <ul className="grid grid-cols-1 gap-1 md:grid-cols-2">
             {hits.map(({ move, matchedAlias }) => {
               const isSelected = selectedSet.has(move.nameZh)
               const catClass = getCategoryStyle(move.category)
