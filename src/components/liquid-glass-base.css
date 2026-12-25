@@ -1,0 +1,58 @@
+/**
+ * Liquid Glass Studio 跨项目一致性基线样式（Tailwind CSS v4）
+ *
+ * 使用方式：在主样式文件中 `@import "tailwindcss";` 之后引入，
+ * 并确保 `@source` 路径以当前 CSS 文件为基准指向实际的 liquid-glass 组件目录。
+ */
+
+/* 1. 确保 Tailwind v4 扫描原版组件与安全控件包装器（按实际相对路径调整） */
+/* @source "./components/liquid-glass"; */
+/* @source "./components/liquid-glass-safe-controls.tsx"; */
+
+/* 2. 双协议暗色变体：同时兼容 Tailwind/shadcn `.dark` 与 `[data-theme="dark"]`。
+ *    注意：glass-sweep.ts 读取 documentElement 的 `data-theme="dark"`，
+ *    切换暗色主题时务必同步设置 `document.documentElement.dataset.theme = 'dark' | 'light'`。 */
+@custom-variant dark (&:where(.dark, .dark *, [data-theme=dark], [data-theme=dark] *));
+
+/* 3. 统一中英文清晰排版基线（宿主有品牌字体时可覆盖 --font-sans） */
+@theme {
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue',
+    'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif;
+}
+
+/* 4. 根表面与防玻璃光晕溢出规则
+ *    使用 overflow-x: clip 而非 hidden，避免破坏 sticky 吸顶与浮层/弹窗采样。 */
+:root {
+  --glass-surface: #f4f5f7;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+:root.dark,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --glass-surface: #14151a;
+}
+
+.lg-page-shell {
+  overflow-x: clip;
+}
+
+/* 5. 数字/指标等宽防抖动（配合 GlassCounter、滑杆数值、计时器） */
+.lg-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 6. Electron / Tauri 桌面软件无边框标题栏防手势劫持：
+ *    若顶栏启用了 -webkit-app-region: drag，玻璃控件必须可点击、可按住拉扯。 */
+[data-glass-host],
+[data-glass-carousel],
+[data-glass-popup],
+[data-glass-fallback] {
+  -webkit-app-region: no-drag;
+}
+
+/* 7. 触控高亮清理（保留键盘 focus-visible 轮廓） */
+[data-glass-host] {
+  -webkit-tap-highlight-color: transparent;
+}

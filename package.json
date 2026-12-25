@@ -1,0 +1,41 @@
+{
+  "name": "pokemon-pokedex-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "宝可梦全国图鉴 1-9 世代（1025 只全量离线资料 + 液态玻璃交互）",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "dev": "vite",
+    "dev:web": "vite",
+    "build": "tsc -p tsconfig.app.json --noEmit && vite build",
+    "build:web": "tsc -p tsconfig.app.json --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.node.json --noEmit",
+    "electron:dev": "ELECTRON_DEV_URL=http://localhost:5173 electron .",
+    "electron:start": "electron .",
+    "dist:mac": "npm run build:web && electron-builder --mac",
+    "pack:images": "node scripts/build-image-pack.mjs --preset=all",
+    "pack:images:core": "node scripts/build-image-pack.mjs --preset=core"
+  },
+  "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.13",
+    "@ui-sdk/react": "0.1.0-beta.13",
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.6.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.7",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.1.7",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5"
+  }
+}

@@ -1,0 +1,18 @@
+appId: com.pokedex.liquidglass
+productName: 宝可梦液态玻璃图鉴
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/**/*
+  - shared/**/*
+  - build/icon.png
+  - package.json
+  - '!packs/**'
+  - '!.cache/**'
+mac:
+  icon: build/icon.icns
+  category: public.app-category.reference
+  target:
+    - dmg
+    - zip

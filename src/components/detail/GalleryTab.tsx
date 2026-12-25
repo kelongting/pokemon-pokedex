@@ -1,0 +1,189 @@
+import { AudioLines, Images, Square, Volume2 } from 'lucide-react'
+import { GlassButton } from '@/components/liquid-glass'
+import {
+  GlassCarousel,
+  GlassCarouselControls,
+  GlassCarouselIndicators,
+  GlassCarouselItem,
+  GlassCarouselNext,
+  GlassCarouselPrevious,
+  GlassCarouselSlides,
+} from '@/components/liquid-glass/glass-carousel'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import { useAudioActivity } from '@/components/AudioControls'
+import { MediaImage } from '@/components/MediaImage'
+import { useTheme } from '@/hooks/useTheme'
+import { playPokemonCry, stopPokemonCry } from '@/lib/speech'
+import { getTypeStyle } from '@/lib/typeColors'
+import type { ImageVariant, PokemonDetail } from '@/types/pokemon'
+
+interface GalleryTabProps {
+  detail: PokemonDetail
+}
+
+interface GallerySlide {
+  variant: ImageVariant
+  label: string
+  subtitle: string
+  pixelated?: boolean
+}
+
+// 共 15 张（<= 16），确保 GlassCarouselSlides bend 边缘物理弯曲折射生效
+const GALLERY_SLIDES: GallerySlide[] = [
+  { variant: 'artwork', label: '官方立绘', subtitle: 'Sugimori 高清官图' },
+  { variant: 'artwork-shiny', label: '异色官图', subtitle: '异色版本官方立绘' },
+  { variant: 'home', label: 'HOME 3D', subtitle: 'Pokémon HOME 渲染' },
+  { variant: 'home-shiny', label: 'HOME 异色', subtitle: '异色 3D 模型渲染' },
+  { variant: 'home-female', label: 'HOME 雌性', subtitle: '如有雌雄差异则展示' },
+  { variant: 'showdown', label: 'Showdown 动图', subtitle: '常规动态精灵' },
+  { variant: 'showdown-shiny', label: '异色动图', subtitle: '异色动态精灵' },
+  { variant: 'sprite-gen1', label: '第 1 世代像素', subtitle: '红/绿/蓝/皮卡丘', pixelated: true },
+  { variant: 'sprite-gen2', label: '第 2 世代像素', subtitle: '金/银/水晶版', pixelated: true },
+  { variant: 'sprite-gen3', label: '第 3 世代像素', subtitle: '红蓝绿宝石', pixelated: true },
+  { variant: 'sprite-gen4', label: '第 4 世代像素', subtitle: '钻石/珍珠/白金', pixelated: true },
+  { variant: 'sprite-gen5', label: '第 5 世代像素', subtitle: '黑白动态像素', pixelated: true },
+  { variant: 'sprite-gen6', label: '第 6 世代像素', subtitle: 'X/Y · 欧米加/阿尔法', pixelated: true },
+  { variant: 'sprite-gen7', label: '第 7 世代像素', subtitle: '究极日月', pixelated: true },
+  { variant: 'sprite-gen8', label: '第 8 世代图标', subtitle: '剑盾像素图标', pixelated: true },
+]
+
+export function GalleryTab({ detail }: GalleryTabProps) {
+  const { isDark } = useTheme()
+  const activity = useAudioActivity()
+  const primaryStyle = getTypeStyle(detail.types?.[0] ?? '一般')
+  const secondaryStyle = getTypeStyle(detail.types?.[1] ?? detail.types?.[0] ?? '一般')
+  const isPlayingThis = activity.playingCryId === detail.id
+
+  const handlePlayCry = async (mode: 'latest' | 'legacy') => {
+    if (isPlayingThis) {
+      stopPokemonCry()
+      return
+    }
+    try {
+      await playPokemonCry(detail.id, detail.slug, mode)
+    } catch (err) {
+      toast.error('叫声播放失败', {
+        description: err instanceof Error ? err.message : '暂未获取到该音频资源',
+      })
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
+            <Images className="size-4 text-[var(--dex-text-muted)]" />
+            历代形象与立绘折射画廊
+          </h2>
+          <span className="text-xs text-[var(--dex-text-muted)]">
+            左右拖动、键盘方向键或点击圆点浏览 · 共 {GALLERY_SLIDES.length} 张
+          </span>
+        </div>
+
+        {/* 带有真实属性渐变底纹的容器，供轮播边缘弯曲折射采样 */}
+        <div
+          className="rounded-3xl border border-[var(--dex-border)] px-2 py-5 sm:px-4"
+          style={{
+            backgroundColor: isDark ? '#141923' : '#efeae4',
+            backgroundImage: [
+              `radial-gradient(circle at 18% 24%, ${primaryStyle.softGlow} 0%, transparent 55%)`,
+              `radial-gradient(circle at 82% 76%, ${secondaryStyle.softGlow} 0%, transparent 58%)`,
+              `linear-gradient(to right, ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(28,25,23,0.06)'} 1px, transparent 1px)`,
+              `linear-gradient(to bottom, ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(28,25,23,0.06)'} 1px, transparent 1px)`,
+            ].join(', '),
+            backgroundSize: '100% 100%, 100% 100%, 24px 24px, 24px 24px',
+          }}
+        >
+          <GlassCarousel
+            aria-label={`${detail.nameZh} 形象与像素画廊`}
+            defaultPage={0}
+            slideSize="min(74cqw, 296px)"
+          >
+            <GlassCarouselSlides bend fade contentClassName="gap-4 py-2">
+              {GALLERY_SLIDES.map((slide) => (
+                <GlassCarouselItem key={slide.variant}>
+                  <article className="flex flex-col items-center gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-4 text-center">
+                    <div className="relative flex aspect-square w-full max-w-[216px] items-center justify-center rounded-2xl border border-black/8 bg-black/[0.03] p-3 dark:border-white/10 dark:bg-white/[0.04]">
+                      <MediaImage
+                        id={detail.id}
+                        variant={slide.variant}
+                        fallbackVariant={slide.variant}
+                        pixelated={slide.pixelated}
+                        alt={`${detail.nameZh} ${slide.label}`}
+                        className="size-full"
+                      />
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      <h3 className="text-sm font-bold text-[var(--dex-text)]">{slide.label}</h3>
+                      <p className="text-xs text-[var(--dex-text-muted)]">{slide.subtitle}</p>
+                    </div>
+                  </article>
+                </GlassCarouselItem>
+              ))}
+            </GlassCarouselSlides>
+
+            <GlassCarouselControls className="justify-center">
+              <GlassCarouselPrevious />
+              <GlassCarouselIndicators
+                count={GALLERY_SLIDES.length}
+                label={(n) => `第 ${n} 张：${GALLERY_SLIDES[n - 1]?.label ?? ''}`}
+              />
+              <GlassCarouselNext />
+            </GlassCarouselControls>
+          </GlassCarousel>
+        </div>
+
+        <p className="text-xs text-[var(--dex-text-muted)]">
+          注：部分较新世代宝可梦在早期世代未收录像素图，部分宝可梦无雌雄外观差异，加载失败时会显示空态提示。
+        </p>
+      </section>
+
+      {/* 叫声音频试听区 */}
+      <section className="flex flex-col gap-3 border-t border-[var(--dex-border)] pt-5">
+        <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
+          <Volume2 className="size-4 text-[var(--dex-text-muted)]" />
+          叫声音频档案
+        </h2>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-4">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm font-bold text-[var(--dex-text)]">最新叫声</span>
+              <span className="text-xs text-[var(--dex-text-muted)]">
+                第 6 世代起高清重制音频（本地同源缓存）
+              </span>
+            </div>
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="bg-sky-600 text-white"
+              icon={isPlayingThis ? <Square /> : <AudioLines />}
+              iconPosition="start"
+              onClick={() => void handlePlayCry('latest')}
+            >
+              {isPlayingThis ? '停止' : '试听'}
+            </GlassButton>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-4">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-sm font-bold text-[var(--dex-text)]">经典怀旧叫声</span>
+              <span className="text-xs text-[var(--dex-text-muted)]">
+                早期掌机风格合成音（无独立音源时自动回退）
+              </span>
+            </div>
+            <GlassButton
+              size="md"
+              icon={isPlayingThis ? <Square /> : <AudioLines />}
+              iconPosition="start"
+              onClick={() => void handlePlayCry('legacy')}
+            >
+              {isPlayingThis ? '停止' : '试听'}
+            </GlassButton>
+          </div>
+        </div>
+      </section>
+    </div>
+  )
+}

@@ -1,0 +1,159 @@
+@import "tailwindcss";
+@source "./components/liquid-glass";
+@source "./components/liquid-glass-safe-controls.tsx";
+@import "./components/liquid-glass-base.css";
+
+:root {
+  --glass-surface: #f7f4f1;
+  --dex-chassis-bg: #c81e2d;
+  --dex-chassis-deep: #941120;
+  --dex-chassis-edge: #6f0b17;
+  --dex-screen-bg: #f7f4f1;
+  --dex-panel-bg: #ffffff;
+  --dex-panel-subtle: #efeae4;
+  --dex-border: #d9cfc4;
+  --dex-text: #1c1917;
+  --dex-text-muted: #57534e;
+  --dex-grid-line: rgba(28, 25, 23, 0.065);
+  --dex-accent: #dc2626;
+}
+
+:root.dark,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --glass-surface: #14171f;
+  --dex-chassis-bg: #1b2230;
+  --dex-chassis-deep: #10151f;
+  --dex-chassis-edge: #0a0d14;
+  --dex-screen-bg: #14171f;
+  --dex-panel-bg: #1c212c;
+  --dex-panel-subtle: #232a38;
+  --dex-border: #2f384a;
+  --dex-text: #f3f4f6;
+  --dex-text-muted: #a8b0bf;
+  --dex-grid-line: rgba(243, 244, 246, 0.065);
+  --dex-accent: #ef4444;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--dex-chassis-deep);
+  color: var(--dex-text);
+  font-family: var(--font-sans);
+  overflow-x: clip;
+}
+
+/* Electron 无边框标题栏拖拽区与防劫持 */
+.app-region-drag {
+  -webkit-app-region: drag;
+}
+
+.app-region-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* 顶栏初代精灵球徽章与呼吸状态（扫描 / 播放叫声 / 语音朗读 / 加载中） */
+@keyframes dex-pokeball-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2.5px rgba(255, 255, 255, 0.96),
+      0 0 0 4.5px rgba(15, 23, 42, 0.36),
+      0 0 12px 2px rgba(255, 244, 244, 0.58),
+      0 4px 10px rgba(15, 23, 42, 0.32);
+    filter: brightness(1);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgba(255, 255, 255, 1),
+      0 0 0 5.5px rgba(254, 202, 202, 0.72),
+      0 0 20px 5px rgba(252, 165, 165, 0.85),
+      0 4px 12px rgba(15, 23, 42, 0.28);
+    filter: brightness(1.06);
+  }
+}
+
+@keyframes dex-pokeball-core-blink {
+  0%,
+  100% {
+    fill: #ef4444;
+    stroke: #fecaca;
+    opacity: 0.92;
+  }
+  50% {
+    fill: #ff8a8a;
+    stroke: #ffffff;
+    opacity: 1;
+  }
+}
+
+.dex-pokeball-idle {
+  box-shadow:
+    0 0 0 2.5px rgba(255, 255, 255, 0.94),
+    0 0 0 4.5px rgba(15, 23, 42, 0.34),
+    0 4px 10px rgba(15, 23, 42, 0.32);
+}
+
+.dex-pokeball-active {
+  animation: dex-pokeball-pulse 1.15s ease-in-out infinite;
+}
+
+.dex-pokeball-core-active {
+  animation: dex-pokeball-core-blink 0.95s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dex-pokeball-active {
+    animation: none;
+    box-shadow:
+      0 0 0 3px rgba(255, 255, 255, 1),
+      0 0 0 5.5px rgba(254, 202, 202, 0.78),
+      0 0 16px 4px rgba(252, 165, 165, 0.72),
+      0 4px 10px rgba(15, 23, 42, 0.3);
+  }
+
+  .dex-pokeball-core-active {
+    animation: none;
+    fill: #ef4444;
+    stroke: #fecaca;
+  }
+}
+
+/* 图鉴数据屏真实细线网格（供 WebGL2 透明玻璃折射采样） */
+.dex-grid-surface {
+  background-color: var(--dex-screen-bg);
+  background-image:
+    linear-gradient(to right, var(--dex-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--dex-grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.dex-table-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+/* 细滚动条 */
+.dex-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.dex-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dex-scroll::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.35);
+  border-radius: 9999px;
+}
+
+.dex-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.55);
+}

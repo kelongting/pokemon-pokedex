@@ -1,0 +1,323 @@
+export type PokemonTypeZh =
+  | '一般'
+  | '火'
+  | '水'
+  | '电'
+  | '草'
+  | '冰'
+  | '格斗'
+  | '毒'
+  | '地面'
+  | '飞行'
+  | '超能力'
+  | '虫'
+  | '岩石'
+  | '幽灵'
+  | '龙'
+  | '恶'
+  | '钢'
+  | '妖精'
+
+export interface PokemonBaseStats {
+  hp: number
+  atk: number
+  def: number
+  spa: number
+  spd: number
+  spe: number
+  total: number
+}
+
+export interface PokemonRegionalForm {
+  name: string
+  types: PokemonTypeZh[]
+}
+
+export interface PokemonIndexItem {
+  id: number
+  dexNumber: string
+  paddedId: string
+  nameZh: string
+  nameJa: string
+  nameEn: string
+  slug: string
+  generation: number
+  originRegion: string
+  types: PokemonTypeZh[]
+  category: string
+  abilities: string[]
+  tags: string[]
+  regionalForms: PokemonRegionalForm[]
+  regionalDex: Record<string, string>
+  baseStats: PokemonBaseStats
+}
+
+export interface MoveEntry {
+  level?: string
+  name: string
+  type: PokemonTypeZh | string
+  category: string
+  power: string
+  accuracy: string
+  pp: string
+  extra?: string
+}
+
+export interface PokemonGenMoves {
+  gen: number
+  genLabel: string
+  levelUp: MoveEntry[]
+  tm: MoveEntry[]
+  egg: MoveEntry[]
+  tutor: MoveEntry[]
+}
+
+export interface PokemonAbilityDetail {
+  name: string
+  isHidden: boolean
+  form?: string
+}
+
+export interface PokemonProfile {
+  abilitiesDetail: PokemonAbilityDetail[]
+  height: string
+  weight: string
+  bodyShape: string
+  color: string
+  catchRate: string
+  genderRatio: string
+  eggGroups: string[]
+  hatchCycles: string
+  expAt100: string
+  evYield: string
+  summaryParagraphs: string[]
+}
+
+export interface PokemonRegionalDexEntry {
+  region: string
+  subRegion?: string
+  number: string
+}
+
+export interface PokemonAvailabilityRow {
+  form?: string
+  versions: string
+  location: string
+  method: string
+  note: string
+}
+
+export interface PokemonAvailabilityByGen {
+  gen: number
+  genLabel: string
+  rows: PokemonAvailabilityRow[]
+}
+
+export interface PokemonFlavorTextEntry {
+  versions: string
+  text: string
+}
+
+export interface PokemonFlavorTextsByGen {
+  gen: number
+  genLabel: string
+  entries: PokemonFlavorTextEntry[]
+}
+
+export interface PokemonDistributions {
+  regionalDexList: PokemonRegionalDexEntry[]
+  availabilityByGen: PokemonAvailabilityByGen[]
+  flavorTextsByGen: PokemonFlavorTextsByGen[]
+}
+
+export interface PokemonEvolutionNode {
+  stage: number
+  name: string
+  form?: string
+  targetId?: number
+  types: PokemonTypeZh[]
+  conditionFromPrev?: string
+}
+
+export interface PokemonEvolutionForm {
+  name: string
+  types: PokemonTypeZh[]
+  description: string
+  mediaVariant?: string
+}
+
+export interface PokemonEvolution {
+  note: string
+  nodes: PokemonEvolutionNode[]
+  forms: PokemonEvolutionForm[]
+}
+
+export interface PokemonBaseStatsSet extends PokemonBaseStats {
+  label: string
+}
+
+export interface PokemonTypeEffectivenessSet {
+  label: string
+  multipliers: Record<string, number>
+}
+
+export interface PokemonHeldItem {
+  versions: string
+  item: string
+  chance?: string
+}
+
+export interface PokemonBattle {
+  baseStatsSets: PokemonBaseStatsSet[]
+  typeEffectivenessSets: PokemonTypeEffectivenessSet[]
+  heldItems: PokemonHeldItem[]
+}
+
+export interface PokemonLoreAnimeItem {
+  title: string
+  summary: string
+}
+
+export interface PokemonLoreSpinOffItem {
+  title: string
+  text: string
+}
+
+export interface PokemonLoreNameItem {
+  language: string
+  name: string
+  meaning: string
+}
+
+export interface PokemonLore {
+  anime: PokemonLoreAnimeItem[]
+  spinOff: PokemonLoreSpinOffItem[]
+  names: PokemonLoreNameItem[]
+  origin: string[]
+  trivia: string[]
+}
+
+export interface PokemonDetail extends PokemonIndexItem {
+  wikiUrl: string
+  permalink: string
+  archiveDate: string
+  profile: PokemonProfile
+  distributions: PokemonDistributions
+  evolution: PokemonEvolution
+  battle: PokemonBattle
+  movesByGen: Record<string, PokemonGenMoves>
+  lore: PokemonLore
+}
+
+export interface PokedexMeta {
+  archiveDate?: string
+  total?: number
+  countsByGen?: Record<string, number>
+  generatedAt?: string
+  coverage?: Record<string, number | string>
+}
+
+export type MediaKind = 'image' | 'audio'
+
+export type ImageVariant =
+  | 'artwork'
+  | 'artwork-shiny'
+  | 'home'
+  | 'home-shiny'
+  | 'home-female'
+  | 'showdown'
+  | 'showdown-shiny'
+  | 'sprite-gen1'
+  | 'sprite-gen2'
+  | 'sprite-gen3'
+  | 'sprite-gen4'
+  | 'sprite-gen5'
+  | 'sprite-gen6'
+  | 'sprite-gen7'
+  | 'sprite-gen8'
+
+export type AudioVariant = 'cry-latest' | 'cry-legacy'
+
+export type MediaVariant = ImageVariant | AudioVariant
+
+export interface CacheStats {
+  fileCount: number
+  totalBytes: number
+  cacheDir: string
+  source?: 'proxy' | 'browser' | 'empty'
+}
+
+export interface MediaPackManifest {
+  format?: string
+  version?: number
+  packName?: string
+  preset?: string
+  createdAt?: string
+  pokemonRange?: [number, number]
+  variants?: Record<string, number>
+  fileCount?: number
+  totalBytes?: number
+  [key: string]: unknown
+}
+
+export interface MediaPackStats {
+  fileCount: number
+  totalBytes: number
+  importedDir: string
+  hasPack: boolean
+  packName: string | null
+  importedAt: string | null
+  variants: Record<string, number>
+  lastManifest: MediaPackManifest | null
+  source?: 'proxy' | 'browser' | 'empty'
+}
+
+export type MediaPackImportPhase =
+  | 'idle'
+  | 'uploading'
+  | 'scanning'
+  | 'importing'
+  | 'finalizing'
+  | 'done'
+  | 'error'
+
+export interface MediaPackImportProgress {
+  importing?: boolean
+  phase: MediaPackImportPhase
+  processed: number
+  total: number
+  imported: number
+  skipped: number
+  bytesWritten: number
+  currentFile: string
+  error?: string | null
+  updatedAt?: string | null
+}
+
+export interface MediaPackImportResult {
+  canceled?: boolean
+  ok?: boolean
+  importedFiles?: number
+  skippedFiles?: number
+  totalBytes?: number
+  stats?: MediaPackStats
+  error?: string
+}
+
+export interface ElectronAPI {
+  platform?: string
+  isElectron?: boolean
+  getCacheStats?: () => Promise<CacheStats>
+  clearCache?: () => Promise<{ cleared?: boolean; fileCount?: number; totalBytes?: number; cacheDir?: string }>
+  getMediaPackStats?: () => Promise<MediaPackStats>
+  clearMediaPack?: () => Promise<MediaPackStats & { cleared?: boolean; deletedFiles?: number; deletedBytes?: number }>
+  pickAndImportMediaPack?: () => Promise<MediaPackImportResult>
+  onMediaPackProgress?: (listener: (progress: MediaPackImportProgress) => void) => () => void
+  windowControl?: (action: 'minimize' | 'maximize' | 'close') => void
+}
+
+declare global {
+  interface Window {
+    electronAPI?: ElectronAPI
+  }
+}

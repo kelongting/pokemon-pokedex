@@ -1,0 +1,526 @@
+#!/usr/bin/env node
+/**
+ * 宝可梦全世代图片离线导入包构建脚本（零第三方依赖）
+ *
+ * 用法：
+ *   node scripts/build-image-pack.mjs --preset=all --concurrency=24 --out=packs/pokemon-all-images-gen1-9.zip
+ *   node scripts/build-image-pack.mjs --preset=core
+ *   node scripts/build-image-pack.mjs --preset=core --limit=5 --keep-staging
+ */
+
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import fsp from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import {
+  IMAGE_VARIANTS,
+  IMAGE_VARIANT_NAMES,
+  extFromUrlAndHeader,
+  hasValidMediaMagic,
+  isAcceptableUpstreamContentType,
+} from '../shared/mediaRegistry.mjs'
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const ROOT_DIR = path.resolve(__dirname, '..')
+const STAGING_DIR = path.join(ROOT_DIR, '.cache', 'pack-staging')
+const DEFAULT_OUT = 'packs/pokemon-all-images-gen1-9.zip'
+const CORE_VARIANTS = ['artwork', 'artwork-shiny']
+const OPTIONAL_SPARSE_VARIANTS = new Set(['home-female', 'showdown', 'showdown-shiny'])
+const VALID_EXTS = ['png', 'gif', 'webp']
+const REQUEST_TIMEOUT_MS = 15000
+const MAX_RETRIES = 3
+
+// ---------------------------------------------------------------------------
+// CLI 参数解析
+// ---------------------------------------------------------------------------
+function parseArgs(argv) {
+  const opts = {
+    preset: 'all',
+    concurrency: 24,
+    out: DEFAULT_OUT,
+    keepStaging: false,
+    limit: 0,
+  }
+  for (const raw of argv) {
+    if (raw === '--keep-staging') {
+      opts.keepStaging = true
+    } else if (raw.startsWith('--preset=')) {
+      opts.preset = raw.slice('--preset='.length).trim()
+    } else if (raw.startsWith('--concurrency=')) {
+      const n = Number.parseInt(raw.slice('--concurrency='.length), 10)
+      if (Number.isFinite(n) && n >= 1 && n <= 64) opts.concurrency = n
+    } else if (raw.startsWith('--out=')) {
+      opts.out = raw.slice('--out='.length).trim()
+    } else if (raw.startsWith('--limit=')) {
+      const n = Number.parseInt(raw.slice('--limit='.length), 10)
+      if (Number.isFinite(n) && n >= 1) opts.limit = n
+    }
+  }
+  if (opts.preset !== 'all' && opts.preset !== 'core') {
+    throw new Error(`不支持的 --preset 参数: ${opts.preset}（仅支持 all | core）`)
+  }
+  return opts
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function atomicWriteFile(destPath, buf) {
+  await fsp.mkdir(path.dirname(destPath), { recursive: true })
+  const tmpPath = `${destPath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`
+  try {
+    await fsp.writeFile(tmpPath, buf)
+    await fsp.rename(tmpPath, destPath)
+  } catch (err) {
+    await fsp.rm(tmpPath, { force: true }).catch(() => {})
+    throw err
+  }
+}
+
+function findExistingStagedFile(variantDir, id) {
+  for (const ext of VALID_EXTS) {
+    const p = path.join(variantDir, `${id}.${ext}`)
+    try {
+      const st = fs.statSync(p)
+      if (st.isFile() && st.size >= 32) {
+        return { path: p, size: st.size, ext }
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null
+}
+
+// ---------------------------------------------------------------------------
+// 单张下载（含 404 快速跳过 + 429/5xx/网络错误 3 次指数退避重试 + 魔数校验）
+// ---------------------------------------------------------------------------
+async function fetchWithRetry(url, kind) {
+  let lastStatus = 0
+  let lastErr = null
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'PokedexLiquidGlass-PackBuilder/1.0',
+          Accept: 'image/png,image/gif,image/webp,image/*,*/*;q=0.8',
+        },
+      })
+      clearTimeout(timer)
+      lastStatus = res.status
+
+      if (res.status === 404) {
+        // 资源确实不存在，不重试，立刻返回以便回退下一个备选 URL
+        return { ok: false, notFound: true, status: 404 }
+      }
+
+      if (res.status === 429 || res.status >= 500) {
+        lastErr = new Error(`HTTP ${res.status}`)
+        if (attempt < MAX_RETRIES) {
+          const backoff = 450 * (2 ** attempt) + Math.floor(Math.random() * 200)
+          await sleep(backoff)
+          continue
+        }
+        return { ok: false, rateLimited: res.status === 429, status: res.status, error: lastErr.message }
+      }
+
+      if (!res.ok) {
+        return { ok: false, status: res.status, error: `HTTP ${res.status}` }
+      }
+
+      const headerType = res.headers.get('content-type') || ''
+      if (!isAcceptableUpstreamContentType(kind, headerType)) {
+        return { ok: false, status: res.status, error: `非图片响应头: ${headerType}` }
+      }
+
+      const arrayBuf = await res.arrayBuffer()
+      const buf = Buffer.from(arrayBuf)
+      if (buf.length < 32 || !hasValidMediaMagic(kind, buf)) {
+        return { ok: false, status: res.status, error: `魔数或体积校验失败 (${buf.length}B)` }
+      }
+
+      return { ok: true, buf, headerType, url }
+    } catch (err) {
+      clearTimeout(timer)
+      lastErr = err
+      if (attempt < MAX_RETRIES) {
+        const backoff = 450 * (2 ** attempt) + Math.floor(Math.random() * 200)
+        await sleep(backoff)
+        continue
+      }
+    }
+  }
+  return {
+    ok: false,
+    status: lastStatus,
+    error: lastErr?.message || String(lastErr || '未知网络错误'),
+  }
+}
+
+async function downloadVariantId(variant, spec, id, variantDir) {
+  const existing = findExistingStagedFile(variantDir, id)
+  if (existing) {
+    return { status: 'cached', size: existing.size }
+  }
+
+  const urls = spec.urls(id)
+  let sawNetworkErr = false
+  let sawRateLimit = false
+  let lastError = ''
+
+  for (let i = 0; i < urls.length; i += 1) {
+    const url = urls[i]
+    const result = await fetchWithRetry(url, 'image')
+    if (result.ok) {
+      const ext = extFromUrlAndHeader(result.url, result.headerType, spec.ext)
+      const dest = path.join(variantDir, `${id}.${ext}`)
+      await atomicWriteFile(dest, result.buf)
+      return { status: 'downloaded', size: result.buf.length }
+    }
+    if (result.rateLimited) sawRateLimit = true
+    if (!result.notFound) {
+      sawNetworkErr = true
+      lastError = result.error || `HTTP ${result.status}`
+    } else if (i === 0 && variant === 'home-female') {
+      // jsDelivr 与 raw 源同步，home-female 绝大多数无雌性差分，404 即跳过避免翻倍请求
+      return { status: 'missing' }
+    }
+  }
+
+  if (sawNetworkErr) {
+    return { status: 'failed', rateLimited: sawRateLimit, error: lastError }
+  }
+  return { status: 'missing' }
+}
+
+// ---------------------------------------------------------------------------
+// 并发队列执行
+// ---------------------------------------------------------------------------
+async function runWithConcurrency(items, concurrency, workerFn) {
+  let cursor = 0
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+    while (true) {
+      const idx = cursor
+      cursor += 1
+      if (idx >= items.length) break
+      await workerFn(items[idx], idx)
+    }
+  })
+  await Promise.all(workers)
+}
+
+// ---------------------------------------------------------------------------
+// 纯 Node ZIP Store (method=0) 兜底打包器（无需外部 zip 命令）
+// ---------------------------------------------------------------------------
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256)
+  for (let i = 0; i < 256; i += 1) {
+    let c = i
+    for (let j = 0; j < 8; j += 1) {
+      c = (c & 1) !== 0 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
+    }
+    table[i] = c >>> 0
+  }
+  return table
+})()
+
+function crc32(buf) {
+  let crc = 0xffffffff
+  for (let i = 0; i < buf.length; i += 1) {
+    crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8)
+  }
+  return (crc ^ 0xffffffff) >>> 0
+}
+
+function writeAll(ws, buf) {
+  return new Promise((resolve, reject) => {
+    if (ws.write(buf)) {
+      resolve()
+    } else {
+      ws.once('drain', resolve)
+      ws.once('error', reject)
+    }
+  })
+}
+
+async function createStoreZipNode(stagingDir, outZipPath, relEntries) {
+  await fsp.mkdir(path.dirname(outZipPath), { recursive: true })
+  const tmpZip = `${outZipPath}.${process.pid}.tmp`
+  const ws = fs.createWriteStream(tmpZip)
+  const centralRecords = []
+  let offset = 0
+
+  try {
+    for (const relPath of relEntries) {
+      const absPath = path.join(stagingDir, relPath)
+      const data = await fsp.readFile(absPath)
+      const nameBuf = Buffer.from(relPath.replace(/\\/g, '/'), 'utf8')
+      const crc = crc32(data)
+      const size = data.length
+
+      const lfh = Buffer.alloc(30)
+      lfh.writeUInt32LE(0x04034b50, 0)
+      lfh.writeUInt16LE(20, 4)
+      lfh.writeUInt16LE(0x0800, 6) // UTF-8
+      lfh.writeUInt16LE(0, 8) // Store
+      lfh.writeUInt16LE(0, 10)
+      lfh.writeUInt16LE(0, 12)
+      lfh.writeUInt32LE(crc, 14)
+      lfh.writeUInt32LE(size, 18)
+      lfh.writeUInt32LE(size, 22)
+      lfh.writeUInt16LE(nameBuf.length, 26)
+      lfh.writeUInt16LE(0, 28)
+
+      await writeAll(ws, lfh)
+      await writeAll(ws, nameBuf)
+      await writeAll(ws, data)
+
+      const cdh = Buffer.alloc(46)
+      cdh.writeUInt32LE(0x02014b50, 0)
+      cdh.writeUInt16LE(20, 4)
+      cdh.writeUInt16LE(20, 6)
+      cdh.writeUInt16LE(0x0800, 8)
+      cdh.writeUInt16LE(0, 10)
+      cdh.writeUInt16LE(0, 12)
+      cdh.writeUInt16LE(0, 14)
+      cdh.writeUInt32LE(crc, 16)
+      cdh.writeUInt32LE(size, 20)
+      cdh.writeUInt32LE(size, 24)
+      cdh.writeUInt16LE(nameBuf.length, 28)
+      cdh.writeUInt16LE(0, 30)
+      cdh.writeUInt16LE(0, 32)
+      cdh.writeUInt16LE(0, 34)
+      cdh.writeUInt16LE(0, 36)
+      cdh.writeUInt32LE(0, 38)
+      cdh.writeUInt32LE(offset, 42)
+      centralRecords.push(Buffer.concat([cdh, nameBuf]))
+
+      offset += 30 + nameBuf.length + size
+    }
+
+    const cdOffset = offset
+    let cdSize = 0
+    for (const rec of centralRecords) {
+      await writeAll(ws, rec)
+      cdSize += rec.length
+    }
+
+    const eocd = Buffer.alloc(22)
+    eocd.writeUInt32LE(0x06054b50, 0)
+    eocd.writeUInt16LE(0, 4)
+    eocd.writeUInt16LE(0, 6)
+    eocd.writeUInt16LE(centralRecords.length, 8)
+    eocd.writeUInt16LE(centralRecords.length, 10)
+    eocd.writeUInt32LE(cdSize, 12)
+    eocd.writeUInt32LE(cdOffset, 16)
+    eocd.writeUInt16LE(0, 20)
+    await writeAll(ws, eocd)
+
+    await new Promise((resolve, reject) => {
+      ws.end((err) => (err ? reject(err) : resolve()))
+    })
+    await fsp.rename(tmpZip, outZipPath)
+  } catch (err) {
+    ws.destroy()
+    await fsp.rm(tmpZip, { force: true }).catch(() => {})
+    throw err
+  }
+}
+
+function runSystemZip(stagingDir, outZipPath) {
+  return new Promise((resolve, reject) => {
+    const child = spawn('/usr/bin/zip', ['-0', '-rq', outZipPath, 'manifest.json', 'image'], {
+      cwd: stagingDir,
+      stdio: 'inherit',
+    })
+    child.on('error', reject)
+    child.on('close', (code) => {
+      if (code === 0) resolve()
+      else reject(new Error(`/usr/bin/zip 退出码 ${code}`))
+    })
+  })
+}
+
+async function packZip(stagingDir, outZipPath, relEntries) {
+  await fsp.mkdir(path.dirname(outZipPath), { recursive: true })
+  await fsp.rm(outZipPath, { force: true })
+
+  if (fs.existsSync('/usr/bin/zip')) {
+    console.log(`[pack] 使用 /usr/bin/zip -0 -rq 打包 -> ${outZipPath}`)
+    try {
+      await runSystemZip(stagingDir, outZipPath)
+      return 'system-zip'
+    } catch (err) {
+      console.warn(`[pack] 系统 zip 失败 (${err.message})，回退纯 Node Store 打包器`)
+      await fsp.rm(outZipPath, { force: true }).catch(() => {})
+    }
+  }
+  console.log(`[pack] 使用纯 Node ZIP Store 打包 -> ${outZipPath}`)
+  await createStoreZipNode(stagingDir, outZipPath, relEntries)
+  return 'node-store'
+}
+
+// ---------------------------------------------------------------------------
+// 主流程
+// ---------------------------------------------------------------------------
+async function main() {
+  const opts = parseArgs(process.argv.slice(2))
+  const outZipPath = path.isAbsolute(opts.out) ? opts.out : path.join(ROOT_DIR, opts.out)
+  const targetVariants = opts.preset === 'core' ? CORE_VARIANTS : [...IMAGE_VARIANT_NAMES]
+
+  const startMs = Date.now()
+  console.log(`[pack] 开始构建离线图片包 preset=${opts.preset} concurrency=${opts.concurrency} variants=${targetVariants.length}`)
+  console.log(`[pack] 暂存目录: ${STAGING_DIR}`)
+  console.log(`[pack] 输出文件: ${outZipPath}`)
+
+  await fsp.mkdir(path.join(STAGING_DIR, 'image'), { recursive: true })
+
+  const variantStats = {}
+  const relEntries = ['manifest.json']
+  let grandFiles = 0
+  let grandBytes = 0
+  let totalRateLimited = 0
+  let totalFailed = 0
+
+  for (const variant of targetVariants) {
+    const spec = IMAGE_VARIANTS[variant]
+    const maxId = opts.limit > 0 ? Math.min(opts.limit, spec.maxId) : spec.maxId
+    const variantDir = path.join(STAGING_DIR, 'image', variant)
+    await fsp.mkdir(variantDir, { recursive: true })
+
+    const ids = Array.from({ length: maxId }, (_, i) => i + 1)
+    let done = 0
+    let downloaded = 0
+    let cached = 0
+    let missing = 0
+    let failed = 0
+    let rateLimited = 0
+    let bytes = 0
+    const vStart = Date.now()
+    let lastLog = 0
+    const failSamples = []
+
+    await runWithConcurrency(ids, opts.concurrency, async (id) => {
+      const res = await downloadVariantId(variant, spec, id, variantDir)
+      done += 1
+      if (res.status === 'downloaded') {
+        downloaded += 1
+        bytes += res.size
+      } else if (res.status === 'cached') {
+        cached += 1
+        bytes += res.size
+      } else if (res.status === 'missing') {
+        missing += 1
+      } else {
+        failed += 1
+        if (res.rateLimited) rateLimited += 1
+        if (failSamples.length < 5) failSamples.push(`#${id}: ${res.error}`)
+      }
+
+      const now = Date.now()
+      if (done === maxId || now - lastLog >= 1500) {
+        lastLog = now
+        const pct = ((done / maxId) * 100).toFixed(1)
+        const sec = ((now - vStart) / 1000).toFixed(1)
+        process.stdout.write(
+          `\r[pack] ${variant.padEnd(15)} ${String(done).padStart(4)}/${maxId} (${pct}%) | 新下=${downloaded} 复用=${cached} 缺失=${missing} 失败=${failed} | ${formatBytes(bytes)} | ${sec}s`,
+        )
+      }
+    })
+    process.stdout.write('\n')
+
+    if (failSamples.length > 0) {
+      console.warn(`[pack]   ${variant} 失败样本: ${failSamples.join('; ')}`)
+    }
+
+    totalFailed += failed
+    totalRateLimited += rateLimited
+
+    // 核心变体限流熔断检查
+    const isCoreCheck = ['artwork', 'artwork-shiny', 'home', 'home-shiny'].includes(variant)
+    if (isCoreCheck && maxId >= 50 && failed / maxId > 0.02) {
+      throw new Error(
+        `核心变体 ${variant} 失败率过高 (${failed}/${maxId} = ${((failed / maxId) * 100).toFixed(2)}%)，触发熔断停止！`,
+      )
+    }
+
+    // 扫描该变体最终实盘文件
+    const files = (await fsp.readdir(variantDir))
+      .filter((f) => /^[1-9]\d*\.(png|gif|webp)$/.test(f))
+      .sort((a, b) => Number.parseInt(a, 10) - Number.parseInt(b, 10))
+
+    let actualBytes = 0
+    for (const f of files) {
+      const st = await fsp.stat(path.join(variantDir, f))
+      actualBytes += st.size
+      relEntries.push(`image/${variant}/${f}`)
+    }
+    variantStats[variant] = files.length
+    grandFiles += files.length
+    grandBytes += actualBytes
+
+    const sparseTag = OPTIONAL_SPARSE_VARIANTS.has(variant) ? '（部分精灵无差分）' : ''
+    console.log(
+      `[pack] ✓ ${variant}: ${files.length}/${maxId} 张，${formatBytes(actualBytes)} ${sparseTag}`,
+    )
+  }
+
+  const manifest = {
+    format: 'pokedex-image-pack',
+    version: 1,
+    packName:
+      opts.preset === 'core'
+        ? '宝可梦核心官图离线包 (Gen 1-9)'
+        : '宝可梦全世代图片离线包 (Gen 1-9)',
+    preset: opts.preset,
+    createdAt: new Date().toISOString(),
+    pokemonRange: [1, opts.limit > 0 ? opts.limit : 1025],
+    variants: variantStats,
+    fileCount: grandFiles,
+    totalBytes: grandBytes,
+  }
+  await atomicWriteFile(path.join(STAGING_DIR, 'manifest.json'), JSON.stringify(manifest, null, 2))
+
+  // 若是 core / limit 模式且不希望包含其他已暂存变体，仅打包本轮 relEntries
+  let packerUsed = ''
+  if (opts.preset === 'core' || opts.limit > 0) {
+    // 直接对本轮清单使用 node-store 精确打包，防止误混入旧暂存目录中其他变体
+    await fsp.rm(outZipPath, { force: true })
+    await createStoreZipNode(STAGING_DIR, outZipPath, relEntries)
+    packerUsed = 'node-store'
+  } else {
+    packerUsed = await packZip(STAGING_DIR, outZipPath, relEntries)
+  }
+
+  const zipStat = await fsp.stat(outZipPath)
+  const elapsed = ((Date.now() - startMs) / 1000).toFixed(1)
+  console.log('='.repeat(68))
+  console.log(`[pack] 构建完成 (${packerUsed})，耗时 ${elapsed}s`)
+  console.log(`[pack] 文件总数: ${grandFiles} 张，原始总体积: ${formatBytes(grandBytes)}`)
+  console.log(`[pack] ZIP 体积: ${formatBytes(zipStat.size)} -> ${outZipPath}`)
+  console.log(`[pack] 失败总数: ${totalFailed}（其中 429 限流: ${totalRateLimited}）`)
+  console.log('='.repeat(68))
+
+  if (!opts.keepStaging) {
+    await fsp.rm(STAGING_DIR, { recursive: true, force: true })
+    console.log(`[pack] 已自动清理暂存目录: ${STAGING_DIR}`)
+  } else {
+    console.log(`[pack] 保留暂存目录 (--keep-staging): ${STAGING_DIR}`)
+  }
+}
+
+main().catch((err) => {
+  console.error(`[pack] FAIL: ${err?.message || err}`)
+  process.exit(1)
+})

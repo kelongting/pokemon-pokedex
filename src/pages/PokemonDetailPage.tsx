@@ -1,0 +1,535 @@
+import { useEffect, useMemo } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  Eye,
+  GitBranch,
+  GitCompareArrows,
+  Heart,
+  Images,
+  Info,
+  MapPin,
+  RefreshCw,
+  Sparkles,
+  Swords,
+  Zap,
+} from 'lucide-react'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupText,
+  GlassTabs,
+} from '@/components/liquid-glass'
+import { toast } from '@/components/liquid-glass/glass-toast'
+import { HeroViewport } from '@/components/detail/HeroViewport'
+import { ProfileTab } from '@/components/detail/ProfileTab'
+import { DistributionTab } from '@/components/detail/DistributionTab'
+import { EvolutionTab } from '@/components/detail/EvolutionTab'
+import { BattleTab } from '@/components/detail/BattleTab'
+import { MovesTab } from '@/components/detail/MovesTab'
+import { GalleryTab } from '@/components/detail/GalleryTab'
+import { LoreTab } from '@/components/detail/LoreTab'
+import { usePokedexIndex, usePokemonDetail } from '@/hooks/usePokedexData'
+import { useTrainerProgress } from '@/hooks/useTrainerProgress'
+import { padPokemonId } from '@/lib/dataLoader'
+import { getProgressSnapshot } from '@/lib/storage'
+
+const MIN_DEX_ID = 1
+const MAX_DEX_ID = 1025
+
+type DetailTabKey =
+  | 'profile'
+  | 'distribution'
+  | 'evolution'
+  | 'battle'
+  | 'moves'
+  | 'gallery'
+  | 'lore'
+
+const VALID_TABS: readonly DetailTabKey[] = [
+  'profile',
+  'distribution',
+  'evolution',
+  'battle',
+  'moves',
+  'gallery',
+  'lore',
+]
+
+function parseValidDexId(raw: string | undefined): number | null {
+  if (!raw) return null
+  const digits = raw.replace(/\D+/g, '')
+  if (!digits) return null
+  const num = Number.parseInt(digits, 10)
+  if (!Number.isInteger(num) || num < MIN_DEX_ID || num > MAX_DEX_ID) return null
+  return num
+}
+
+function resolveTabParam(raw: string | null): DetailTabKey {
+  if (raw && (VALID_TABS as readonly string[]).includes(raw)) {
+    return raw as DetailTabKey
+  }
+  return 'profile'
+}
+
+export default function PokemonDetailPage() {
+  const { id } = useParams<{ id: string }>()
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+
+  const dexId = parseValidDexId(id)
+  const { items: indexItems } = usePokedexIndex()
+  const { detail, loading, error, reload } = usePokemonDetail(dexId ?? undefined)
+
+  const {
+    favoriteSet,
+    seenSet,
+    caughtSet,
+    compareSet,
+    toggleFavorite,
+    toggleSeen,
+    toggleCaught,
+    toggleCompare,
+    restoreProgress,
+  } = useTrainerProgress()
+
+  const activeTab = resolveTabParam(searchParams.get('tab'))
+
+  const setActiveTab = (next: DetailTabKey) => {
+    const params = new URLSearchParams(searchParams)
+    if (next === 'profile') params.delete('tab')
+    else params.set('tab', next)
+    setSearchParams(params, { replace: true })
+  }
+
+  const prevId = dexId !== null && dexId > MIN_DEX_ID ? dexId - 1 : null
+  const nextId = dexId !== null && dexId < MAX_DEX_ID ? dexId + 1 : null
+
+  const neighborMap = useMemo(() => {
+    const map = new Map<number, string>()
+    for (const item of indexItems) {
+      map.set(item.id, item.nameZh)
+    }
+    return map
+  }, [indexItems])
+
+  // 支持左右方向键快捷翻页（避开输入框、文本框、下拉与按钮）
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      if (target) {
+        const tag = target.tagName.toLowerCase()
+        if (
+          tag === 'input' ||
+          tag === 'textarea' ||
+          tag === 'select' ||
+          target.isContentEditable ||
+          target.closest('[role="tablist"]') ||
+          target.closest('[role="radiogroup"]') ||
+          target.closest('[role="toolbar"]') ||
+          target.closest('[data-glass-carousel]')
+        ) {
+          return
+        }
+      }
+      if (event.key === 'ArrowLeft' && prevId !== null) {
+        navigate(`/pokemon/${padPokemonId(prevId)}`)
+      } else if (event.key === 'ArrowRight' && nextId !== null) {
+        navigate(`/pokemon/${padPokemonId(nextId)}`)
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [navigate, prevId, nextId])
+
+  // 边界非法编号处理
+  if (dexId === null) {
+    return (
+      <div className="flex min-h-[52vh] flex-col items-center justify-center gap-4 rounded-[26px] border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-8 text-center">
+        <div className="text-5xl font-black tracking-tight text-red-600/80 dark:text-red-400">
+          404
+        </div>
+        <h1 className="text-xl font-bold text-[var(--dex-text)]">
+          未找到对应的宝可梦编号
+        </h1>
+        <p className="max-w-md text-sm text-[var(--dex-text-muted)]">
+          当前全国图鉴收录范围为 #0001（妙蛙种子）至 #1025（桃歹郎）。输入的编号「{id ?? ''}」超出范围或格式无效。
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <GlassButton asChild size="md" material="tinted" className="bg-red-600 text-white">
+            <Link to="/">返回图鉴大厅</Link>
+          </GlassButton>
+          <GlassButton asChild size="md">
+            <Link to="/pokemon/0025">查看 #0025 皮卡丘</Link>
+          </GlassButton>
+        </div>
+      </div>
+    )
+  }
+
+  const isFav = favoriteSet.has(dexId)
+  const isSeen = seenSet.has(dexId)
+  const isCaught = caughtSet.has(dexId)
+  const isCompared = compareSet.has(dexId)
+  const displayName = detail?.nameZh ?? neighborMap.get(dexId) ?? `#${padPokemonId(dexId)}`
+
+  const runWithUndo = (title: string, description: string, action: () => void) => {
+    const prevSnapshot = getProgressSnapshot()
+    action()
+    toast.success(title, {
+      description,
+      action: {
+        label: '撤销',
+        onAction: () => {
+          restoreProgress(prevSnapshot)
+        },
+      },
+    })
+  }
+
+  const handleToggleSeen = () => {
+    runWithUndo(
+      isSeen ? `已取消「${displayName}」遇见标记` : `已标记遇见「${displayName}」`,
+      isSeen ? '关联的已收服状态已同步取消。' : '可在大厅筛选查看遇见进度。',
+      () => {
+        toggleSeen(dexId)
+      },
+    )
+  }
+
+  const handleToggleCaught = () => {
+    runWithUndo(
+      isCaught ? `已取消「${displayName}」收服标记` : `成功收服「${displayName}」`,
+      isCaught ? '仍保留已遇见记录。' : '已自动同步勾选为已遇见。',
+      () => {
+        toggleCaught(dexId)
+      },
+    )
+  }
+
+  const handleToggleFavorite = () => {
+    runWithUndo(
+      isFav ? `已将「${displayName}」移出收藏` : `已收藏「${displayName}」`,
+      isFav ? '可随时重新加入收藏清单。' : '可在图鉴大厅一键筛选收藏。',
+      () => {
+        toggleFavorite(dexId)
+      },
+    )
+  }
+
+  const handleToggleCompare = () => {
+    const prevSnapshot = getProgressSnapshot()
+    const result = toggleCompare(dexId)
+    if (!result.added) {
+      toast.info(`已将「${displayName}」移出对比槽`, {
+        action: { label: '撤销', onAction: () => restoreProgress(prevSnapshot) },
+      })
+      return
+    }
+    const replacedName = result.replacedId
+      ? neighborMap.get(result.replacedId) ?? `#${padPokemonId(result.replacedId)}`
+      : null
+    toast.success(`已将「${displayName}」加入对比`, {
+      description: replacedName
+        ? `对比槽已满，已替换「${replacedName}」。当前共 ${result.compareIds.length}/2 只。`
+        : `当前已选 ${result.compareIds.length}/2 只，前往顶部“对比”查看双精灵分析。`,
+      action: { label: '撤销', onAction: () => restoreProgress(prevSnapshot) },
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* 顶部动作栏：独立按钮间距 gap-2（>= 8px），同行统一 size="md" (40px) */}
+      <nav
+        aria-label="详情页快捷操作"
+        className="flex flex-wrap items-center justify-between gap-2.5"
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassButton
+            asChild
+            size="md"
+            icon={<ArrowLeft />}
+            iconPosition="start"
+          >
+            <Link to="/">返回大厅</Link>
+          </GlassButton>
+
+          <GlassButtonGroup size="md" material="clear" aria-label="连续翻页">
+            <GlassButtonGroupItem
+              disabled={prevId === null}
+              aria-label={
+                prevId !== null
+                  ? `上一只：#${padPokemonId(prevId)} ${neighborMap.get(prevId) ?? ''}`
+                  : '已是第一只宝可梦'
+              }
+              onClick={() => {
+                if (prevId !== null) navigate(`/pokemon/${padPokemonId(prevId)}`)
+              }}
+            >
+              <ChevronLeft />
+              <span className="hidden sm:inline">
+                {prevId !== null ? neighborMap.get(prevId) || `#${padPokemonId(prevId)}` : '无'}
+              </span>
+            </GlassButtonGroupItem>
+
+            <GlassButtonGroupText className="lg-num px-2 text-xs font-bold">
+              #{padPokemonId(dexId)}
+            </GlassButtonGroupText>
+
+            <GlassButtonGroupItem
+              disabled={nextId === null}
+              aria-label={
+                nextId !== null
+                  ? `下一只：#${padPokemonId(nextId)} ${neighborMap.get(nextId) ?? ''}`
+                  : '已是最后一只宝可梦'
+              }
+              onClick={() => {
+                if (nextId !== null) navigate(`/pokemon/${padPokemonId(nextId)}`)
+              }}
+            >
+              <span className="hidden sm:inline">
+                {nextId !== null ? neighborMap.get(nextId) || `#${padPokemonId(nextId)}` : '无'}
+              </span>
+              <ChevronRight />
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <GlassButtonGroup size="md" material="clear" aria-label="训练家进度标记">
+            <GlassButtonGroupItem
+              aria-pressed={isSeen}
+              aria-label={isSeen ? '取消已遇见' : '标记为已遇见'}
+              onClick={handleToggleSeen}
+              className={
+                isSeen
+                  ? 'bg-sky-500/15 text-sky-700 dark:bg-sky-400/20 dark:text-sky-200'
+                  : ''
+              }
+            >
+              <Eye />
+              <span className="hidden sm:inline">{isSeen ? '已遇' : '遇见'}</span>
+            </GlassButtonGroupItem>
+
+            <GlassButtonGroupItem
+              aria-pressed={isCaught}
+              aria-label={isCaught ? '取消已收服' : '标记为已收服'}
+              onClick={handleToggleCaught}
+              className={
+                isCaught
+                  ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-200'
+                  : ''
+              }
+            >
+              <CircleCheck />
+              <span className="hidden sm:inline">{isCaught ? '已收' : '收服'}</span>
+            </GlassButtonGroupItem>
+
+            <GlassButtonGroupItem
+              aria-pressed={isFav}
+              aria-label={isFav ? '取消收藏' : '加入收藏'}
+              onClick={handleToggleFavorite}
+              className={
+                isFav
+                  ? 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/20 dark:text-rose-200'
+                  : ''
+              }
+            >
+              <Heart className={isFav ? 'fill-current' : ''} />
+              <span className="hidden sm:inline">{isFav ? '已藏' : '收藏'}</span>
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+
+          <GlassButton
+            size="md"
+            material={isCompared ? 'tinted' : 'clear'}
+            className={isCompared ? 'bg-red-600 text-white' : ''}
+            icon={<GitCompareArrows />}
+            iconPosition="start"
+            onClick={handleToggleCompare}
+            aria-label={isCompared ? '从对比槽移出' : '加入双精灵对比'}
+          >
+            {isCompared ? '已选对比' : '对比'}
+          </GlassButton>
+        </div>
+      </nav>
+
+      {/* 加载中 / 出错 / 主体双栏内容 */}
+      {loading && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+          <div className="h-[520px] animate-pulse rounded-[26px] border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]" />
+          <div className="flex flex-col gap-3">
+            <div className="h-12 w-full animate-pulse rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]" />
+            <div className="h-[440px] w-full animate-pulse rounded-[26px] border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]" />
+          </div>
+        </div>
+      )}
+
+      {!loading && error && (
+        <div className="flex min-h-[42vh] flex-col items-center justify-center gap-3 rounded-[26px] border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-8 text-center">
+          <h2 className="text-lg font-bold text-[var(--dex-text)]">
+            加载 #{padPokemonId(dexId)} 详情档案失败
+          </h2>
+          <p className="max-w-md text-sm text-[var(--dex-text-muted)]">{error}</p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <GlassButton
+              size="md"
+              material="tinted"
+              className="bg-red-600 text-white"
+              icon={<RefreshCw />}
+              iconPosition="start"
+              onClick={() => void reload(true)}
+            >
+              重新加载
+            </GlassButton>
+            <GlassButton asChild size="md">
+              <Link to="/">返回大厅</Link>
+            </GlassButton>
+          </div>
+        </div>
+      )}
+
+      {!loading && !error && detail && (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,410px)_minmax(0,1fr)] xl:gap-5">
+          {/* 左侧：主观测视窗（桌面端吸附随屏） */}
+          <div className="lg:sticky lg:top-4">
+            <HeroViewport key={detail.id} detail={detail} />
+          </div>
+
+          {/* 右侧：7 标签深度资料区 */}
+          <div className="flex min-w-0 flex-col gap-3">
+            {/* 双排 GlassTabs（4 + 3，遵守 2-5 项规范，全部 7 项 1 次点击直达，320px/390px 均不溢出） */}
+            <div className="flex flex-wrap items-center gap-2">
+              <GlassTabs<DetailTabKey>
+                aria-label="核心资料标签"
+                size="sm"
+                value={
+                  (['profile', 'distribution', 'evolution', 'battle'] as const).includes(
+                    activeTab as 'profile' | 'distribution' | 'evolution' | 'battle',
+                  )
+                    ? activeTab
+                    : null
+                }
+                onValueChange={setActiveTab}
+                options={[
+                  {
+                    value: 'profile',
+                    'aria-label': '基础档案',
+                    icon: <Info className="hidden sm:block" />,
+                    label: (
+                      <>
+                        <span className="sm:hidden">档案</span>
+                        <span className="hidden sm:inline">基础档案</span>
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'distribution',
+                    'aria-label': '地区分布',
+                    icon: <MapPin className="hidden sm:block" />,
+                    label: (
+                      <>
+                        <span className="sm:hidden">分布</span>
+                        <span className="hidden sm:inline">地区分布</span>
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'evolution',
+                    'aria-label': '进化形态',
+                    icon: <GitBranch className="hidden sm:block" />,
+                    label: (
+                      <>
+                        <span className="sm:hidden">进化</span>
+                        <span className="hidden sm:inline">进化形态</span>
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'battle',
+                    'aria-label': '对战能力',
+                    icon: <Swords className="hidden sm:block" />,
+                    label: (
+                      <>
+                        <span className="sm:hidden">对战</span>
+                        <span className="hidden sm:inline">对战能力</span>
+                      </>
+                    ),
+                  },
+                ]}
+              />
+
+              <GlassTabs<DetailTabKey>
+                aria-label="进阶与衍生标签"
+                size="sm"
+                value={
+                  (['moves', 'gallery', 'lore'] as const).includes(
+                    activeTab as 'moves' | 'gallery' | 'lore',
+                  )
+                    ? activeTab
+                    : null
+                }
+                onValueChange={setActiveTab}
+                options={[
+                  {
+                    value: 'moves',
+                    'aria-label': '招式全表',
+                    icon: <Zap className="hidden sm:block" />,
+                    label: (
+                      <>
+                        <span className="sm:hidden">招式</span>
+                        <span className="hidden sm:inline">招式全表</span>
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'gallery',
+                    'aria-label': '形象画廊',
+                    icon: <Images className="hidden sm:block" />,
+                    label: (
+                      <>
+                        <span className="sm:hidden">画廊</span>
+                        <span className="hidden sm:inline">形象画廊</span>
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'lore',
+                    'aria-label': '衍生趣闻',
+                    icon: <Sparkles className="hidden sm:block" />,
+                    label: (
+                      <>
+                        <span className="sm:hidden">趣闻</span>
+                        <span className="hidden sm:inline">衍生趣闻</span>
+                      </>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+
+            {/* 资料面板（普通高可读底板与细边框，绝不拿 GlassCard 做整页/长内容外框） */}
+            <section
+              key={`${detail.id}-${activeTab}`}
+              aria-live="polite"
+              className="min-w-0 rounded-[26px] border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4 sm:p-5"
+            >
+              {activeTab === 'profile' && <ProfileTab detail={detail} />}
+              {activeTab === 'distribution' && <DistributionTab detail={detail} />}
+              {activeTab === 'evolution' && <EvolutionTab detail={detail} />}
+              {activeTab === 'battle' && <BattleTab detail={detail} />}
+              {activeTab === 'moves' && <MovesTab detail={detail} />}
+              {activeTab === 'gallery' && <GalleryTab detail={detail} />}
+              {activeTab === 'lore' && <LoreTab detail={detail} />}
+            </section>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
