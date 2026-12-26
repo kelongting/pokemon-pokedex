@@ -1,4 +1,4 @@
-import type { BattleRosterEntry, CoverageTargetRef } from './battle.ts'
+import type { BattleRosterEntry, CoverageTargetRef, TypeChartEra } from './battle.ts'
 import type { PokemonTypeZh } from './pokemon.ts'
 
 export type TeamRoleTag =
@@ -36,6 +36,10 @@ export interface SavedTeam {
   /** 固定长度 6 的阵容槽 */
   members: Array<TeamMemberSlot | null>
   sourceTemplateId?: string | null
+  /** 队伍锁定的游玩世代（1..9，null 表示全世代自由混搭，undefined 兼容旧数据/智能跟随） */
+  targetGen?: number | null
+  /** 是否仅使用该世代初登场的新宝可梦 */
+  nativeGenOnly?: boolean
   updatedAt: number
   notes?: string
 }
@@ -115,7 +119,7 @@ export interface TeamDefenseTypeSummary {
 }
 
 export interface TeamDefenseReport {
-  era: 'gen6+'
+  era: TypeChartEra
   memberCount: number
   summaries: TeamDefenseTypeSummary[]
   dangerTypes: PokemonTypeZh[]
@@ -225,6 +229,10 @@ export interface TeamRecommendOptions {
   caughtOnly?: boolean
   caughtSet?: ReadonlySet<number>
   genFilter?: number | null
+  /** 为 true 时仅推荐该世代初登场的新宝可梦（需搭配 genFilter 使用） */
+  nativeGenOnly?: boolean
+  /** 为 true 且有 coreEntry 时，自动以本命初登场世代作为配队世代 */
+  autoMatchCoreGen?: boolean
   limit?: number
   movesMap?: ReadonlyMap<string, import('./battle.ts').MoveDictLike> | null
   learnsetData?: import('./battle.ts').MoveLearnsetLike | null
@@ -262,6 +270,10 @@ export interface CoreGenerationResult {
   members: TeamMemberSlot[]
   teamName: string
   fallbackNote: string | null
+  /** 本次生成实际采用的游玩世代（null 表示全世代混搭） */
+  resolvedGen: number | null
+  /** 自动匹配或世代兼容切换提示 */
+  genNotice?: string | null
 }
 
 export interface TeamVsBossMemberMatch {

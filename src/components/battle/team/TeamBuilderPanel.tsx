@@ -16,7 +16,12 @@ import {
 import { MediaImage } from '@/components/MediaImage'
 import { GlassActionButton, GlassTabs } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { POPULAR_CORE_KEYS, TEAM_TEMPLATES } from '@/data/teamTemplates'
+import {
+  POPULAR_CORE_KEYS,
+  POPULAR_CORE_KEYS_BY_GEN,
+  TEAM_GENERATION_META,
+  TEAM_TEMPLATES,
+} from '@/data/teamTemplates'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { indexBattleRoster, searchBattleRoster } from '@/lib/battleRosterSearch'
 import {
@@ -25,10 +30,11 @@ import {
   buildRosterKeyMap,
   generateTeamForBoss,
   generateTeamFromCore,
+  getEntryFirstGen,
   getMemberDisplayName,
   proposeTeamFixes,
 } from '@/lib/teamBuilderEngine'
-import { useCustomTeams } from '@/lib/teamStorage'
+import { updateActiveTeamGenConfig, useCustomTeams } from '@/lib/teamStorage'
 import { TeamHealthDashboard } from './TeamHealthDashboard'
 import { TeamMemberDrawer } from './TeamMemberDrawer'
 import { TeamPickerDrawer } from './TeamPickerDrawer'
@@ -54,6 +60,16 @@ export interface TeamBuilderPanelProps {
 }
 
 type SubView = 'workbench' | 'templates'
+type GenMode = 'auto' | 'all' | number
+
+const GEN_META_MAP = new Map(TEAM_GENERATION_META.map((item) => [item.gen, item]))
+
+function getGenBadgeText(mode: GenMode): string {
+  if (mode === 'auto') return '跟随本命世代'
+  if (mode === 'all') return '全世代混搭'
+  const meta = GEN_META_MAP.get(mode)
+  return meta ? `${meta.shortLabel} · ${meta.gamesLabel}` : `第 ${mode} 代`
+}
 
 export function TeamBuilderPanel({
   roster,
@@ -88,7 +104,16 @@ export function TeamBuilderPanel({
   const [subView, setSubView] = useState<SubView>('workbench')
   const [excludeLegendary, setExcludeLegendary] = useState(true)
   const [caughtOnly, setCaughtOnly] = useState(false)
-  const [genFilter, setGenFilter] = useState<number | null>(null)
+  const [genMode, setGenMode] = useState<GenMode>(() =>
+    activeTeam.targetGen === undefined
+      ? 'auto'
+      : activeTeam.targetGen === null
+        ? 'all'
+        : activeTeam.targetGen,
+  )
+  const [nativeGenOnly, setNativeGenOnly] = useState<boolean>(() =>
+    Boolean(activeTeam.nativeGenOnly),
+  )
 
   const [editingSlotIdx, setEditingSlotIdx] = useState<number | null>(null)
   const [pickerState, setPickerState] = useState<{
@@ -99,6 +124,7 @@ export function TeamBuilderPanel({
   const [shareOpen, setShareOpen] = useState(false)
   const [teamMenuOpen, setTeamMenuOpen] = useState(false)
   const [moreMenuOpen, setMoreMenuOpen] = useState(false)
+  const [coreSearchOpen, setCoreSearchOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [renameDraft, setRenameDraft] = useState('')
   const [fixProposals, setFixProposals] = useState<TeamFixProposal[]>([])
@@ -107,38 +133,101 @@ export function TeamBuilderPanel({
 
   const teamMenuRef = useRef<HTMLDivElement>(null)
   const moreMenuRef = useRef<HTMLDivElement>(null)
+  const coreSearchWrapRef = useRef<HTMLDivElement>(null)
   const consumedCoreRef = useRef<string | null>(null)
   const consumedBossRef = useRef<string | null>(null)
+  const lastTeamIdRef = useRef<string>(activeTeam.id)
+
+  // 切换已保存队伍时，同步恢复该队记住的所属世代与新宠偏好
+  useEffect(() => {
+    if (lastTeamIdRef.current === activeTeam.id) return
+    lastTeamIdRef.current = activeTeam.id
+    setGenMode(
+      activeTeam.targetGen === undefined
+        ? 'auto'
+        : activeTeam.targetGen === null
+          ? 'all'
+          : activeTeam.targetGen,
+    )
+    setNativeGenOnly(Boolean(activeTeam.nativeGenOnly))
+  }, [activeTeam.id, activeTeam.targetGen, activeTeam.nativeGenOnly])
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
       if (!teamMenuRef.current?.contains(e.target as Node)) setTeamMenuOpen(false)
       if (!moreMenuRef.current?.contains(e.target as Node)) setMoreMenuOpen(false)
+      if (!coreSearchWrapRef.current?.contains(e.target as Node)) setCoreSearchOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCoreSearchOpen(false)
+        setTeamMenuOpen(false)
+        setMoreMenuOpen(false)
+      }
     }
     document.addEventListener('mousedown', onDown)
-    return () => document.removeEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
   }, [])
 
   const rosterMap = useMemo(() => buildRosterKeyMap(roster), [roster])
   const indexedRoster = useMemo(() => indexBattleRoster(roster), [roster])
 
-  const popularCores = useMemo(
-    () =>
-      POPULAR_CORE_KEYS.map((k) => rosterMap.get(k)).filter(
-        (e): e is BattleRosterEntry => Boolean(e),
-      ),
-    [rosterMap],
-  )
+  // 明确计算当前生效的数值世代（auto 时跟随 1 号核心或队内最高初登场世代）
+  const genFilter = useMemo<number | null>(() => {
+    if (typeof genMode === 'number') return genMode
+    if (genMode === 'all') return null
+    if (activeTeam.targetGen !== undefined) return activeTeam.targetGen
+    const entries = activeTeam.members
+      .map((s) => (s ? rosterMap.get(s.entryKey) : null))
+      .filter((e): e is BattleRosterEntry => Boolean(e))
+    if (entries.length === 0) return null
+    return Math.max(...entries.map((e) => getEntryFirstGen(e)))
+  }, [genMode, activeTeam.targetGen, activeTeam.members, rosterMap])
+
+  const popularCores = useMemo(() => {
+    const keys =
+      typeof genMode === 'number'
+        ? POPULAR_CORE_KEYS_BY_GEN[genMode] ?? POPULAR_CORE_KEYS
+        : POPULAR_CORE_KEYS
+    return keys
+      .map((k) => rosterMap.get(k))
+      .filter((e): e is BattleRosterEntry => Boolean(e))
+  }, [genMode, rosterMap])
 
   const coreSearchResults = useMemo(() => {
     if (!coreQuery.trim()) return []
-    return searchBattleRoster(indexedRoster, coreQuery, 10)
+    return searchBattleRoster(indexedRoster, coreQuery, 12)
   }, [indexedRoster, coreQuery])
 
   const health = useMemo(
-    () => analyzeTeamHealth(activeTeam.members, roster, rosterMap, movesMap),
-    [activeTeam.members, roster, rosterMap, movesMap],
+    () => analyzeTeamHealth(activeTeam.members, roster, rosterMap, movesMap, genFilter),
+    [activeTeam.members, roster, rosterMap, movesMap, genFilter],
   )
+
+  const handleGenModeChange = (nextMode: GenMode) => {
+    setGenMode(nextMode)
+    const persistedGen = nextMode === 'auto' ? undefined : nextMode === 'all' ? null : nextMode
+    if (nextMode !== 'auto') {
+      updateActiveTeamGenConfig(persistedGen, typeof nextMode === 'number' ? nativeGenOnly : false)
+    } else {
+      updateActiveTeamGenConfig(undefined, false)
+      setNativeGenOnly(false)
+    }
+    if (typeof nextMode !== 'number') {
+      setNativeGenOnly(false)
+    }
+  }
+
+  const handleToggleNativeGenOnly = (next: boolean) => {
+    setNativeGenOnly(next)
+    if (genFilter !== null) {
+      updateActiveTeamGenConfig(genFilter, next)
+    }
+  }
 
   // 当核心自动生成发生时若招式数据尚未加载完成，待就绪后补全一次（仅补空招槽位）
   const pendingMoveFillTeamIdRef = useRef<string | null>(null)
@@ -181,11 +270,17 @@ export function TeamBuilderPanel({
       excludeLegendary,
       caughtOnly,
       caughtSet,
-      genFilter,
+      genFilter: typeof genMode === 'number' ? genMode : null,
+      nativeGenOnly: typeof genMode === 'number' ? nativeGenOnly : false,
+      autoMatchCoreGen: genMode === 'auto',
       movesMap,
       learnsetData: learnsetIndex,
     })
-    createTeam(res.teamName, res.members, null)
+    createTeam(res.teamName, res.members, null, {
+      targetGen: res.resolvedGen,
+      nativeGenOnly: typeof genMode === 'number' ? nativeGenOnly : false,
+    })
+    if (res.resolvedGen !== null) setGenMode(res.resolvedGen)
     if (!movesMap || !learnsetIndex) {
       pendingMoveFillTeamIdRef.current = null // 由下个 effect 补
       onEnsureMoveData()
@@ -193,7 +288,8 @@ export function TeamBuilderPanel({
     setSubView('workbench')
     setFixProposals([])
     toast.success(`已围绕「${getMemberDisplayName(entry)}」一键生成 6 人阵容`, {
-      description: res.fallbackNote ?? '点击任意成员可微调招式与道具，或锁核后继续优化。',
+      description:
+        res.genNotice ?? res.fallbackNote ?? '点击任意成员可微调招式与道具，或锁核后继续优化。',
     })
     onConsumeTriggers()
   }, [
@@ -203,7 +299,8 @@ export function TeamBuilderPanel({
     excludeLegendary,
     caughtOnly,
     caughtSet,
-    genFilter,
+    genMode,
+    nativeGenOnly,
     movesMap,
     learnsetIndex,
     createTeam,
@@ -284,25 +381,97 @@ export function TeamBuilderPanel({
     const snapshot = activeTeam.members.map((s) => (s ? { ...s } : null))
     const prevName = activeTeam.name
     const prevTpl = activeTeam.sourceTemplateId
+    const prevGen = activeTeam.targetGen
+    const prevNative = activeTeam.nativeGenOnly
+    const useAuto = genMode === 'auto'
+    const requestedGen = typeof genMode === 'number' ? genMode : null
     const res = generateTeamFromCore([], roster, {
       coreEntry: entry,
       excludeLegendary,
       caughtOnly,
       caughtSet,
-      genFilter,
+      genFilter: requestedGen,
+      nativeGenOnly: requestedGen !== null ? nativeGenOnly : false,
+      autoMatchCoreGen: useAuto,
       movesMap,
       learnsetData: learnsetIndex,
     })
-    replaceActiveTeamMembers(res.members, { name: res.teamName, sourceTemplateId: null })
+    replaceActiveTeamMembers(res.members, {
+      name: res.teamName,
+      sourceTemplateId: null,
+      targetGen: res.resolvedGen,
+      nativeGenOnly: requestedGen !== null && res.resolvedGen === requestedGen ? nativeGenOnly : false,
+    })
+    if (res.resolvedGen !== null) setGenMode(res.resolvedGen)
+    else setGenMode('all')
     if (!movesMap || !learnsetIndex) onEnsureMoveData()
     setCoreQuery('')
+    setCoreSearchOpen(false)
     setFixProposals([])
     setActionResetKey((k) => k + 1)
     toast.success(`已围绕「${getMemberDisplayName(entry)}」成队`, {
-      description: res.fallbackNote ?? '核心已锁定，点「一键修复短板」或点击卡片微调。',
+      description:
+        [res.genNotice, res.fallbackNote].filter(Boolean).join(' · ') ||
+        '核心已锁定，点「一键修复短板」或点击卡片微调。',
       action: {
         label: '撤销',
-        onAction: () => replaceActiveTeamMembers(snapshot, { name: prevName, sourceTemplateId: prevTpl }),
+        onAction: () => {
+          replaceActiveTeamMembers(snapshot, {
+            name: prevName,
+            sourceTemplateId: prevTpl,
+            targetGen: prevGen,
+            nativeGenOnly: prevNative,
+          })
+          setGenMode(prevGen === undefined ? 'auto' : prevGen === null ? 'all' : prevGen)
+          setNativeGenOnly(Boolean(prevNative))
+        },
+      },
+    })
+  }
+
+  const handleRebuildForGen = (targetGen: number | null) => {
+    const coreSlot = activeTeam.members.find((s) => s?.locked) ?? activeTeam.members.find(Boolean)
+    const coreEntry = coreSlot ? rosterMap.get(coreSlot.entryKey) ?? null : null
+    if (!coreEntry) return
+    const snapshot = activeTeam.members.map((s) => (s ? { ...s } : null))
+    const prevName = activeTeam.name
+    const prevGen = activeTeam.targetGen
+    const prevNative = activeTeam.nativeGenOnly
+    const res = generateTeamFromCore([], roster, {
+      coreEntry,
+      excludeLegendary,
+      caughtOnly,
+      caughtSet,
+      genFilter: targetGen,
+      nativeGenOnly: false,
+      autoMatchCoreGen: false,
+      movesMap,
+      learnsetData: learnsetIndex,
+    })
+    setGenMode(res.resolvedGen === null ? 'all' : res.resolvedGen)
+    setNativeGenOnly(false)
+    replaceActiveTeamMembers(res.members, {
+      name: res.teamName,
+      sourceTemplateId: null,
+      targetGen: res.resolvedGen,
+      nativeGenOnly: false,
+    })
+    if (!movesMap || !learnsetIndex) onEnsureMoveData()
+    setFixProposals([])
+    const targetLabel = targetGen === null ? '全世代混搭' : getGenBadgeText(res.resolvedGen ?? targetGen)
+    toast.success(`已按「${targetLabel}」保留核心重配`, {
+      description: res.genNotice ?? `其余 5 位已按${targetLabel}过签池重新匹配。`,
+      action: {
+        label: '撤销',
+        onAction: () => {
+          replaceActiveTeamMembers(snapshot, {
+            name: prevName,
+            targetGen: prevGen,
+            nativeGenOnly: prevNative,
+          })
+          setGenMode(prevGen === undefined ? 'auto' : prevGen === null ? 'all' : prevGen)
+          setNativeGenOnly(Boolean(prevNative))
+        },
       },
     })
   }
@@ -312,17 +481,24 @@ export function TeamBuilderPanel({
       excludeLegendary,
       caughtOnly,
       caughtSet,
-      genFilter,
+      genFilter: typeof genMode === 'number' ? genMode : genMode === 'all' ? null : genFilter,
+      nativeGenOnly: genFilter !== null ? nativeGenOnly : false,
+      autoMatchCoreGen: genMode === 'auto',
       movesMap,
       learnsetData: learnsetIndex,
     })
     const snapshot = activeTeam.members.map((s) => (s ? { ...s } : null))
-    replaceActiveTeamMembers(res.members)
+    replaceActiveTeamMembers(res.members, {
+      targetGen: res.resolvedGen,
+      nativeGenOnly: genFilter !== null ? nativeGenOnly : false,
+    })
     if (!movesMap || !learnsetIndex) onEnsureMoveData()
     setFixProposals([])
     setActionResetKey((k) => k + 1)
     toast.success('已智能补齐完整 6 人阵容', {
-      description: res.fallbackNote ?? '已优先补齐防线共弱、打击面与物特均衡。',
+      description:
+        [res.genNotice, res.fallbackNote].filter(Boolean).join(' · ') ||
+        '已优先补齐防线共弱、打击面与物特均衡。',
       action: {
         label: '撤销',
         onAction: () => replaceActiveTeamMembers(snapshot),
@@ -353,6 +529,7 @@ export function TeamBuilderPanel({
       caughtOnly,
       caughtSet,
       genFilter,
+      nativeGenOnly: genFilter !== null ? nativeGenOnly : false,
       movesMap,
       learnsetData: learnsetIndex,
     })
@@ -410,8 +587,8 @@ export function TeamBuilderPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 精简顶部控制条（左切换 / 中队伍名胶囊 / 右单一主焦点） */}
-      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-3 backdrop-blur-md">
+      {/* 精简顶部控制条（左切换 / 中队伍名与游玩世代胶囊 / 右单一主焦点） */}
+      <div className="relative z-30 flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-3 backdrop-blur-md">
         <div className="flex flex-wrap items-center gap-2">
           <GlassTabs<SubView>
             aria-label="冠军配队视图切换"
@@ -538,6 +715,39 @@ export function TeamBuilderPanel({
               </div>
             )}
           </div>
+
+          {/* 显式游玩世代选择器（工作台常驻可见） */}
+          <select
+            aria-label="当前游玩世代"
+            value={genMode === 'auto' ? 'auto' : genMode === 'all' ? 'all' : String(genMode)}
+            onChange={(e) => {
+              const v = e.target.value
+              if (v === 'auto') handleGenModeChange('auto')
+              else if (v === 'all') handleGenModeChange('all')
+              else handleGenModeChange(Number(v))
+            }}
+            className="h-8 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 px-3 text-xs font-semibold text-[var(--dex-text)] outline-none transition-colors hover:border-sky-400/60"
+          >
+            <option value="auto">智能跟随本命世代</option>
+            {TEAM_GENERATION_META.map((item) => (
+              <option key={item.gen} value={item.gen}>
+                {item.shortLabel} · {item.gamesLabel}
+              </option>
+            ))}
+            <option value="all">全世代自由混搭</option>
+          </select>
+
+          {/* 已有完整队伍且处于老世代时，支持保留核心一键切第 9 代朱紫重配 */}
+          {filledCount > 0 && genFilter !== null && genFilter !== 9 && subView === 'workbench' && (
+            <button
+              type="button"
+              onClick={() => handleRebuildForGen(9)}
+              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-sky-400/50 bg-sky-500/12 px-2.5 text-[11px] font-semibold text-sky-800 transition-colors hover:bg-sky-500/20 dark:text-sky-200"
+            >
+              <Sparkles className="size-3" />
+              按第 9 代朱/紫重配
+            </button>
+          )}
         </div>
 
         {/* 右侧单一主焦点 + 分享 + ··· */}
@@ -604,23 +814,29 @@ export function TeamBuilderPanel({
                     className="accent-emerald-500"
                   />
                 </label>
-                <div className="flex items-center justify-between gap-2">
-                  <span>过签世代</span>
-                  <select
-                    value={genFilter === null ? 'all' : String(genFilter)}
-                    onChange={(e) =>
-                      setGenFilter(e.target.value === 'all' ? null : Number(e.target.value))
-                    }
-                    className="rounded-lg border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-1.5 py-0.5 text-[11px] outline-none"
+                {genFilter !== null && (
+                  <label className="flex cursor-pointer items-center justify-between gap-2">
+                    <span>仅限第 {genFilter} 代本土新宠</span>
+                    <input
+                      type="checkbox"
+                      checked={nativeGenOnly}
+                      onChange={(e) => handleToggleNativeGenOnly(e.target.checked)}
+                      className="accent-violet-500"
+                    />
+                  </label>
+                )}
+                {filledCount > 0 && genFilter !== null && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMoreMenuOpen(false)
+                      handleRebuildForGen(genFilter)
+                    }}
+                    className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-sky-500/10 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-500/18 dark:text-sky-200"
                   >
-                    <option value="all">全世代</option>
-                    {[9, 8, 7, 6, 5, 4, 3, 2, 1].map((g) => (
-                      <option key={g} value={g}>
-                        第 {g} 世代
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    按第 {genFilter} 代保留核心重配
+                  </button>
+                )}
                 {filledCount > 0 && (
                   <button
                     type="button"
@@ -657,74 +873,142 @@ export function TeamBuilderPanel({
         />
       ) : (
         <div className="flex flex-col gap-4">
-          {/* 空队「3 秒开启冠军阵容」双入口引导卡 */}
+          {/* 空队「3 秒开启冠军阵容」双入口引导卡（z-20 压过下方空槽舞台 z-0） */}
           {filledCount === 0 && (
             <section
               aria-label="新手快速开启冠军阵容"
-              className="grid grid-cols-1 gap-3.5 lg:grid-cols-12"
+              className="relative z-20 grid grid-cols-1 gap-3.5 lg:grid-cols-12"
             >
               {/* 左：选 1 只本命一键成队 */}
               <div
-                className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-5 backdrop-blur-md lg:col-span-7"
+                className="relative z-20 flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-5 backdrop-blur-md lg:col-span-7"
                 style={{
                   backgroundImage:
                     'radial-gradient(120% 90% at 10% -10%, rgba(14, 165, 233, 0.16) 0%, transparent 65%)',
                 }}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="flex items-center gap-1.5 text-base font-bold text-[var(--dex-text)]">
                       <Sparkles className="size-4 text-amber-500" />
                       选 1 只本命，一键配出冠军阵容
                     </h2>
                     <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
-                      自动补齐联防抗性、打击面盲点与物特均衡，小白零门槛直接抄走。
+                      {typeof genMode === 'number'
+                        ? `当前已锁定${getGenBadgeText(genMode)}${nativeGenOnly ? '（仅限本土新宠）' : '（含 1–' + genMode + ' 代可用宝可梦）'}，绝不塞入未来世代。`
+                        : genMode === 'all'
+                          ? '当前为全世代自由混搭模式，自动补齐联防、打击面与物特均衡。'
+                          : '默认智能跟随本命初登场世代配队（如选第 5 代火神蛾，只用 1–5 代可用宠）。'}
                     </p>
                   </div>
+                  {typeof genMode === 'number' && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleNativeGenOnly(!nativeGenOnly)}
+                      className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                        nativeGenOnly
+                          ? 'border-violet-500/60 bg-violet-500/18 text-violet-900 dark:text-violet-100'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {nativeGenOnly ? `✓ 仅第 ${genMode} 代新宠` : `仅第 ${genMode} 代新宠`}
+                    </button>
+                  )}
                 </div>
 
-                <div className="relative">
+                {/* 快捷游玩世代胶囊（一眼切换） */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  {[
+                    { mode: 'auto' as GenMode, label: '跟随本命' },
+                    { mode: 9 as GenMode, label: '第 9 代·朱紫' },
+                    { mode: 5 as GenMode, label: '第 5 代·黑白' },
+                    { mode: 4 as GenMode, label: '第 4 代·白金' },
+                    { mode: 3 as GenMode, label: '第 3 代·绿宝石' },
+                    { mode: 'all' as GenMode, label: '全世代' },
+                  ].map((chip) => {
+                    const active = genMode === chip.mode
+                    return (
+                      <button
+                        key={String(chip.mode)}
+                        type="button"
+                        onClick={() => handleGenModeChange(chip.mode)}
+                        className={`cursor-pointer rounded-full border px-2.5 py-0.5 font-semibold transition-colors ${
+                          active
+                            ? 'border-sky-500/70 bg-sky-500/18 text-sky-900 dark:text-sky-100'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                        }`}
+                      >
+                        {chip.label}
+                      </button>
+                    )
+                  })}
+                </div>
+
+                <div ref={coreSearchWrapRef} className="relative z-30">
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
                   <input
                     type="search"
                     value={coreQuery}
-                    onChange={(e) => setCoreQuery(e.target.value)}
-                    placeholder="输入你最喜欢的宝可梦（如 喷火龙 / 耿鬼 / 烈咬陆鲨 / 阿罗拉九尾）…"
+                    onFocus={() => setCoreSearchOpen(true)}
+                    onChange={(e) => {
+                      setCoreQuery(e.target.value)
+                      setCoreSearchOpen(true)
+                    }}
+                    placeholder={
+                      typeof genMode === 'number'
+                        ? `搜索宝可梦一键按第 ${genMode} 世代配队…`
+                        : '输入你最喜欢的宝可梦（如 喷火龙 / 火神蛾 / 烈咬陆鲨 / 阿罗拉九尾）…'
+                    }
                     className="h-10 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/80 pr-4 pl-9 text-xs text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus:border-sky-400/75"
                   />
-                  {coreSearchResults.length > 0 && (
-                    <div className="absolute top-12 right-0 left-0 z-20 max-h-60 overflow-y-auto rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-1.5 shadow-xl backdrop-blur-xl">
-                      {coreSearchResults.map((entry) => (
-                        <button
-                          key={entry.key}
-                          type="button"
-                          onClick={() => handleBuildFromCore(entry)}
-                          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-sky-500/12"
-                        >
-                          <div className="flex items-center gap-2">
-                            <MediaImage
-                              id={entry.mediaId}
-                              fallbackId={entry.id}
-                              alt={getMemberDisplayName(entry)}
-                              className="size-8 shrink-0"
-                            />
-                            <span className="font-bold text-[var(--dex-text)]">
-                              {getMemberDisplayName(entry)}
+                  {coreSearchOpen && coreSearchResults.length > 0 && (
+                    <div className="absolute top-12 right-0 left-0 z-40 max-h-64 overflow-y-auto rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-1.5 shadow-2xl backdrop-blur-xl">
+                      {coreSearchResults.map((entry) => {
+                        const firstGen = getEntryFirstGen(entry)
+                        const maxGen = entry.gens.length > 0 ? Math.max(...entry.gens) : 9
+                        const outOfLockedGen =
+                          typeof genMode === 'number' && !entry.gens.includes(genMode)
+                        return (
+                          <button
+                            key={entry.key}
+                            type="button"
+                            onClick={() => handleBuildFromCore(entry)}
+                            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-sky-500/12"
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <MediaImage
+                                id={entry.mediaId}
+                                fallbackId={entry.id}
+                                alt={getMemberDisplayName(entry)}
+                                className="size-8 shrink-0"
+                              />
+                              <span className="truncate font-bold text-[var(--dex-text)]">
+                                {getMemberDisplayName(entry)}
+                              </span>
+                              <span className="shrink-0 text-[10.5px] text-[var(--dex-text-muted)]">
+                                {entry.types.join(' / ')}
+                              </span>
+                              {outOfLockedGen ? (
+                                <span className="shrink-0 rounded-full bg-amber-500/16 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800 dark:text-amber-200">
+                                  仅第 {firstGen === maxGen ? firstGen : `${firstGen}–${maxGen}`} 代
+                                </span>
+                              ) : (
+                                <span className="shrink-0 rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[9.5px] text-[var(--dex-text-muted)] dark:bg-white/[0.08]">
+                                  第 {firstGen} 代起
+                                </span>
+                              )}
+                            </div>
+                            <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-200">
+                              {outOfLockedGen ? `按第${firstGen}代配队` : '一键成队'}
                             </span>
-                            <span className="text-[10.5px] text-[var(--dex-text-muted)]">
-                              {entry.types.join(' / ')}
-                            </span>
-                          </div>
-                          <span className="rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-200">
-                            一键成队
-                          </span>
-                        </button>
-                      ))}
+                          </button>
+                        )
+                      })}
                     </div>
                   )}
                 </div>
 
-                {/* 10 只人气本命头像芯片 */}
+                {/* 10 只人气本命头像芯片（随锁定世代动态切换） */}
                 <div className="flex flex-wrap items-center gap-1.5">
                   {popularCores.map((entry) => (
                     <button
@@ -739,7 +1023,7 @@ export function TeamBuilderPanel({
                         alt={entry.speciesName}
                         className="size-6 shrink-0"
                       />
-                      {entry.speciesName}
+                      {entry.isDefault ? entry.speciesName : getMemberDisplayName(entry)}
                     </button>
                   ))}
                 </div>
@@ -747,7 +1031,7 @@ export function TeamBuilderPanel({
 
               {/* 右：逛 15 套大神模板库 */}
               <div
-                className="flex flex-col justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-5 backdrop-blur-md lg:col-span-5"
+                className="relative z-10 flex flex-col justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-5 backdrop-blur-md lg:col-span-5"
                 style={{
                   backgroundImage:
                     'radial-gradient(120% 90% at 90% -10%, rgba(245, 158, 11, 0.18) 0%, transparent 65%)',
@@ -885,10 +1169,12 @@ export function TeamBuilderPanel({
         excludeLegendary={excludeLegendary}
         caughtOnly={caughtOnly}
         genFilter={genFilter}
+        nativeGenOnly={nativeGenOnly}
         initialResistType={pickerState.resistType}
         onToggleExcludeLegendary={setExcludeLegendary}
         onToggleCaughtOnly={setCaughtOnly}
-        onChangeGenFilter={setGenFilter}
+        onChangeGenFilter={(g) => handleGenModeChange(g === null ? 'all' : g)}
+        onToggleNativeGenOnly={handleToggleNativeGenOnly}
         onClose={() => setPickerState((p) => ({ ...p, open: false, resistType: null }))}
         onPickMember={handlePickMember}
       />

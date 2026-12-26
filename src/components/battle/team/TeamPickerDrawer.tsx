@@ -6,6 +6,7 @@ import { TypeBadge } from '@/components/TypeBadge'
 import { indexBattleRoster, searchBattleRoster } from '@/lib/battleRosterSearch'
 import {
   buildRecommendedMovesForEntry,
+  getEntryFirstGen,
   getMemberDisplayName,
   pickBestAbility,
   pickDefaultItemForEntry,
@@ -26,10 +27,12 @@ export interface TeamPickerDrawerProps {
   excludeLegendary: boolean
   caughtOnly: boolean
   genFilter: number | null
+  nativeGenOnly: boolean
   initialResistType?: PokemonTypeZh | null
   onToggleExcludeLegendary: (v: boolean) => void
   onToggleCaughtOnly: (v: boolean) => void
   onChangeGenFilter: (gen: number | null) => void
+  onToggleNativeGenOnly: (v: boolean) => void
   onClose: () => void
   onPickMember: (slotIndex: number, nextSlot: TeamMemberSlot, autoAdvance?: boolean) => void
 }
@@ -52,10 +55,12 @@ export function TeamPickerDrawer({
   excludeLegendary,
   caughtOnly,
   genFilter,
+  nativeGenOnly,
   initialResistType = null,
   onToggleExcludeLegendary,
   onToggleCaughtOnly,
   onChangeGenFilter,
+  onToggleNativeGenOnly,
   onClose,
   onPickMember,
 }: TeamPickerDrawerProps) {
@@ -110,6 +115,7 @@ export function TeamPickerDrawer({
       caughtOnly,
       caughtSet,
       genFilter,
+      nativeGenOnly,
       finalEvoOnly: true,
       includeSpecialBattleForms: false,
       limit: 12,
@@ -127,6 +133,7 @@ export function TeamPickerDrawer({
     caughtOnly,
     caughtSet,
     genFilter,
+    nativeGenOnly,
     movesMap,
     learnsetIndex,
   ])
@@ -286,6 +293,19 @@ export function TeamPickerDrawer({
                     </option>
                   ))}
                 </select>
+                {genFilter !== null && (
+                  <button
+                    type="button"
+                    onClick={() => onToggleNativeGenOnly(!nativeGenOnly)}
+                    className={`cursor-pointer rounded-full border px-2.5 py-0.5 font-medium ${
+                      nativeGenOnly
+                        ? 'border-violet-500/55 bg-violet-500/16 text-violet-800 dark:text-violet-200'
+                        : 'border-[var(--dex-border)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    仅本代新宠
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -327,6 +347,11 @@ export function TeamPickerDrawer({
                         <div className="flex items-center gap-1">
                           <p className="truncate text-xs font-bold text-[var(--dex-text)]">{name}</p>
                           {dup && <span className="shrink-0 text-[9.5px] text-amber-600">已在队</span>}
+                          {!dup && genFilter !== null && !entry.gens.includes(genFilter) && (
+                            <span className="shrink-0 rounded bg-amber-500/15 px-1 text-[9px] font-semibold text-amber-700 dark:text-amber-200">
+                              第{getEntryFirstGen(entry)}–{Math.max(...entry.gens)}代
+                            </span>
+                          )}
                         </div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1">
                           {entry.types.map((t) => (

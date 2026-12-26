@@ -1,6 +1,36 @@
 import type { TeamTemplate } from '../types/team.ts'
 
-/** 10 只超高人气本命快捷入口（供空队引导卡一键起手） */
+/** 各世代显示名称与代表作品（用于游玩世代选择器与提示） */
+export const TEAM_GENERATION_META: ReadonlyArray<{
+  gen: number
+  shortLabel: string
+  gamesLabel: string
+}> = [
+  { gen: 9, shortLabel: '第 9 代', gamesLabel: '朱/紫' },
+  { gen: 8, shortLabel: '第 8 代', gamesLabel: '剑/盾' },
+  { gen: 7, shortLabel: '第 7 代', gamesLabel: '日/月·究极' },
+  { gen: 6, shortLabel: '第 6 代', gamesLabel: 'X/Y' },
+  { gen: 5, shortLabel: '第 5 代', gamesLabel: '黑/白·黑2/白2' },
+  { gen: 4, shortLabel: '第 4 代', gamesLabel: '珍钻/白金' },
+  { gen: 3, shortLabel: '第 3 代', gamesLabel: '红/蓝/绿宝石' },
+  { gen: 2, shortLabel: '第 2 代', gamesLabel: '金/银/水晶' },
+  { gen: 1, shortLabel: '第 1 代', gamesLabel: '红/绿/蓝/黄' },
+]
+
+/** 按世代精选的 10 只招牌人气本命（全部经 battle-roster.json 校验存在且本代过签） */
+export const POPULAR_CORE_KEYS_BY_GEN: Readonly<Record<number, readonly string[]>> = {
+  1: ['6:default', '25:default', '94:default', '149:default', '130:default', '131:default', '143:default', '9:default', '3:default', '65:default'],
+  2: ['248:default', '212:default', '157:default', '160:default', '181:default', '196:default', '197:default', '214:default', '227:default', '230:default'],
+  3: ['254:default', '257:default', '260:default', '282:default', '373:default', '376:default', '330:default', '350:default', '306:default', '359:default'],
+  4: ['445:default', '448:default', '392:default', '395:default', '389:default', '461:default', '475:default', '468:default', '405:default', '442:default'],
+  5: ['637:default', '530:default', '612:default', '635:default', '497:default', '503:default', '571:default', '609:default', '553:default', '579:default'],
+  6: ['658:default', '700:default', '681:default', '663:default', '706:default', '701:default', '697:default', '715:default', '652:default', '655:default'],
+  7: ['724:default', '727:default', '730:default', '778:default', '38:alola', '748:default', '784:default', '745:default', '768:default', '758:default'],
+  8: ['812:default', '815:default', '823:default', '887:default', '858:default', '861:default', '849:default', '882:default', '892:rapid-strike', '876:female'],
+  9: ['937:default', '911:default', '908:default', '979:default', '959:default', '998:default', '1000:default', '983:default', '987:default', '1018:default'],
+}
+
+/** 10 只超高人气本命快捷入口（智能跟随 / 全世代默认展示） */
 export const POPULAR_CORE_KEYS: readonly string[] = [
   '6:default', // 喷火龙
   '25:default', // 皮卡丘

@@ -27,7 +27,11 @@ import {
   RESIST_BERRY_MAP,
 } from '@/lib/battleEngine'
 import { openAbilityFromBridge, openMoveFromBridge } from '@/lib/encyclopediaBridge'
-import { buildRosterKeyMap, evaluateTeamAgainstBoss } from '@/lib/teamBuilderEngine'
+import {
+  buildRosterKeyMap,
+  evaluateTeamAgainstBoss,
+  getMemberDisplayName,
+} from '@/lib/teamBuilderEngine'
 import { useCustomTeams } from '@/lib/teamStorage'
 import { getEffectivenessStyle, getTypeStyle, normalizeTypeZh } from '@/lib/typeColors'
 import type {
@@ -594,6 +598,18 @@ export function BossDetailDrawer({
   }, [analysis, displayedTeam.length, onlyInGen])
 
   const rosterKeyMap = useMemo(() => buildRosterKeyMap(roster), [roster])
+  const myTeamEntries = useMemo(
+    () =>
+      activeTeam.members
+        .map((slot, slotIndex) => {
+          if (!slot) return null
+          const entry = rosterKeyMap.get(slot.entryKey)
+          if (!entry) return null
+          return { slotIndex, slot, entry }
+        })
+        .filter((item): item is NonNullable<typeof item> => item !== null),
+    [activeTeam.members, rosterKeyMap],
+  )
   const myTeamReport = useMemo(() => {
     if (!activeBattle || myTeamCount === 0 || roster.length === 0) return null
     return evaluateTeamAgainstBoss(
@@ -604,6 +620,20 @@ export function BossDetailDrawer({
       effectiveBranch,
     )
   }, [activeBattle, myTeamCount, roster.length, activeTeam.members, rosterKeyMap, movesMap, effectiveBranch])
+
+  const assignedCountMap = useMemo(() => {
+    const map = new Map<number, number>()
+    if (!myTeamReport) return map
+    for (const match of myTeamReport.matches) {
+      if (match.bestCounterSlotIndex !== null) {
+        map.set(
+          match.bestCounterSlotIndex,
+          (map.get(match.bestCounterSlotIndex) ?? 0) + 1,
+        )
+      }
+    }
+    return map
+  }, [myTeamReport])
 
   if (!open || !trainer || !activeBattle) return null
 
@@ -889,7 +919,7 @@ export function BossDetailDrawer({
                 </button>
 
                 {teamSimOpen && (
-                  <div className="mt-3 space-y-2.5 border-t border-sky-400/25 pt-3">
+                  <div className="mt-3 space-y-3 border-t border-sky-400/25 pt-3">
                     <p className="text-xs text-[var(--dex-text)]">{myTeamReport.summaryText}</p>
                     {myTeamReport.aceWarning && (
                       <p className="flex items-start gap-1.5 rounded-xl bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200">
@@ -898,42 +928,128 @@ export function BossDetailDrawer({
                       </p>
                     )}
 
-                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                      {myTeamReport.matches.map((match) => (
-                        <div
-                          key={`${match.bossDexId}-${match.bossIndex}`}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--dex-border)]/70 bg-[var(--dex-panel-bg)]/85 px-2.5 py-1.5 text-[11px]"
-                        >
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <MediaImage
-                              id={match.bossMediaId}
-                              fallbackId={match.bossDexId}
-                              alt={match.bossNameZh}
-                              className="size-7 shrink-0"
-                            />
-                            <span className="truncate font-semibold text-[var(--dex-text)]">
-                              {match.bossNameZh}
-                            </span>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5 text-[10.5px]">
-                            <span className="text-[var(--dex-text-muted)]">派</span>
-                            <span className="max-w-[74px] truncate font-bold text-[var(--dex-text)]">
-                              {match.bestCounterName ?? '—'}
-                            </span>
-                            <span
-                              className={`lg-num rounded px-1 py-0.5 text-[9.5px] font-bold ${
+                    {/* 第一段：我方出战阵容展示条 */}
+                    {myTeamEntries.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[var(--dex-text-muted)]">
+                          <span>我方出战阵容</span>
+                          <span className="rounded-full bg-sky-500/12 px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-sky-800 dark:text-sky-200">
+                            {myTeamEntries.length} 只
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                          {myTeamEntries.map(({ slotIndex, entry }) => {
+                            const displayName = getMemberDisplayName(entry)
+                            const assignedCount = assignedCountMap.get(slotIndex) ?? 0
+                            return (
+                              <div
+                                key={`${entry.key}-${slotIndex}`}
+                                title={
+                                  assignedCount > 0
+                                    ? `${displayName} · 推荐应对 ${assignedCount} 只对手`
+                                    : `${displayName} · 待命`
+                                }
+                                className={`relative flex flex-col items-center gap-1 rounded-xl border p-1.5 text-center ${
+                                  assignedCount > 0
+                                    ? 'border-emerald-500/40 bg-emerald-500/8'
+                                    : 'border-[var(--dex-border)]/70 bg-[var(--dex-panel-bg)]/80'
+                                }`}
+                              >
+                                {assignedCount > 0 && (
+                                  <span className="absolute top-1 right-1 rounded-full bg-emerald-500/20 px-1 py-0.2 text-[9px] font-bold leading-tight text-emerald-800 dark:text-emerald-200">
+                                    打{assignedCount}只
+                                  </span>
+                                )}
+                                <MediaImage
+                                  id={entry.mediaId}
+                                  fallbackId={entry.id}
+                                  alt={displayName}
+                                  className="size-10 shrink-0"
+                                />
+                                <span className="w-full truncate text-[10px] font-semibold text-[var(--dex-text)]">
+                                  {displayName}
+                                </span>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 第二段：逐只对位建议（我方应对 → 对手） */}
+                    <div className="space-y-1.5">
+                      <p className="text-[11px] font-semibold text-[var(--dex-text-muted)]">
+                        逐只对位建议（我方应对 → 对手）
+                      </p>
+                      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                        {myTeamReport.matches.map((match) => (
+                          <div
+                            key={`${match.bossDexId}-${match.bossIndex}`}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[var(--dex-border)]/70 bg-[var(--dex-panel-bg)]/85 px-2.5 py-1.5 text-[11px]"
+                          >
+                            {/* 左侧：我方推荐出战者 */}
+                            <div
+                              className={`flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-1.5 py-1 ${
                                 match.verdict === 'dominate' || match.verdict === 'advantage'
-                                  ? 'bg-emerald-500/16 text-emerald-800 dark:text-emerald-200'
+                                  ? 'bg-emerald-500/12'
                                   : match.verdict === 'risky'
-                                    ? 'bg-rose-500/16 text-rose-800 dark:text-rose-200'
-                                    : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/[0.1]'
+                                    ? 'bg-rose-500/10'
+                                    : 'bg-sky-500/10'
                               }`}
                             >
-                              {match.bestAttackMultiplier}×
+                              {match.bestCounterEntry ? (
+                                <MediaImage
+                                  id={match.bestCounterEntry.mediaId}
+                                  fallbackId={match.bestCounterEntry.id}
+                                  alt={match.bestCounterName ?? ''}
+                                  className="size-7 shrink-0"
+                                />
+                              ) : (
+                                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-black/[0.06] text-[10px] text-[var(--dex-text-muted)] dark:bg-white/[0.1]">
+                                  —
+                                </span>
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate font-bold text-[var(--dex-text)]">
+                                  {match.bestCounterName ?? '无'}
+                                </p>
+                                <span
+                                  className={`lg-num inline-block rounded px-1 text-[9.5px] font-bold leading-tight ${
+                                    match.verdict === 'dominate' || match.verdict === 'advantage'
+                                      ? 'bg-emerald-500/18 text-emerald-800 dark:text-emerald-200'
+                                      : match.verdict === 'risky'
+                                        ? 'bg-rose-500/18 text-rose-800 dark:text-rose-200'
+                                        : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/[0.1]'
+                                  }`}
+                                >
+                                  {match.bestAttackType ? `${match.bestAttackType} ` : ''}
+                                  {match.bestAttackMultiplier}×
+                                </span>
+                              </div>
+                            </div>
+
+                            <span className="shrink-0 text-xs font-bold text-[var(--dex-text-muted)]">
+                              →
                             </span>
+
+                            {/* 右侧：Boss 对手 */}
+                            <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 rounded-lg bg-black/[0.04] px-1.5 py-1 dark:bg-white/[0.06]">
+                              <div className="min-w-0 text-right">
+                                <p className="truncate font-semibold text-[var(--dex-text)]">
+                                  {match.bossNameZh}
+                                </p>
+                                <span className="text-[9.5px] text-[var(--dex-text-muted)]">对手</span>
+                              </div>
+                              <MediaImage
+                                id={match.bossMediaId}
+                                fallbackId={match.bossDexId}
+                                alt={match.bossNameZh}
+                                className="size-6 shrink-0"
+                              />
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
 
                     <div className="flex justify-end">

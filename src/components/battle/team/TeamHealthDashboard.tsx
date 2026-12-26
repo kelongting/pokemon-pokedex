@@ -265,9 +265,16 @@ export function TeamHealthDashboard({
         {/* ① 18 属性防线红绿灯 */}
         <div className="rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Shield className="size-4 text-sky-500" />
-              <h3 className="text-sm font-bold text-[var(--dex-text)]">18 属性防线红绿灯</h3>
+              <h3 className="text-sm font-bold text-[var(--dex-text)]">
+                {health.defense.summaries.length} 属性防线红绿灯
+              </h3>
+              {health.defense.era !== 'gen6+' && (
+                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:text-amber-200">
+                  {health.defense.era === 'gen1' ? '第 1 代相克' : '第 2–5 代相克 · 无妖精'}
+                </span>
+              )}
               <span className="text-[11px] text-[var(--dex-text-muted)]">
                 点任意属性看谁扛得住
               </span>
@@ -288,7 +295,13 @@ export function TeamHealthDashboard({
             </div>
           </div>
 
-          <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-9">
+          <div
+            className={`grid gap-1.5 ${
+              health.defense.summaries.length === 15
+                ? 'grid-cols-5 sm:grid-cols-5 md:grid-cols-8'
+                : 'grid-cols-6 sm:grid-cols-9'
+            }`}
+          >
             {health.defense.summaries.map((sum) => {
               const isActive = selectedDefType === sum.type
               const typeColor = getTypeStyle(sum.type).hex

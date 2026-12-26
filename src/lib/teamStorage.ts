@@ -61,6 +61,12 @@ function sanitizeSlot(raw: unknown): TeamMemberSlot | null {
   }
 }
 
+function sanitizeTargetGen(raw: unknown): number | null | undefined {
+  if (raw === null) return null
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 9) return raw
+  return undefined
+}
+
 function sanitizeTeam(raw: unknown, fallbackIdx: number): SavedTeam | null {
   if (!raw || typeof raw !== 'object') return null
   const r = raw as Record<string, unknown>
@@ -71,11 +77,14 @@ function sanitizeTeam(raw: unknown, fallbackIdx: number): SavedTeam | null {
   for (let i = 0; i < 6; i += 1) {
     members[i] = sanitizeSlot(rawMembers[i])
   }
+  const targetGen = sanitizeTargetGen(r.targetGen)
   return {
     id,
     name,
     members,
     sourceTemplateId: typeof r.sourceTemplateId === 'string' ? r.sourceTemplateId : null,
+    targetGen,
+    nativeGenOnly: typeof r.nativeGenOnly === 'boolean' ? r.nativeGenOnly : undefined,
     updatedAt: typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) ? r.updatedAt : Date.now(),
     notes: typeof r.notes === 'string' ? r.notes.slice(0, 200) : undefined,
   }
@@ -168,7 +177,12 @@ export function setActiveTeam(teamId: string): void {
   commit({ ...prev, activeTeamId: teamId })
 }
 
-export function createTeam(name?: string, members?: Array<TeamMemberSlot | null>, sourceTemplateId?: string | null): SavedTeam {
+export function createTeam(
+  name?: string,
+  members?: Array<TeamMemberSlot | null>,
+  sourceTemplateId?: string | null,
+  genConfig?: { targetGen?: number | null; nativeGenOnly?: boolean },
+): SavedTeam {
   const prev = getCustomTeamsSnapshot()
   const cleanMembers: Array<TeamMemberSlot | null> = emptyMembers()
   if (members) {
@@ -178,6 +192,8 @@ export function createTeam(name?: string, members?: Array<TeamMemberSlot | null>
     ...createEmptyTeam(name?.trim() || `我的冠军阵容 ${prev.teams.length + 1}`),
     members: cleanMembers,
     sourceTemplateId: sourceTemplateId ?? null,
+    targetGen: genConfig?.targetGen,
+    nativeGenOnly: genConfig?.nativeGenOnly,
     updatedAt: Date.now(),
   }
   const nextTeams = [...prev.teams, nextTeam].slice(-MAX_TEAMS)
@@ -209,7 +225,12 @@ export function deleteTeam(teamId: string): void {
 
 export function replaceActiveTeamMembers(
   members: ReadonlyArray<TeamMemberSlot | null>,
-  options?: { name?: string; sourceTemplateId?: string | null },
+  options?: {
+    name?: string
+    sourceTemplateId?: string | null
+    targetGen?: number | null
+    nativeGenOnly?: boolean
+  },
 ): SavedTeam {
   const nextMembers: Array<TeamMemberSlot | null> = emptyMembers()
   for (let i = 0; i < 6; i += 1) {
@@ -219,7 +240,20 @@ export function replaceActiveTeamMembers(
     ...t,
     name: options?.name ? options.name.slice(0, 28) : t.name,
     sourceTemplateId: options?.sourceTemplateId !== undefined ? options.sourceTemplateId : t.sourceTemplateId,
+    targetGen: options?.targetGen !== undefined ? options.targetGen : t.targetGen,
+    nativeGenOnly: options?.nativeGenOnly !== undefined ? options.nativeGenOnly : t.nativeGenOnly,
     members: nextMembers,
+  }))
+}
+
+export function updateActiveTeamGenConfig(
+  targetGen: number | null | undefined,
+  nativeGenOnly?: boolean,
+): void {
+  updateActiveTeam((t) => ({
+    ...t,
+    targetGen,
+    nativeGenOnly: nativeGenOnly !== undefined ? nativeGenOnly : t.nativeGenOnly,
   }))
 }
 

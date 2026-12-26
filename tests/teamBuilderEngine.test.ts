@@ -4,7 +4,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 
 import { COMPETITIVE_ITEM_MAP } from '../src/data/competitiveItems.ts'
-import { POPULAR_CORE_KEYS, TEAM_TEMPLATES } from '../src/data/teamTemplates.ts'
+import {
+  POPULAR_CORE_KEYS,
+  POPULAR_CORE_KEYS_BY_GEN,
+  TEAM_TEMPLATES,
+} from '../src/data/teamTemplates.ts'
 import {
   analyzeTeamDefense,
   analyzeTeamHealth,
@@ -14,10 +18,12 @@ import {
   evaluateTeamAgainstBoss,
   generateTeamForBoss,
   generateTeamFromCore,
+  getEntryFirstGen,
   getLearnableMovesForEntry,
   pickBestAbility,
   proposeTeamFixes,
   resolveEffectiveMoveType,
+  resolveEraTypes,
 } from '../src/lib/teamBuilderEngine.ts'
 import {
   decodeTeamImport,
@@ -307,5 +313,101 @@ describe('配队核心计算引擎（评分校准、无截断打击面、动态�
     assert.equal(groundRow.cells[0].multiplier, 0)
     const waterRow = def.summaries.find((s) => s.type === '水')!
     assert.equal(waterRow.cells[1].multiplier, 0)
+  })
+})
+
+describe('全链路世代智能配队（方案 A）', () => {
+  it('POPULAR_CORE_KEYS_BY_GEN 1–9 世代共 90 个代表 key 全部存在且本代过签', () => {
+    for (let g = 1; g <= 9; g += 1) {
+      const list = POPULAR_CORE_KEYS_BY_GEN[g]
+      assert.equal(list.length, 10, `第 ${g} 世代热门代表应为 10 只`)
+      for (const k of list) {
+        const entry = rosterMap.get(k)
+        assert.ok(entry, `第 ${g} 世代热门 key 缺失: ${k}`)
+        assert.ok(entry.gens.includes(g), `第 ${g} 世代热门 ${entry.speciesName}(${k}) 未在该代过签`)
+      }
+    }
+  })
+
+  it('getEntryFirstGen 准确识别地区/超级形态实际登场世代，resolveEraTypes 兼容旧世代改属', () => {
+    assert.equal(getEntryFirstGen(rosterMap.get('38:alola')!), 7)
+    assert.equal(getEntryFirstGen(rosterMap.get('6:mega-x')!), 6)
+    assert.equal(getEntryFirstGen(rosterMap.get('637:default')!), 5)
+
+    assert.deepEqual(resolveEraTypes(['妖精'], 'gen2-5'), ['一般'])
+    assert.deepEqual(resolveEraTypes(['妖精'], 'gen1'), ['一般'])
+    assert.deepEqual(resolveEraTypes(['电', '钢'], 'gen1'), ['电'])
+    assert.deepEqual(resolveEraTypes(['冰', '妖精'], 'gen6+'), ['冰', '妖精'])
+  })
+
+  it('围绕第 5 世代火神蛾自动成队：严格锁定 1–5 代，0 只未来世代混入，体检为 17 属性无妖精', () => {
+    const volcarona = rosterMap.get('637:default')!
+    const res = generateTeamFromCore([], roster, {
+      coreEntry: volcarona,
+      autoMatchCoreGen: true,
+      excludeLegendary: true,
+      movesMap,
+      learnsetData,
+    })
+    assert.equal(res.resolvedGen, 5)
+    assert.equal(res.members.length, 6)
+    assert.ok(res.genNotice && res.genNotice.includes('第 5 世代'))
+
+    for (const m of res.members) {
+      const e = rosterMap.get(m.entryKey)!
+      assert.ok(e.gens.includes(5), `第 5 代配队不应混入未来世代: ${e.speciesName}(${e.key})`)
+      assert.ok(getEntryFirstGen(e) <= 5, `成员初登场世代超标: ${e.speciesName}`)
+    }
+
+    const health = analyzeTeamHealth(res.members, roster, rosterMap, movesMap, 5)
+    assert.equal(health.defense.era, 'gen2-5')
+    assert.equal(health.defense.summaries.length, 17)
+    assert.ok(!health.defense.summaries.some((s) => s.type === '妖精'))
+
+    // 一键修复短板同样严格锁在第 5 世代池内
+    const fixes = proposeTeamFixes(res.members, roster, {
+      genFilter: 5,
+      excludeLegendary: true,
+      movesMap,
+      learnsetData,
+    })
+    for (const f of fixes) {
+      assert.ok(f.newEntry.gens.includes(5), `第 5 代修复候选混入未来世代: ${f.newEntry.speciesName}`)
+    }
+  })
+
+  it('仅限本代新宠（nativeGenOnly=true）时第 5 世代全员均为合众本土新宠', () => {
+    const volcarona = rosterMap.get('637:default')!
+    const res = generateTeamFromCore([], roster, {
+      coreEntry: volcarona,
+      genFilter: 5,
+      nativeGenOnly: true,
+      excludeLegendary: true,
+      movesMap,
+      learnsetData,
+    })
+    assert.equal(res.resolvedGen, 5)
+    assert.equal(res.members.length, 6)
+    for (const m of res.members) {
+      const e = rosterMap.get(m.entryKey)!
+      assert.equal(getEntryFirstGen(e), 5, `开启仅限本代新宠后混入非合众宠: ${e.speciesName}`)
+    }
+  })
+
+  it('锁定第 5 世代但强选第 7 世代阿罗拉九尾时，自动切至第 7 世代并给出提示', () => {
+    const alolanNinetales = rosterMap.get('38:alola')!
+    const res = generateTeamFromCore([], roster, {
+      coreEntry: alolanNinetales,
+      genFilter: 5,
+      excludeLegendary: true,
+      movesMap,
+      learnsetData,
+    })
+    assert.equal(res.resolvedGen, 7)
+    assert.ok(res.genNotice && res.genNotice.includes('第 7 世代'))
+    for (const m of res.members) {
+      const e = rosterMap.get(m.entryKey)!
+      assert.ok(e.gens.includes(7), `兼容切换后队友必须过签第 7 世代: ${e.speciesName}`)
+    }
   })
 })

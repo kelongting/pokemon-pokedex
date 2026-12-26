@@ -288,6 +288,52 @@ export function getMemberDisplayName(entry: BattleRosterEntry): string {
     : `${entry.speciesName}（${entry.formName}）`
 }
 
+const GEN_GAMES_SHORT: Readonly<Record<number, string>> = {
+  1: '红/绿/蓝/黄',
+  2: '金/银/水晶',
+  3: '红/蓝/绿宝石',
+  4: '珍钻/白金',
+  5: '黑/白·黑2/白2',
+  6: 'X/Y',
+  7: '日/月·究极',
+  8: '剑/盾',
+  9: '朱/紫',
+}
+
+/**
+ * 获取宝可梦形态真正首次可登场的世代（解决阿罗拉九尾 generation=1 实为第 7 代、Mega 实为第 6 代等陷阱）
+ */
+export function getEntryFirstGen(entry: BattleRosterEntry): number {
+  if (entry.gens.length > 0) {
+    return Math.min(...entry.gens)
+  }
+  return entry.generation
+}
+
+/**
+ * 将游玩世代映射为对应的官方属性相克时代
+ */
+export function getEraForGen(gen: number | null | undefined): TypeChartEra {
+  if (gen === 1) return 'gen1'
+  if (gen !== null && gen !== undefined && gen >= 2 && gen <= 5) return 'gen2-5'
+  return 'gen6+'
+}
+
+/**
+ * 将现代属性列表还原为对应相克时代的有效属性（如第 5 代皮可西纯妖精→一般、第 1 代小磁怪电/钢→电）
+ */
+export function resolveEraTypes(types: readonly PokemonTypeZh[], era: TypeChartEra): PokemonTypeZh[] {
+  if (era === 'gen6+' || era === 'inverse') return [...types]
+  const activeSet = new Set(ERA_ACTIVE_TYPES[era])
+  const filtered = types.filter((t) => activeSet.has(t))
+  return filtered.length > 0 ? filtered : ['一般']
+}
+
+function getGenNoticeLabel(gen: number): string {
+  const games = GEN_GAMES_SHORT[gen]
+  return games ? `第 ${gen} 世代（${games}）` : `第 ${gen} 世代`
+}
+
 export function buildRosterKeyMap(roster: readonly BattleRosterEntry[]): Map<string, BattleRosterEntry> {
   const map = new Map<string, BattleRosterEntry>()
   for (const entry of roster) {
@@ -722,7 +768,7 @@ export function inferMemberRoleLabel(
 export function analyzeTeamDefense(
   slots: ReadonlyArray<TeamMemberSlot | null>,
   rosterMap: ReadonlyMap<string, BattleRosterEntry>,
-  era: 'gen6+' = 'gen6+',
+  era: TypeChartEra = 'gen6+',
 ): TeamDefenseReport {
   const activeTypes = ERA_ACTIVE_TYPES[era]
   const members: Array<{ slotIndex: number; slot: TeamMemberSlot; entry: BattleRosterEntry; multipliers: Partial<Record<PokemonTypeZh, number>>; abilityImmSet: Set<PokemonTypeZh> }> = []
@@ -731,10 +777,15 @@ export function analyzeTeamDefense(
     if (!slot) return
     const entry = rosterMap.get(slot.entryKey)
     if (!entry) return
-    const ability = slot.ability && (entry.abilities.normal.includes(slot.ability) || entry.abilities.hidden.includes(slot.ability))
-      ? slot.ability
-      : null
-    const matchup = calculateDefenseMatchups(entry.types, {
+    const eraTypes = resolveEraTypes(entry.types, era)
+    // 初代（Gen 1）无特性机制，不应用特性防御修正
+    const ability =
+      era === 'gen1'
+        ? null
+        : slot.ability && (entry.abilities.normal.includes(slot.ability) || entry.abilities.hidden.includes(slot.ability))
+          ? slot.ability
+          : null
+    const matchup = calculateDefenseMatchups(eraTypes, {
       era,
       targetAbility: ability,
       targetItem: slot.item,
@@ -850,7 +901,9 @@ export function analyzeTeamOffense(
   rosterMap: ReadonlyMap<string, BattleRosterEntry>,
   movesMap?: ReadonlyMap<string, MoveDictLike> | null,
   era: TypeChartEra = 'gen6+',
+  genFilter: number | null = null,
 ): TeamOffenseReport {
+  const activeSet = new Set(ERA_ACTIVE_TYPES[era])
   const atkTypeSet = new Set<PokemonTypeZh>()
   const specialMoves: SpecialMoveCoverageFlags = {}
   const specialMoveNotes: string[] = []
@@ -870,7 +923,8 @@ export function analyzeTeamOffense(
           const baseType = normalizeTypeZh(mv.type)
           if (baseType) {
             const effType = resolveEffectiveMoveType(mvName, baseType, entry)
-            atkTypeSet.add(effType)
+            const mappedType = activeSet.has(effType) ? effType : '一般'
+            atkTypeSet.add(mappedType)
             memberHasAttackMove = true
             usedMovesData = true
             if (mvName === '冷冻干燥' && !specialMoves.freezeDry) {
@@ -891,13 +945,14 @@ export function analyzeTeamOffense(
       }
     }
     if (!memberHasAttackMove) {
-      for (const t of entry.types) atkTypeSet.add(t)
+      for (const t of resolveEraTypes(entry.types, era)) atkTypeSet.add(t)
     }
   }
 
-  const attackTypes = ALL_TYPES.filter((t) => atkTypeSet.has(t))
+  const attackTypes = ALL_TYPES.filter((t) => atkTypeSet.has(t) && activeSet.has(t))
   const cov = analyzeOffensiveCoverage(attackTypes, roster, {
     era,
+    genFilter,
     finalEvoOnly: true,
     maxAttackTypes: 18,
     specialMoves,
@@ -1243,10 +1298,13 @@ export function analyzeTeamHealth(
   roster: readonly BattleRosterEntry[],
   rosterMap: ReadonlyMap<string, BattleRosterEntry>,
   movesMap?: ReadonlyMap<string, MoveDictLike> | null,
+  genFilter: number | null = null,
 ): TeamHealthReport {
+  const era = getEraForGen(genFilter)
+  const activeTypeCount = ERA_ACTIVE_TYPES[era].length
   const filledCount = slots.filter((s) => s !== null && rosterMap.has(s.entryKey)).length
-  const defense = analyzeTeamDefense(slots, rosterMap, 'gen6+')
-  const offense = analyzeTeamOffense(slots, roster, rosterMap, movesMap, 'gen6+')
+  const defense = analyzeTeamDefense(slots, rosterMap, era)
+  const offense = analyzeTeamOffense(slots, roster, rosterMap, movesMap, era, genFilter)
   const { balance, synergies, isSpecialized, archetypeLabel } = analyzeTeamBalanceAndSynergy(
     slots,
     rosterMap,
@@ -1277,7 +1335,8 @@ export function analyzeTeamHealth(
   defScore -= Math.min(26, defense.dangerTypes.length * dangerPenaltyPerType)
   defScore -= Math.min(12, defense.warnTypes.length * warnPenaltyPerType)
   if (filledCount >= 4) {
-    const covBonus = Math.min(4, Math.max(0, defense.coveredCount - 14) * 1)
+    const covTarget = Math.max(10, activeTypeCount - 4)
+    const covBonus = Math.min(4, Math.max(0, defense.coveredCount - covTarget) * 1)
     defScore += covBonus
   }
   defScore = Math.max(4, Math.min(35, Math.round(defScore)))
@@ -1420,7 +1479,7 @@ export function analyzeTeamHealth(
     diagnostics.push({
       id: 'diag-def-good',
       severity: 'good',
-      title: `防线稳健：${defense.coveredCount}/18 属性有联防抗性`,
+      title: `防线稳健：${defense.coveredCount}/${activeTypeCount} 属性有联防抗性`,
       detail: '全队无明显 3+ 共弱死穴，换人兜底容错很高。',
     })
   }
@@ -1502,6 +1561,8 @@ export function recommendTeamAdditions(
   const caughtOnly = options.caughtOnly ?? false
   const caughtSet = options.caughtSet
   const genFilter = options.genFilter ?? null
+  const nativeGenOnly = Boolean(options.nativeGenOnly && genFilter !== null)
+  const era = getEraForGen(genFilter)
   const targetResistType = options.targetResistType ?? null
   const limit = options.limit ?? 12
   const movesMap = options.movesMap ?? null
@@ -1520,8 +1581,8 @@ export function recommendTeamAdditions(
     if (s.item) usedItems.add(s.item)
   }
 
-  const defReport = analyzeTeamDefense(currentSlots, rosterMap, 'gen6+')
-  const offReport = analyzeTeamOffense(currentSlots, roster, rosterMap, movesMap, 'gen6+')
+  const defReport = analyzeTeamDefense(currentSlots, rosterMap, era)
+  const offReport = analyzeTeamOffense(currentSlots, roster, rosterMap, movesMap, era, genFilter)
   const { balance } = analyzeTeamBalanceAndSynergy(currentSlots, rosterMap, movesMap)
 
   const priorityWeakTypes = new Set<PokemonTypeZh>([
@@ -1534,9 +1595,9 @@ export function recommendTeamAdditions(
   const coreWeakTypes = new Map<PokemonTypeZh, number>()
   if (existingMembers.length === 1) {
     const core = existingMembers[0]
-    const cm = calculateDefenseMatchups(core.entry.types, {
-      era: 'gen6+',
-      targetAbility: core.slot.ability,
+    const cm = calculateDefenseMatchups(resolveEraTypes(core.entry.types, era), {
+      era,
+      targetAbility: era === 'gen1' ? null : core.slot.ability,
     })
     for (const t of cm.buckets['4x']) coreWeakTypes.set(t, 4)
     for (const t of cm.buckets['2x']) coreWeakTypes.set(t, 2)
@@ -1547,7 +1608,7 @@ export function recommendTeamAdditions(
   const existingTypes = new Set<PokemonTypeZh>()
   let hasTrickRoomTeam = false
   for (const m of existingMembers) {
-    for (const t of m.entry.types) existingTypes.add(t)
+    for (const t of resolveEraTypes(m.entry.types, era)) existingTypes.add(t)
     if (m.slot.ability && WEATHER_SETTER_ABILITIES[m.slot.ability]) {
       existingWeatherSet.add(WEATHER_SETTER_ABILITIES[m.slot.ability])
     }
@@ -1587,6 +1648,7 @@ export function recommendTeamAdditions(
     if (excludeLegendary && isLegendaryEntry(entry)) continue
     const isInGen = genFilter === null || entry.gens.includes(genFilter)
     if (!isInGen) continue
+    if (nativeGenOnly && getEntryFirstGen(entry) !== genFilter) continue
     const isCaught = Boolean(caughtSet?.has(entry.id))
     if (caughtOnly && !isCaught) continue
 
@@ -1595,9 +1657,10 @@ export function recommendTeamAdditions(
     if (seenDefaultKeys.has(dedupTag)) continue
     seenDefaultKeys.add(dedupTag)
 
-    const bestAbility = pickBestAbility(entry)
-    const dm = calculateDefenseMatchups(entry.types, {
-      era: 'gen6+',
+    const eraTypes = resolveEraTypes(entry.types, era)
+    const bestAbility = era === 'gen1' ? null : pickBestAbility(entry)
+    const dm = calculateDefenseMatchups(eraTypes, {
+      era,
       targetAbility: bestAbility,
     })
 
@@ -1648,8 +1711,8 @@ export function recommendTeamAdditions(
       }
     }
     // 惩罚和队伍属性过度重合（避免建议 3 只火/龙扎堆）
-    for (const t of entry.types) {
-      const sameCount = existingMembers.filter((m) => m.entry.types.includes(t)).length
+    for (const t of eraTypes) {
+      const sameCount = existingMembers.filter((m) => resolveEraTypes(m.entry.types, era).includes(t)).length
       if (sameCount >= 2) defGain -= 16
       else if (sameCount === 1) defGain -= 4
     }
@@ -1658,15 +1721,20 @@ export function recommendTeamAdditions(
     let offGain = 0
     const coveredBlindTypes: PokemonTypeZh[] = []
     for (const mt of missingOffenseTypes) {
-      if (entry.types.some((atk) => getEffectiveMultiplier(atk, [mt], 'gen6+') >= 2)) {
+      if (eraTypes.some((atk) => getEffectiveMultiplier(atk, [mt], era) >= 2)) {
         offGain += 12
         coveredBlindTypes.push(mt)
       }
     }
     // 额外评估对主流高防单属性的本系覆盖
-    const keyMetaDefenders: PokemonTypeZh[] = ['水', '钢', '地面', '妖精', '龙', '飞行']
+    const keyMetaDefenders: PokemonTypeZh[] =
+      era === 'gen1'
+        ? ['水', '地面', '超能力', '龙', '飞行']
+        : era === 'gen2-5'
+          ? ['水', '钢', '地面', '龙', '飞行']
+          : ['水', '钢', '地面', '妖精', '龙', '飞行']
     for (const kt of keyMetaDefenders) {
-      if (entry.types.some((atk) => getEffectiveMultiplier(atk, [kt], 'gen6+') >= 2)) {
+      if (eraTypes.some((atk) => getEffectiveMultiplier(atk, [kt], era) >= 2)) {
         offGain += 3
       }
     }
@@ -1724,8 +1792,9 @@ export function recommendTeamAdditions(
       ['龙', '钢', '妖精', '凑龙钢仙三角'],
     ]
     for (const [a, b, c, label] of triTargets) {
+      if (era !== 'gen6+' && c === '妖精') continue
       const missing = [a, b, c].filter((t) => !existingTypes.has(t))
-      if (missing.length === 1 && entry.types.includes(missing[0])) {
+      if (missing.length === 1 && eraTypes.includes(missing[0])) {
         synGain += 16
         highlights.push(label)
       }
@@ -1770,8 +1839,12 @@ export function recommendTeamAdditions(
       moves: recMoves,
     })
     let reason = ''
-    if (targetResistType && (calculateDefenseMatchups(cand.entry.types, { era: 'gen6+', targetAbility: cand.bestAbility }).multipliers[targetResistType] ?? 1) <= 0.5) {
-      const isImm = (calculateDefenseMatchups(cand.entry.types, { era: 'gen6+', targetAbility: cand.bestAbility }).multipliers[targetResistType] ?? 1) === 0
+    const candEraTypes = resolveEraTypes(cand.entry.types, era)
+    const candTargetMult = targetResistType
+      ? calculateDefenseMatchups(candEraTypes, { era, targetAbility: cand.bestAbility }).multipliers[targetResistType] ?? 1
+      : 1
+    if (targetResistType && candTargetMult <= 0.5) {
+      const isImm = candTargetMult === 0
       reason = `${isImm ? '免疫' : '抵抗'}全队怕的${targetResistType}系`
     } else if (cand.highlights.length > 0) {
       reason = cand.highlights.join(' · ')
@@ -1808,12 +1881,43 @@ export function generateTeamFromCore(
   const slots: TeamMemberSlot[] = []
   const usedItems = new Set<string>()
 
+  // 决定本次生成真正生效的游玩世代（方案 A：自动匹配本命初登场世代 / 不兼容时自动升级至本命世代）
+  let effectiveGen: number | null = options.genFilter ?? null
+  let genNotice: string | null = null
+  const wantsAutoGen = Boolean(options.autoMatchCoreGen)
+
+  if (options.coreEntry) {
+    const coreFirstGen = getEntryFirstGen(options.coreEntry)
+    const coreName = getMemberDisplayName(options.coreEntry)
+    if (wantsAutoGen) {
+      effectiveGen = coreFirstGen
+      genNotice = `已按「${coreName}」初登场的${getGenNoticeLabel(coreFirstGen)}配队（仅含 1–${coreFirstGen} 代可用宝可梦）`
+    } else if (effectiveGen !== null && !options.coreEntry.gens.includes(effectiveGen)) {
+      const oldGen = effectiveGen
+      effectiveGen = coreFirstGen
+      genNotice = `「${coreName}」未在第 ${oldGen} 世代登场，已自动切至${getGenNoticeLabel(coreFirstGen)}配队`
+    }
+  } else if (wantsAutoGen) {
+    const existingEntries = initialSlots
+      .map((s) => (s ? rosterMap.get(s.entryKey) : null))
+      .filter((e): e is BattleRosterEntry => Boolean(e))
+    if (existingEntries.length > 0) {
+      effectiveGen = Math.max(...existingEntries.map((e) => getEntryFirstGen(e)))
+      genNotice = `已跟随队伍自动锁定${getGenNoticeLabel(effectiveGen)}`
+    }
+  }
+
+  const effectiveOptions: TeamRecommendOptions = {
+    ...options,
+    genFilter: effectiveGen,
+  }
+
   if (options.coreEntry) {
     const core = options.coreEntry
-    const ability = pickBestAbility(core)
+    const ability = effectiveGen === 1 ? null : pickBestAbility(core)
     const moves =
       options.movesMap && options.learnsetData
-        ? buildRecommendedMovesForEntry(core, options.movesMap, options.learnsetData, options.genFilter)
+        ? buildRecommendedMovesForEntry(core, options.movesMap, options.learnsetData, effectiveGen)
         : []
     const item = pickDefaultItemForEntry(core, moves, ability, usedItems)
     if (item) usedItems.add(item)
@@ -1838,17 +1942,18 @@ export function generateTeamFromCore(
 
   let fallbackNote: string | null = null
   const wantsCaughtOnly = Boolean(options.caughtOnly)
+  const wantsNativeOnly = Boolean(options.nativeGenOnly && effectiveGen !== null)
 
   while (slots.length < 6) {
     let recs = recommendTeamAdditions(slots, roster, {
-      ...options,
+      ...effectiveOptions,
       focus: 'balanced',
       limit: 6,
     })
-    // 若开启“仅已收服”但已收服候选不足以凑满 6 只，自动放宽补齐并温和提示
+    // 若开启“仅已收服”但不足 6 只，先放宽已收服
     if (recs.length === 0 && wantsCaughtOnly) {
       recs = recommendTeamAdditions(slots, roster, {
-        ...options,
+        ...effectiveOptions,
         caughtOnly: false,
         focus: 'balanced',
         limit: 6,
@@ -1857,11 +1962,25 @@ export function generateTeamFromCore(
         fallbackNote = '你的已收服宝可梦不足以凑满 6 只互补阵容，已为你优先选用已收服并补齐其余最优搭档。'
       }
     }
+    // 若开启“仅限本代新宠”但候选不足 6 只，放宽至同世代全过签池
+    if (recs.length === 0 && wantsNativeOnly) {
+      recs = recommendTeamAdditions(slots, roster, {
+        ...effectiveOptions,
+        caughtOnly: false,
+        nativeGenOnly: false,
+        focus: 'balanced',
+        limit: 6,
+      })
+      if (!fallbackNote && effectiveGen !== null) {
+        fallbackNote = `第 ${effectiveGen} 世代本土新宠不足以凑满互补阵容，已补充同世代可获得的其余老宠。`
+      }
+    }
     if (recs.length === 0 && options.excludeLegendary !== false) {
       recs = recommendTeamAdditions(slots, roster, {
-        ...options,
+        ...effectiveOptions,
         excludeLegendary: false,
         caughtOnly: false,
+        nativeGenOnly: false,
         focus: 'balanced',
         limit: 6,
       })
@@ -1887,6 +2006,8 @@ export function generateTeamFromCore(
     members: slots.slice(0, 6),
     teamName: `${coreName}核心队`,
     fallbackNote,
+    resolvedGen: effectiveGen,
+    genNotice,
   }
 }
 
@@ -1898,8 +2019,10 @@ export function proposeTeamFixes(
   roster: readonly BattleRosterEntry[],
   options: Omit<TeamRecommendOptions, 'limit' | 'focus'> = {},
 ): TeamFixProposal[] {
+  const genFilter = options.genFilter ?? null
+  const era = getEraForGen(genFilter)
   const rosterMap = buildRosterKeyMap(roster)
-  const before = analyzeTeamHealth(currentSlots, roster, rosterMap, options.movesMap)
+  const before = analyzeTeamHealth(currentSlots, roster, rosterMap, options.movesMap, genFilter)
   const unlockedIndices: number[] = []
   currentSlots.forEach((slot, idx) => {
     if (slot && !slot.locked && rosterMap.has(slot.entryKey)) unlockedIndices.push(idx)
@@ -1915,7 +2038,10 @@ export function proposeTeamFixes(
     const slot = currentSlots[idx]!
     const entry = rosterMap.get(slot.entryKey)!
     let drag = 0
-    const dm = calculateDefenseMatchups(entry.types, { era: 'gen6+', targetAbility: slot.ability })
+    const dm = calculateDefenseMatchups(resolveEraTypes(entry.types, era), {
+      era,
+      targetAbility: era === 'gen1' ? null : slot.ability,
+    })
     for (const dt of before.defense.dangerTypes) {
       const m = dm.multipliers[dt] ?? 1
       if (m >= 4) drag += 40
@@ -1958,7 +2084,7 @@ export function proposeTeamFixes(
         locked: false,
       }
       const nextSlots = currentSlots.map((s, i) => (i === culprit.idx ? newSlot : s))
-      const after = analyzeTeamHealth(nextSlots, roster, rosterMap, options.movesMap)
+      const after = analyzeTeamHealth(nextSlots, roster, rosterMap, options.movesMap, genFilter)
       const delta = after.score - before.score
       if (delta <= 0 && proposals.length > 0) continue
 
@@ -2255,5 +2381,7 @@ export function generateTeamForBoss(
     members: filled.members,
     teamName: `攻坚·${bossTrainerName}队`,
     fallbackNote: filled.fallbackNote,
+    resolvedGen: filled.resolvedGen,
+    genNotice: filled.genNotice,
   }
 }

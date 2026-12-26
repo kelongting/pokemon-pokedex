@@ -32,7 +32,7 @@ export function TeamRosterStage({
   return (
     <section
       aria-label="六人冠军阵容槽"
-      className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
+      className="relative z-0 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6"
     >
       {Array.from({ length: 6 }, (_, idx) => {
         const slot = members[idx] ?? null
