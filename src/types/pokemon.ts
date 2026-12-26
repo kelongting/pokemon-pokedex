@@ -435,6 +435,9 @@ export interface MediaPackManifest {
   basePokemonCount?: number
   formMediaIdsCount?: number
   formFileCount?: number
+  includesBattleAssets?: boolean
+  trainerAssetCount?: number
+  badgeAssetCount?: number
   [key: string]: unknown
 }
 

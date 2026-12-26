@@ -12,13 +12,20 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { fileURLToPath } from 'node:url'
-import { IMAGE_VARIANTS, IMAGE_VARIANT_NAMES, hasValidMediaMagic } from '../shared/mediaRegistry.mjs'
+import {
+  ASSET_IMAGE_CATEGORIES,
+  IMAGE_VARIANTS,
+  IMAGE_VARIANT_NAMES,
+  hasValidMediaMagic,
+} from '../shared/mediaRegistry.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
 const DEFAULT_ZIP = path.join(ROOT_DIR, 'packs', 'pokemon-all-images-gen1-9.zip')
 const FORMS_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'forms-media-ids.json')
+const BATTLE_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'battle-media-manifest.json')
 const SPOT_FORM_IDS = [10242, 10034, 10035, 10196, 10103, 10001, 10008, 10273, 10276]
+const SPOT_BATTLE_ASSETS = ['trainer/red', 'trainer/cynthia', 'trainer/leon', 'badge/galar-fire', 'badge/galar-water']
 const BASE_REQUIRED_VARIANTS = [
   'artwork', 'artwork-shiny', 'home', 'home-shiny',
   'sprite-gen1', 'sprite-gen2', 'sprite-gen3', 'sprite-gen4',
@@ -192,12 +199,25 @@ async function main() {
     const variantCounts = {}
     const baseVariantCounts = {}
     const formVariantCounts = {}
+    const assetSlugsByCategory = { trainer: new Set(), badge: new Set() }
     const artworkIds = new Set()
     const entryByKey = new Map()
     let totalRawBytes = 0
     let formFilesTotal = 0
+    let battleAssetFilesTotal = 0
     for (const e of entries) {
       if (e.name === 'manifest.json' || e.name.endsWith('/')) continue
+      const assetMatch = e.name.match(/^image\/(trainer|badge)\/([a-z0-9][a-z0-9-]{0,63})\.(png|gif|webp|jpg|jpeg)$/)
+      if (assetMatch) {
+        const [, category, slug] = assetMatch
+        variantCounts[category] = (variantCounts[category] || 0) + 1
+        assetSlugsByCategory[category].add(slug)
+        entryByKey.set(`${category}/${slug}`, e)
+        battleAssetFilesTotal += 1
+        totalRawBytes += e.uncompSize
+        mediaEntries.push(e)
+        continue
+      }
       const m = e.name.match(/^image\/([a-z0-9-]+)\/([1-9]\d*)\.(png|gif|webp)$/)
       if (!m) {
         console.error(`FAIL: 非白名单条目: ${e.name}`)
@@ -219,13 +239,19 @@ async function main() {
     }
 
     console.log('-'.repeat(68))
-    console.log(`变体统计（总图片=${mediaEntries.length}，其中多形态=${formFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`)
+    console.log(
+      `变体统计（总图片=${mediaEntries.length}，其中多形态=${formFilesTotal}，对战原图=${battleAssetFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`,
+    )
     for (const v of IMAGE_VARIANT_NAMES) {
       const baseCnt = baseVariantCounts[v] || 0
       const formCnt = formVariantCounts[v] || 0
       const maxId = IMAGE_VARIANTS[v].maxId
       const formNote = formCnt > 0 ? `  [+多形态 ${formCnt}]` : ''
       console.log(`  ${v.padEnd(16)} 基础 ${String(baseCnt).padStart(4)}/${String(maxId).padStart(4)} (${((baseCnt / maxId) * 100).toFixed(1)}%)${formNote}`)
+    }
+    for (const cat of ASSET_IMAGE_CATEGORIES) {
+      const cnt = variantCounts[cat] || 0
+      console.log(`  ${cat.padEnd(16)} 对战原图 ${String(cnt).padStart(4)} 张`)
     }
 
     const errors = []
@@ -270,6 +296,47 @@ async function main() {
       }
     }
     console.log(`重点形态 artwork 魔数抽检: ${spotOk}/${SPOT_FORM_IDS.length} -> ${spotDetails.join(', ')}`)
+
+    // 校验对战模块训练家立绘与徽章覆盖率及魔数抽检
+    if (fs.existsSync(BATTLE_MEDIA_PATH)) {
+      const bm = JSON.parse(await fsp.readFile(BATTLE_MEDIA_PATH, 'utf8'))
+      console.log('-'.repeat(68))
+      for (const cat of ASSET_IMAGE_CATEGORIES) {
+        const expectedSlugs = Object.keys(bm?.[cat] || {})
+        const present = expectedSlugs.filter((s) => assetSlugsByCategory[cat].has(s))
+        const missing = expectedSlugs.filter((s) => !assetSlugsByCategory[cat].has(s))
+        console.log(
+          `对战原图 ${cat.padEnd(8)} 覆盖: ${present.length}/${expectedSlugs.length} (${((present.length / Math.max(1, expectedSlugs.length)) * 100).toFixed(2)}%)` +
+            (missing.length ? ` | 缺失: ${missing.slice(0, 15).join(', ')}` : ''),
+        )
+        if (missing.length > 0) {
+          errors.push(`对战原图 ${cat} 缺失 ${missing.length} 张: ${missing.slice(0, 10).join(', ')}`)
+        }
+      }
+      if (manifest.includesBattleAssets !== true) {
+        errors.push('manifest.includesBattleAssets 未设为 true')
+      }
+
+      let battleSpotOk = 0
+      const battleSpotDetails = []
+      for (const key of SPOT_BATTLE_ASSETS) {
+        const ent = entryByKey.get(key)
+        if (!ent) {
+          errors.push(`必抽对战原图缺失: ${key}`)
+          continue
+        }
+        const buf = await readEntryBuffer(fh, ent)
+        if (buf.length >= 32 && hasValidMediaMagic('image', buf)) {
+          battleSpotOk += 1
+          battleSpotDetails.push(`${key}(${formatBytes(buf.length)})`)
+        } else {
+          errors.push(`必抽对战原图魔数失败: ${key} (${buf.length}B)`)
+        }
+      }
+      console.log(
+        `重点对战原图魔数抽检: ${battleSpotOk}/${SPOT_BATTLE_ASSETS.length} -> ${battleSpotDetails.join(', ')}`,
+      )
+    }
 
     // 3. 随机抽检 20 张图片魔数有效且 >= 32B
     const sampleSize = Math.min(20, mediaEntries.length)

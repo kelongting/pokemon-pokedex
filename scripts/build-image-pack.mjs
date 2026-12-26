@@ -14,8 +14,10 @@ import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  ASSET_IMAGE_CATEGORIES,
   IMAGE_VARIANTS,
   IMAGE_VARIANT_NAMES,
+  detectImageMagicExt,
   extFromUrlAndHeader,
   hasValidMediaMagic,
   isAcceptableUpstreamContentType,
@@ -24,7 +26,9 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
 const STAGING_DIR = path.join(ROOT_DIR, '.cache', 'pack-staging')
+const LOCAL_MEDIA_CACHE_DIR = path.join(ROOT_DIR, '.cache', 'media', 'image')
 const FORMS_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'forms-media-ids.json')
+const BATTLE_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'battle-media-manifest.json')
 const DEFAULT_OUT = 'packs/pokemon-all-images-gen1-9.zip'
 const CORE_VARIANTS = ['artwork', 'artwork-shiny']
 const FORM_ALL_VARIANTS = new Set([
@@ -38,6 +42,8 @@ const FORM_ALL_VARIANTS = new Set([
 ])
 const OPTIONAL_SPARSE_VARIANTS = new Set(['home-female', 'showdown', 'showdown-shiny'])
 const VALID_EXTS = ['png', 'gif', 'webp']
+const ASSET_VALID_EXTS = ['png', 'webp', 'gif', 'jpg', 'jpeg']
+const ASSET_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 const REQUEST_TIMEOUT_MS = 15000
 const MAX_RETRIES = 3
 
@@ -53,12 +59,15 @@ function parseArgs(argv) {
     limit: 0,
     reusePack: '',
     noForms: false,
+    noBattleAssets: false,
   }
   for (const raw of argv) {
     if (raw === '--keep-staging') {
       opts.keepStaging = true
     } else if (raw === '--no-forms') {
       opts.noForms = true
+    } else if (raw === '--no-battle-assets') {
+      opts.noBattleAssets = true
     } else if (raw.startsWith('--reuse-pack=')) {
       opts.reusePack = raw.slice('--reuse-pack='.length).trim()
     } else if (raw.startsWith('--preset=')) {
@@ -87,6 +96,30 @@ function loadFormMediaIds() {
     return ids.filter((x) => Number.isInteger(x) && x > 1025)
   } catch {
     return []
+  }
+}
+
+function loadBattleMediaManifest() {
+  if (!fs.existsSync(BATTLE_MEDIA_PATH)) return { trainer: [], badge: [] }
+  try {
+    const data = JSON.parse(fs.readFileSync(BATTLE_MEDIA_PATH, 'utf8'))
+    const result = {}
+    for (const category of ASSET_IMAGE_CATEGORIES) {
+      const rawMap = data?.[category]
+      const list = []
+      if (rawMap && typeof rawMap === 'object') {
+        for (const [slug, entry] of Object.entries(rawMap)) {
+          if (!ASSET_SLUG_RE.test(slug) || !entry || !Array.isArray(entry.urls)) continue
+          const urls = entry.urls.filter((u) => typeof u === 'string' && u.startsWith('https://'))
+          if (urls.length > 0) list.push({ slug, urls })
+        }
+      }
+      list.sort((a, b) => a.slug.localeCompare(b.slug))
+      result[category] = list
+    }
+    return result
+  } catch {
+    return { trainer: [], badge: [] }
   }
 }
 
@@ -125,8 +158,8 @@ async function atomicWriteFile(destPath, buf) {
   }
 }
 
-function findExistingStagedFile(variantDir, id) {
-  for (const ext of VALID_EXTS) {
+function findExistingStagedFile(variantDir, id, exts = VALID_EXTS) {
+  for (const ext of exts) {
     const p = path.join(variantDir, `${id}.${ext}`)
     try {
       const st = fs.statSync(p)
@@ -143,7 +176,7 @@ function findExistingStagedFile(variantDir, id) {
 // ---------------------------------------------------------------------------
 // 单张下载（含 404 快速跳过 + 429/5xx/网络错误 3 次指数退避重试 + 魔数校验）
 // ---------------------------------------------------------------------------
-async function fetchWithRetry(url, kind) {
+async function fetchWithRetry(url, kind, extraHeaders = null) {
   let lastStatus = 0
   let lastErr = null
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
@@ -154,7 +187,8 @@ async function fetchWithRetry(url, kind) {
         signal: controller.signal,
         headers: {
           'User-Agent': 'PokedexLiquidGlass-PackBuilder/1.0',
-          Accept: 'image/png,image/gif,image/webp,image/*,*/*;q=0.8',
+          Accept: 'image/webp,image/png,image/gif,image/*,*/*;q=0.8',
+          ...(extraHeaders || {}),
         },
       })
       clearTimeout(timer)
@@ -235,6 +269,67 @@ async function downloadVariantId(variant, spec, id, variantDir) {
     } else if (i === 0 && variant === 'home-female') {
       // jsDelivr 与 raw 源同步，home-female 绝大多数无雌性差分，404 即跳过避免翻倍请求
       return { status: 'missing' }
+    }
+  }
+
+  if (sawNetworkErr) {
+    return { status: 'failed', rateLimited: sawRateLimit, error: lastError }
+  }
+  return { status: 'missing' }
+}
+
+async function downloadBattleAsset(category, slug, urls, categoryDir) {
+  const existing = findExistingStagedFile(categoryDir, slug, ASSET_VALID_EXTS)
+  if (existing) {
+    return { status: 'cached', size: existing.size }
+  }
+
+  // 若本地运行缓存已有合法图片，直接复用并按真实魔数落盘
+  const localCacheDir = path.join(LOCAL_MEDIA_CACHE_DIR, category)
+  const cachedLocal = findExistingStagedFile(localCacheDir, slug, ASSET_VALID_EXTS)
+  if (cachedLocal) {
+    try {
+      const buf = await fsp.readFile(cachedLocal.path)
+      const realExt = detectImageMagicExt(buf)
+      if (buf.length >= 32 && realExt) {
+        const dest = path.join(categoryDir, `${slug}.${realExt}`)
+        await atomicWriteFile(dest, buf)
+        return { status: 'cached', size: buf.length }
+      }
+    } catch {
+      // 回退在线下载
+    }
+  }
+
+  let sawNetworkErr = false
+  let sawRateLimit = false
+  let lastError = ''
+
+  for (const url of urls) {
+    let extraHeaders = { 'User-Agent': 'Mozilla/5.0 (compatible; PokedexDesktop/1.0)' }
+    try {
+      const host = new URL(url).hostname.toLowerCase()
+      if (host === 'media.52poke.com' || host.endsWith('.52poke.com')) {
+        extraHeaders = {
+          ...extraHeaders,
+          Referer: 'https://wiki.52poke.com/',
+        }
+      }
+    } catch {
+      continue
+    }
+
+    const result = await fetchWithRetry(url, 'image', extraHeaders)
+    if (result.ok) {
+      const realExt = detectImageMagicExt(result.buf) || extFromUrlAndHeader(result.url, result.headerType, 'webp')
+      const dest = path.join(categoryDir, `${slug}.${realExt}`)
+      await atomicWriteFile(dest, result.buf)
+      return { status: 'downloaded', size: result.buf.length }
+    }
+    if (result.rateLimited) sawRateLimit = true
+    if (!result.notFound) {
+      sawNetworkErr = true
+      lastError = result.error || `HTTP ${result.status}`
     }
   }
 
@@ -426,9 +521,20 @@ async function main() {
   const targetVariants = opts.preset === 'core' ? CORE_VARIANTS : [...IMAGE_VARIANT_NAMES]
   const formMediaIds = !opts.noForms && opts.limit === 0 ? loadFormMediaIds() : []
   const includesForms = formMediaIds.length > 0
+  const battleManifest =
+    opts.preset === 'all' && !opts.noBattleAssets && opts.limit === 0
+      ? loadBattleMediaManifest()
+      : { trainer: [], badge: [] }
+  const totalBattleTargets = ASSET_IMAGE_CATEGORIES.reduce(
+    (sum, cat) => sum + (battleManifest[cat]?.length || 0),
+    0,
+  )
+  const includesBattleAssets = totalBattleTargets > 0
 
   const startMs = Date.now()
-  console.log(`[pack] 开始构建离线图片包 preset=${opts.preset} concurrency=${opts.concurrency} variants=${targetVariants.length} forms=${formMediaIds.length}`)
+  console.log(
+    `[pack] 开始构建离线图片包 preset=${opts.preset} concurrency=${opts.concurrency} variants=${targetVariants.length} forms=${formMediaIds.length} battleAssets=${totalBattleTargets}`,
+  )
   console.log(`[pack] 暂存目录: ${STAGING_DIR}`)
   console.log(`[pack] 输出文件: ${outZipPath}`)
 
@@ -544,6 +650,84 @@ async function main() {
     )
   }
 
+  let trainerAssetCount = 0
+  let badgeAssetCount = 0
+  if (includesBattleAssets) {
+    const assetConcurrency = Math.min(opts.concurrency, 8)
+    for (const category of ASSET_IMAGE_CATEGORIES) {
+      const items = battleManifest[category] || []
+      const categoryDir = path.join(STAGING_DIR, 'image', category)
+      await fsp.mkdir(categoryDir, { recursive: true })
+
+      if (items.length > 0) {
+        let done = 0
+        let downloaded = 0
+        let cached = 0
+        let missing = 0
+        let failed = 0
+        let rateLimited = 0
+        let bytes = 0
+        const vStart = Date.now()
+        let lastLog = 0
+        const failSamples = []
+
+        await runWithConcurrency(items, assetConcurrency, async ({ slug, urls }) => {
+          const res = await downloadBattleAsset(category, slug, urls, categoryDir)
+          done += 1
+          if (res.status === 'downloaded') {
+            downloaded += 1
+            bytes += res.size
+          } else if (res.status === 'cached') {
+            cached += 1
+            bytes += res.size
+          } else if (res.status === 'missing') {
+            missing += 1
+          } else {
+            failed += 1
+            if (res.rateLimited) rateLimited += 1
+            if (failSamples.length < 5) failSamples.push(`${slug}: ${res.error}`)
+          }
+
+          const now = Date.now()
+          if (done === items.length || now - lastLog >= 1500) {
+            lastLog = now
+            const pct = ((done / items.length) * 100).toFixed(1)
+            const sec = ((now - vStart) / 1000).toFixed(1)
+            process.stdout.write(
+              `\r[pack] ${category.padEnd(15)} ${String(done).padStart(4)}/${items.length} (${pct}%) | 新下=${downloaded} 复用=${cached} 缺失=${missing} 失败=${failed} | ${formatBytes(bytes)} | ${sec}s`,
+            )
+          }
+        })
+        process.stdout.write('\n')
+
+        if (failSamples.length > 0) {
+          console.warn(`[pack]   ${category} 失败样本: ${failSamples.join('; ')}`)
+        }
+
+        totalFailed += failed
+        totalRateLimited += rateLimited
+      }
+
+      const files = (await fsp.readdir(categoryDir))
+        .filter((f) => /^[a-z0-9][a-z0-9-]{0,63}\.(png|webp|gif|jpg|jpeg)$/.test(f))
+        .sort()
+
+      let actualBytes = 0
+      for (const f of files) {
+        const st = await fsp.stat(path.join(categoryDir, f))
+        actualBytes += st.size
+        relEntries.push(`image/${category}/${f}`)
+      }
+      variantStats[category] = files.length
+      grandFiles += files.length
+      grandBytes += actualBytes
+      if (category === 'trainer') trainerAssetCount = files.length
+      if (category === 'badge') badgeAssetCount = files.length
+
+      console.log(`[pack] ✓ ${category}: ${files.length} 张，${formatBytes(actualBytes)}（对战模块原图）`)
+    }
+  }
+
   const manifest = {
     format: 'pokedex-image-pack',
     version: 1,
@@ -558,6 +742,9 @@ async function main() {
     basePokemonCount: 1025,
     formMediaIdsCount: formMediaIds.length,
     formFileCount,
+    includesBattleAssets: trainerAssetCount > 0 || badgeAssetCount > 0,
+    trainerAssetCount,
+    badgeAssetCount,
     variants: variantStats,
     fileCount: grandFiles,
     totalBytes: grandBytes,
@@ -579,7 +766,9 @@ async function main() {
   const elapsed = ((Date.now() - startMs) / 1000).toFixed(1)
   console.log('='.repeat(68))
   console.log(`[pack] 构建完成 (${packerUsed})，耗时 ${elapsed}s`)
-  console.log(`[pack] 文件总数: ${grandFiles} 张（其中多形态文件 ${formFileCount} 张 / ${formMediaIds.length} 个形态 ID），原始总体积: ${formatBytes(grandBytes)}`)
+  console.log(
+    `[pack] 文件总数: ${grandFiles} 张（其中多形态文件 ${formFileCount} 张 / ${formMediaIds.length} 个形态 ID，训练家立绘 ${trainerAssetCount} 张，徽章 ${badgeAssetCount} 张），原始总体积: ${formatBytes(grandBytes)}`,
+  )
   console.log(`[pack] ZIP 体积: ${formatBytes(zipStat.size)} -> ${outZipPath}`)
   console.log(`[pack] 失败总数: ${totalFailed}（其中 429 限流: ${totalRateLimited}）`)
   console.log('='.repeat(68))

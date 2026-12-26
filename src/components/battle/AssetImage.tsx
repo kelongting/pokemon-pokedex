@@ -2,8 +2,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { MediaImage } from '@/components/MediaImage'
 import {
+  type AssetMediaCategory,
   buildAssetMediaUrl,
   getMediaPackVersion,
+  hasBrowserImportedPackSync,
+  resolveBrowserImportedAssetBlobUrl,
   subscribeMediaPackVersion,
 } from '@/lib/mediaCache'
 import { getTypeStyle } from '@/lib/typeColors'
@@ -495,6 +498,34 @@ export interface TrainerPortraitProps {
   eager?: boolean
 }
 
+function useAssetMediaSrc(
+  category: AssetMediaCategory,
+  slug: string | null | undefined,
+  packVersion: number,
+  retryKey = 0,
+): string {
+  const proxyUrl = buildAssetMediaUrl(category, slug, packVersion)
+  const useBrowserPack = Boolean(proxyUrl) && hasBrowserImportedPackSync()
+  const [resolved, setResolved] = useState<{ key: string; url: string }>({ key: '', url: '' })
+  const effectKey = `${category}:${slug ?? ''}:${packVersion}:${retryKey}`
+
+  useEffect(() => {
+    if (!useBrowserPack) return
+    let cancelled = false
+    void resolveBrowserImportedAssetBlobUrl(category, slug).then((blobUrl) => {
+      if (cancelled) return
+      setResolved({ key: effectKey, url: blobUrl || proxyUrl })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [useBrowserPack, category, slug, proxyUrl, effectKey])
+
+  if (!proxyUrl) return ''
+  if (!useBrowserPack) return proxyUrl
+  return resolved.key === effectKey ? resolved.url : ''
+}
+
 export function TrainerPortrait({
   slug,
   nameZh,
@@ -511,7 +542,7 @@ export function TrainerPortrait({
   const packVersion = useSyncExternalStore(subscribeMediaPackVersion, getMediaPackVersion, () => 0)
   const [retryKey, setRetryKey] = useState(0)
 
-  const url = buildAssetMediaUrl('trainer', slug, packVersion)
+  const url = useAssetMediaSrc('trainer', slug, packVersion, retryKey)
   const requestKey = `${url}:${retryKey}`
   const [trackedKey, setTrackedKey] = useState(requestKey)
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(() =>
@@ -659,7 +690,7 @@ export function BadgeEmblem({
   const imgRef = useRef<HTMLImageElement>(null)
   const packVersion = useSyncExternalStore(subscribeMediaPackVersion, getMediaPackVersion, () => 0)
 
-  const url = badge ? buildAssetMediaUrl('badge', badge.slug, packVersion) : ''
+  const url = useAssetMediaSrc('badge', badge?.slug, packVersion)
   const [trackedUrl, setTrackedUrl] = useState(url)
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(() =>
     url ? 'loading' : 'error',

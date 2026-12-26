@@ -40,8 +40,12 @@ const VALID_IMAGE_VARIANTS = new Set<string>([
   'sprite-gen8',
 ])
 const VALID_AUDIO_VARIANTS = new Set<string>(['cry-latest', 'cry-legacy'])
-const VALID_EXTS = new Set<string>(['png', 'gif', 'webp', 'ogg', 'mp3'])
+const VALID_ASSET_CATEGORIES = new Set<string>(['trainer', 'badge'])
+const VALID_EXTS = new Set<string>(['png', 'gif', 'webp', 'jpg', 'jpeg', 'ogg', 'mp3'])
+const VALID_ASSET_IMAGE_EXTS = new Set<string>(['png', 'gif', 'webp', 'jpg', 'jpeg'])
 const MEDIA_ENTRY_RE = /^(image|audio)\/([a-z0-9-]+)\/([1-9]\d{0,5})\.([a-z0-9]+)$/
+const ASSET_ENTRY_RE = /^image\/(trainer|badge)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
+const ASSET_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 const browserBlobCache = new Map<string, string>()
 
@@ -72,14 +76,17 @@ function detectMimeByExt(ext: string, kind: MediaKind): string {
   if (ext === 'png') return 'image/png'
   if (ext === 'gif') return 'image/gif'
   if (ext === 'webp') return 'image/webp'
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg'
   if (ext === 'ogg') return 'audio/ogg'
   if (ext === 'mp3') return 'audio/mpeg'
   return kind === 'image' ? 'image/png' : 'audio/ogg'
 }
 
 function hasValidMagic(kind: MediaKind, bytes: Uint8Array): boolean {
-  if (bytes.byteLength < 4) return false
+  if (bytes.byteLength < 3) return false
   if (kind === 'image') {
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return true
+    if (bytes.byteLength < 4) return false
     if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) return true
     if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return true
     if (
@@ -91,6 +98,7 @@ function hasValidMagic(kind: MediaKind, bytes: Uint8Array): boolean {
     }
     return false
   }
+  if (bytes.byteLength < 4) return false
   if (bytes[0] === 0x4f && bytes[1] === 0x67 && bytes[2] === 0x67 && bytes[3] === 0x53) return true
   if (bytes[0] === 0x49 && bytes[1] === 0x44 && bytes[2] === 0x33) return true
   if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return true
@@ -171,6 +179,13 @@ function parseWhitelistTarget(relPath: string):
   | { type: 'media'; kind: MediaKind; variant: string; id: string; ext: string }
   | null {
   if (relPath === 'manifest.json') return { type: 'manifest' }
+  const assetMatch = relPath.match(ASSET_ENTRY_RE)
+  if (assetMatch) {
+    const [, category, slug, ext] = assetMatch
+    if (!VALID_ASSET_CATEGORIES.has(category)) return null
+    if (!VALID_ASSET_IMAGE_EXTS.has(ext)) return null
+    return { type: 'media', kind: 'image', variant: category, id: slug, ext }
+  }
   const match = relPath.match(MEDIA_ENTRY_RE)
   if (!match) return null
   const [, kindRaw, variant, idStr, ext] = match
@@ -368,6 +383,29 @@ export async function resolveBrowserImportedBlobUrl(
   try {
     const cache = await window.caches.open(IMPORTED_CACHE_NAME)
     const match = await cache.match(getCacheKeyUrl(kind, numericId, variant))
+    if (!match) return null
+    const blob = await match.blob()
+    const blobUrl = URL.createObjectURL(blob)
+    browserBlobCache.set(key, blobUrl)
+    return blobUrl
+  } catch {
+    return null
+  }
+}
+
+export async function resolveBrowserImportedAssetBlobUrl(
+  category: 'trainer' | 'badge',
+  slug: string | null | undefined,
+): Promise<string | null> {
+  if (typeof window === 'undefined' || !('caches' in window)) return null
+  const cleanSlug = String(slug ?? '').trim().toLowerCase()
+  if (!ASSET_SLUG_RE.test(cleanSlug)) return null
+  const key = `image:${cleanSlug}:${category}`
+  if (browserBlobCache.has(key)) return browserBlobCache.get(key)!
+
+  try {
+    const cache = await window.caches.open(IMPORTED_CACHE_NAME)
+    const match = await cache.match(getCacheKeyUrl('image', cleanSlug, category))
     if (!match) return null
     const blob = await match.blob()
     const blobUrl = URL.createObjectURL(blob)

@@ -5,6 +5,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import {
   ALL_MEDIA_EXTS,
+  ASSET_IMAGE_CATEGORIES,
   AUDIO_VARIANT_NAMES,
   IMAGE_VARIANT_NAMES,
   hasValidMediaMagic,
@@ -25,8 +26,11 @@ const SIG_LFH = 0x04034b50
 
 const VALID_IMAGE_SET = new Set(IMAGE_VARIANT_NAMES)
 const VALID_AUDIO_SET = new Set(AUDIO_VARIANT_NAMES)
+const VALID_ASSET_CATEGORY_SET = new Set(ASSET_IMAGE_CATEGORIES)
 const VALID_EXT_SET = new Set(ALL_MEDIA_EXTS)
+const VALID_ASSET_IMAGE_EXT_SET = new Set(['png', 'gif', 'webp', 'jpg', 'jpeg'])
 const MEDIA_ENTRY_RE = /^(image|audio)\/([a-z0-9-]+)\/([1-9]\d{0,5})\.([a-z0-9]+)$/
+const ASSET_ENTRY_RE = /^image\/(trainer|badge)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
 
 function isSafeChild(base, target) {
   const resolvedBase = path.resolve(base)
@@ -75,6 +79,13 @@ function detectCommonTopPrefix(paths) {
 function parseWhitelistTarget(relPath) {
   if (relPath === 'manifest.json') {
     return { type: 'manifest' }
+  }
+  const assetMatch = relPath.match(ASSET_ENTRY_RE)
+  if (assetMatch) {
+    const [, category, slug, ext] = assetMatch
+    if (!VALID_ASSET_CATEGORY_SET.has(category)) return null
+    if (!VALID_ASSET_IMAGE_EXT_SET.has(ext)) return null
+    return { type: 'media', kind: 'image', variant: category, id: slug, ext }
   }
   const match = relPath.match(MEDIA_ENTRY_RE)
   if (!match) return null

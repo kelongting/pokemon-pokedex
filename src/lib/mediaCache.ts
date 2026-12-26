@@ -11,6 +11,7 @@ import {
   getBrowserImportedPackStats,
   hasBrowserImportedPackSync,
   importMediaPackToBrowserCache,
+  resolveBrowserImportedAssetBlobUrl,
   resolveBrowserImportedBlobUrl,
 } from '@/lib/zipBrowserImporter'
 
@@ -38,7 +39,11 @@ export function notifyMediaPackUpdated(): void {
   for (const listener of mediaPackListeners) listener()
 }
 
-export { hasBrowserImportedPackSync, resolveBrowserImportedBlobUrl }
+export {
+  hasBrowserImportedPackSync,
+  resolveBrowserImportedAssetBlobUrl,
+  resolveBrowserImportedBlobUrl,
+}
 
 const SPRITE_JSDELIVR = 'https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/pokemon'
 const SPRITE_RAW = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon'

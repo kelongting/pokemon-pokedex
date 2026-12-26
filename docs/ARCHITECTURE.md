@@ -9,16 +9,20 @@
 ```mermaid
 flowchart TB
     subgraph UI["前端界面层（React 19 + TypeScript + Tailwind CSS 4）"]
-        Frame["全局壳层 PokedexFrame（搜索 / 主题 / 媒体弹窗）"]
-        Home["首页 HomePage（网格/表格、筛选、排序、分页）"]
-        Detail["详情页 PokemonDetailPage（8 大标签懒加载）"]
-        Compare["对比页 ComparePage（双宝可梦并排分析）"]
+        Frame["全局壳层 PokedexFrame（多形态/特性/招式搜索、双百科弹窗、主题、媒体管理）"]
+        Home["首页 HomePage（网格/表格、双属性/普梦特性筛选、1317 形态展开）"]
+        Detail["详情页 PokemonDetailPage（多形态联动、8 大标签懒加载）"]
+        Compare["对比页 ComparePage（跨形态与同物种互比分析）"]
+        Moves["招式工坊 MovesWorkshopPage（多招式反查、百科、孵蛋亲本）"]
+        Battle["对战工坊 BattleWorkshopPage（克制与打手、Boss 攻坚、打击面体检）"]
+        Quiz["小游戏中心 QuizPage（剪影、听声辨宠、冷知识猜谜）"]
         Glass["液态玻璃组件层（WebGL2 折射 + 弹簧物理）"]
     end
 
-    subgraph State["状态与数据访问层（src/hooks & src/lib）"]
-        DataLoader["数据加载器 dataLoader.ts"]
-        Progress["训练家进度 useTrainerProgress / storage.ts"]
+    subgraph State["状态、引擎与数据访问层（src/hooks & src/lib）"]
+        DataLoader["数据加载器 dataLoader.ts（按需懒加载 + 内存缓存）"]
+        Engines["核心引擎（pokemonSearch / moveLookup / battleEngine / encyclopediaBridge）"]
+        Progress["训练家进度与战绩 useTrainerProgress / storage.ts"]
         MediaClient["媒体缓存适配 mediaCache.ts / zipBrowserImporter.ts"]
         Speech["语音播报与音频控制 speech.ts"]
     end
@@ -26,13 +30,13 @@ flowchart TB
     subgraph Runtime["双端运行适配层"]
         WebVite["Web 端：Vite 开发/静态托管 + 浏览器直导 ZIP"]
         ElectronMain["桌面端：Electron Main + Preload IPC"]
-        MediaServer["本地 HTTP 媒体服务 electron/mediaServer.mjs"]
+        MediaServer["本地 HTTP 媒体服务 electron/mediaServer.mjs（固定端口 + 静态 no-cache）"]
     end
 
     subgraph Shared["共享协议与本地存储"]
-        SharedMedia["共享模块 shared/（mediaRegistry & mediaPackImporter）"]
-        StaticData["离线文本资料 public/data/（索引 + 1025 份详情 JSON）"]
-        LocalMedia["离线图包与缓存目录（.cache 或 userData）"]
+        SharedMedia["共享模块 shared/（mediaRegistry / mediaPackImporter / assetMedia）"]
+        StaticData["离线文本资料 public/data/（总索引 + 1025 详情 + 特性/招式/对战/题库）"]
+        LocalMedia["离线图包与缓存目录（.cache 或 userData，含立绘与徽章）"]
     end
 
     UI --> State
@@ -51,15 +55,16 @@ flowchart TB
 
 | 目录 / 文件 | 职责说明 |
 | --- | --- |
-| `src/pages/` | 三大路由页面：`HomePage`（图鉴列表）、`PokemonDetailPage`（详情页）、`ComparePage`（双槽位对比） |
-| `src/components/` | 全局壳层（`PokedexFrame`）、通用业务组件（`MediaImage`、`AudioControls`、`TypeBadge`）及液态玻璃组件 |
+| `src/pages/` | 六大路由页面：`HomePage`（图鉴列表）、`PokemonDetailPage`（详情页）、`ComparePage`（跨形态对比）、`MovesWorkshopPage`（招式工坊）、`BattleWorkshopPage`（对战工坊）、`QuizPage`（小游戏中心） |
+| `src/components/` | 全局壳层（`PokedexFrame`）、双百科弹窗（`AbilityDetailDialog`、`MoveDetailDialog`）、对战与媒体组件（`MediaImage`、`battle/AssetImage`、`AudioControls`、`TypeBadge`）及液态玻璃组件 |
 | `src/components/detail/` | 详情页 8 个独立标签板块：`HeroViewport`、`ProfileTab`、`BattleTab`、`MovesTab`、`EvolutionTab`、`DistributionTab`、`LoreTab`、`GalleryTab` |
 | `src/hooks/` | 业务 Hooks：图鉴数据加载（`usePokedexData`）、明暗主题（`useTheme`）、收藏与捕获进度（`useTrainerProgress`） |
-| `src/lib/` | 纯逻辑工具：离线数据读取、本地存储、属性色表、语音播报、媒体缓存管理与浏览器 ZIP 导入 |
-| `electron/` | Electron 桌面端入口（`main.mjs`）、预加载桥接（`preload.mjs`）与内置本地 HTTP 媒体服务（`mediaServer.mjs`） |
-| `shared/` | Web/Node/Electron 共用的媒体索引规范（`mediaRegistry.mjs`）与 ZIP 图包导入逻辑（`mediaPackImporter.mjs`） |
-| `public/data/` | 离线资料库：列表索引 `pokedex-index.json`、覆盖率元信息 `meta.json`、1,025 份独立详情文件 `pokemon/` |
-| `scripts/` | 离线数据提取（`extract_52poke.py`）、数据校验（`verify_data.py`）、图包构建/校验（`build-image-pack.mjs`、`verify_pack.mjs`）及 macOS 图标生成（`generate_icons.swift`） |
+| `src/lib/` | 核心逻辑与工具：离线数据读取、多形态检索（`pokemonSearch`）、招式反查（`moveLookup`）、对战克制与打手引擎（`battleEngine`）、双百科通信桥、本地存储、语音播报、媒体缓存管理与浏览器 ZIP 导入 |
+| `electron/` | Electron 桌面端入口（`main.mjs`）、预加载桥接（`preload.mjs`）与内置固定端口本地 HTTP 媒体服务（`mediaServer.mjs`） |
+| `shared/` | Web/Node/Electron 共用的媒体索引规范（`mediaRegistry.mjs`）、ZIP 图包导入逻辑（`mediaPackImporter.mjs`）与对战立绘/徽章受控代理（`assetMedia.mjs`） |
+| `public/data/` | 离线资料库：总索引 `pokedex-index.json`（含 224 物种 292 额外形态）、`meta.json`、1,025 份详情 `pokemon/`、特性/招式/习得倒排/蛋亲本、对战形态/Boss 典藏/立绘徽章清单与小游戏题库 |
+| `scripts/` | 离线数据提取与构建（`extract_52poke.py`、`build_battle_data.py`、`build_quiz_bank.py`）、校验门禁（`verify_data.py`、`verify_battle_data.py`）、图包构建/校验（`build-image-pack.mjs`、`verify_pack.mjs`）及 macOS 图标生成 |
+| `tests/` | 自动化单元测试（`battleEngine.test.ts`） |
 
 ---
 

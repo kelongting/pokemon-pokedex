@@ -10,6 +10,12 @@
 
 ## 2026 Q4
 
+### 2026-12-26 — `[新增]` 离线图片包纳入全部 297 张对战训练家立绘与徽章原图，并打通双端导入与浏览器离线渲染
+
+- **改动内容**：
+  - **离线包构建与校验升级（`[新增]`）**：扩展 `scripts/build-image-pack.mjs` 与 `scripts/verify_pack.mjs`，支持从 `public/data/battle-media-manifest.json` 拉取全部 175 张训练家立绘（`image/trainer/`）与 122 张徽章原图（`image/badge/`），按真实二进制魔数落盘并写入 `manifest.json` 统计字段；基于旧包增量重打生成最新离线包 `packs/pokemon-all-images-gen1-9.zip`（总计 12,436 张图，约 1,806.77 MB，含 175/175 训练家立绘、122/122 徽章及 1,559 张多形态原图）。
+  - **双端离线包导入器与浏览器离线读取打通（`[优化]`）**：扩展桌面端 `shared/mediaPackImporter.mjs` 与浏览器端 `src/lib/zipBrowserImporter.ts` 白名单及魔数校验（新增支持 `image/(trainer|badge)/<slug>` 与 JPEG 魔数）；`src/lib/mediaCache.ts` 与 `src/components/battle/AssetImage.tsx` 接入浏览器离线包优先读取通道，使 Electron 桌面端与纯浏览器离线环境均可零网络直接展示训练家立绘与徽章。
+
 ### 2026-12-25 — `[新增]` 图鉴总索引多形态独立数值、特性普/梦解耦与全局形态搜索，`[优化]` 大厅/对比页/招式/对战全站形态联动，及 `[修复]` 源数据错配与缓存问题
 
 - **改动内容**：
