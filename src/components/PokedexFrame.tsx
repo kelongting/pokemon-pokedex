@@ -6,27 +6,42 @@ import {
   useRef,
   useState,
   type ChangeEvent,
-  type CSSProperties,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
+  ArchiveRestore,
   BookOpen,
+  Compass,
+  Crosshair,
+  Crown,
   Database,
   FolderArchive,
   Gamepad2,
   GitCompareArrows,
+  Grid3x3,
+  Layers,
+  LayoutGrid,
   Moon,
   Search,
   Shield,
+  SlidersHorizontal,
   Sparkles,
   Sun,
   Swords,
+  Target,
   Trash2,
+  Trophy,
   Upload,
   Zap,
 } from 'lucide-react'
-import { GlassButton } from '@/components/liquid-glass'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+} from '@/components/liquid-glass'
 import {
   GlassDialog,
   GlassDialogClose,
@@ -34,22 +49,41 @@ import {
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
-  GlassDialogTrigger,
 } from '@/components/liquid-glass/glass-dialog'
+import {
+  GlassMenu,
+  GlassMenuContent,
+  GlassMenuGroup,
+  GlassMenuItem,
+  GlassMenuLabel,
+  GlassMenuSeparator,
+  GlassMenuTrigger,
+} from '@/components/liquid-glass/glass-menu'
+import {
+  GlassPopover,
+  GlassPopoverContent,
+  GlassPopoverTrigger,
+} from '@/components/liquid-glass/glass-popover'
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
-import { Switch } from '@/components/liquid-glass-safe-controls'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { useAudioActivity } from '@/components/AudioControls'
+import { BackupRestoreDialog } from '@/components/BackupRestoreDialog'
+import { useNatureDialog } from '@/components/NatureMatrixDialog'
+import {
+  NAV_COMMAND_ITEMS,
+  NAV_ENTRIES,
+  NAV_GROUPS,
+  isNavEntryActive,
+  isSubLinkActive,
+  resolveRouteLocation,
+  searchNavCommands,
+  type NavActionId,
+  type NavIconKey,
+} from '@/config/navigation'
 import { useTheme } from '@/hooks/useTheme'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { loadMovesList, normalizeZhKey } from '@/lib/dataLoader'
-import {
-  buildFormDetailUrl,
-  collectAbilityFormCounts,
-  matchTextNormalized,
-  searchPokemonForms,
-} from '@/lib/pokemonSearch'
 import {
   getSharedDraftMoveCount,
   MOVES_DRAFT_UPDATED_EVENT,
@@ -64,6 +98,13 @@ import {
   importMediaPackFromBrowserFile,
   importMediaPackViaElectron,
 } from '@/lib/mediaCache'
+import { matchPinyinScore } from '@/lib/pinyinMatch'
+import {
+  buildFormDetailUrl,
+  collectAbilityFormCounts,
+  matchTextNormalized,
+  searchPokemonForms,
+} from '@/lib/pokemonSearch'
 import { ALL_TYPES, getTypeStyle } from '@/lib/typeColors'
 import type {
   CacheStats,
@@ -81,6 +122,87 @@ interface PokedexFrameProps {
   children: ReactNode
 }
 
+const TYPE_EN_MAP: Record<string, string> = {
+  一般: 'normal',
+  火: 'fire',
+  水: 'water',
+  电: 'electric',
+  草: 'grass',
+  冰: 'ice',
+  格斗: 'fighting',
+  毒: 'poison',
+  地面: 'ground',
+  飞行: 'flying',
+  超能力: 'psychic',
+  虫: 'bug',
+  岩石: 'rock',
+  幽灵: 'ghost',
+  龙: 'dragon',
+  恶: 'dark',
+  钢: 'steel',
+  妖精: 'fairy',
+}
+
+function renderNavIcon(icon: NavIconKey, className = 'size-4'): ReactNode {
+  switch (icon) {
+    case 'book-open':
+      return <BookOpen className={className} />
+    case 'swords':
+      return <Swords className={className} />
+    case 'sparkles':
+      return <Sparkles className={className} />
+    case 'grid-3x3':
+      return <Grid3x3 className={className} />
+    case 'shield':
+      return <Shield className={className} />
+    case 'layers':
+      return <Layers className={className} />
+    case 'git-compare':
+      return <GitCompareArrows className={className} />
+    case 'target':
+      return <Target className={className} />
+    case 'gamepad':
+      return <Gamepad2 className={className} />
+    case 'archive-restore':
+      return <ArchiveRestore className={className} />
+    case 'database':
+      return <Database className={className} />
+    case 'trophy':
+      return <Trophy className={className} />
+    case 'crosshair':
+      return <Crosshair className={className} />
+    case 'crown':
+      return <Crown className={className} />
+  }
+}
+
+function getNavIconTint(icon: NavIconKey): string {
+  switch (icon) {
+    case 'book-open':
+      return 'bg-rose-500/15 text-rose-700 group-data-[glass-tone=dark]/glass:bg-rose-400/22 group-data-[glass-tone=dark]/glass:text-rose-200 dark:bg-rose-400/22 dark:text-rose-200'
+    case 'swords':
+      return 'bg-orange-500/15 text-orange-700 group-data-[glass-tone=dark]/glass:bg-orange-400/22 group-data-[glass-tone=dark]/glass:text-orange-200 dark:bg-orange-400/22 dark:text-orange-200'
+    case 'sparkles':
+      return 'bg-sky-500/15 text-sky-700 group-data-[glass-tone=dark]/glass:bg-sky-400/22 group-data-[glass-tone=dark]/glass:text-sky-200 dark:bg-sky-400/22 dark:text-sky-200'
+    case 'grid-3x3':
+      return 'bg-emerald-500/15 text-emerald-700 group-data-[glass-tone=dark]/glass:bg-emerald-400/22 group-data-[glass-tone=dark]/glass:text-emerald-200 dark:bg-emerald-400/22 dark:text-emerald-200'
+    case 'shield':
+      return 'bg-indigo-500/15 text-indigo-700 group-data-[glass-tone=dark]/glass:bg-indigo-400/24 group-data-[glass-tone=dark]/glass:text-indigo-200 dark:bg-indigo-400/24 dark:text-indigo-200'
+    case 'layers':
+      return 'bg-amber-500/15 text-amber-800 group-data-[glass-tone=dark]/glass:bg-amber-400/22 group-data-[glass-tone=dark]/glass:text-amber-200 dark:bg-amber-400/22 dark:text-amber-200'
+    case 'git-compare':
+      return 'bg-cyan-500/15 text-cyan-700 group-data-[glass-tone=dark]/glass:bg-cyan-400/22 group-data-[glass-tone=dark]/glass:text-cyan-200 dark:bg-cyan-400/22 dark:text-cyan-200'
+    case 'target':
+      return 'bg-red-500/15 text-red-700 group-data-[glass-tone=dark]/glass:bg-red-400/22 group-data-[glass-tone=dark]/glass:text-red-200 dark:bg-red-400/22 dark:text-red-200'
+    case 'gamepad':
+      return 'bg-violet-500/15 text-violet-700 group-data-[glass-tone=dark]/glass:bg-violet-400/22 group-data-[glass-tone=dark]/glass:text-violet-200 dark:bg-violet-400/22 dark:text-violet-200'
+    case 'archive-restore':
+      return 'bg-teal-500/15 text-teal-700 group-data-[glass-tone=dark]/glass:bg-teal-400/22 group-data-[glass-tone=dark]/glass:text-teal-200 dark:bg-teal-400/22 dark:text-teal-200'
+    default:
+      return 'bg-neutral-500/15 text-neutral-700 group-data-[glass-tone=dark]/glass:bg-white/15 group-data-[glass-tone=dark]/glass:text-white dark:bg-white/15 dark:text-white'
+  }
+}
+
 function Gen1PokeballBadge({ active }: { active: boolean }) {
   const uid = useId().replace(/:/g, '')
   const clipId = `dex-pb-clip-${uid}`
@@ -91,7 +213,7 @@ function Gen1PokeballBadge({ active }: { active: boolean }) {
   return (
     <span
       aria-hidden
-      className={`relative grid size-10 shrink-0 place-items-center rounded-full transition-transform duration-200 group-hover:scale-105 sm:size-11 ${
+      className={`relative grid size-9 shrink-0 place-items-center rounded-full transition-transform duration-200 group-hover:scale-105 sm:size-11 ${
         active ? 'dex-pokeball-active' : 'dex-pokeball-idle'
       }`}
     >
@@ -184,45 +306,40 @@ function formatImportedAt(iso: string | null): string {
   return date.toLocaleString('zh-CN', { hour12: false })
 }
 
+function isEditableElement(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false
+  const tag = target.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true
+  if (target.isContentEditable) return true
+  return Boolean(target.closest('[contenteditable="true"]'))
+}
+
 export function PokedexFrame({ indexItems, isLoadingData = false, children }: PokedexFrameProps) {
   const location = useLocation()
   const navigate = useNavigate()
-  const { isDark, toggleTheme, setTheme } = useTheme()
+  const { isDark, toggleTheme } = useTheme()
   const { compareIds } = useTrainerProgress()
   const { openAbility } = useAbilityDialog()
+  const { openNatureMatrix } = useNatureDialog()
   const audioActivity = useAudioActivity()
-  const isQuizActive = location.pathname.startsWith('/quiz')
-  const isBattleActive = location.pathname.startsWith('/battle')
-  const isMovesActive = location.pathname.startsWith('/moves')
 
-  const quizActiveStyle = useMemo<CSSProperties | undefined>(
-    () =>
-      isQuizActive
-        ? ({ '--glass-tint': isDark ? '#0284c7' : '#fff7ed' } as CSSProperties)
-        : undefined,
-    [isDark, isQuizActive],
+  const routeLoc = useMemo(
+    () => resolveRouteLocation(location.pathname, location.search),
+    [location.pathname, location.search],
   )
+  const isBattleActive = location.pathname === '/battle' || location.pathname.startsWith('/battle/')
+  const isMovesActive = location.pathname === '/moves' || location.pathname.startsWith('/moves/')
+  const isLauncherActive = routeLoc.isLauncherPage
 
-  const battleActiveStyle = useMemo<CSSProperties | undefined>(
-    () =>
-      isBattleActive
-        ? ({ '--glass-tint': isDark ? '#0284c7' : '#fff7ed' } as CSSProperties)
-        : undefined,
-    [isDark, isBattleActive],
-  )
-
-  const movesActiveStyle = useMemo<CSSProperties | undefined>(
-    () =>
-      isMovesActive
-        ? ({ '--glass-tint': isDark ? '#0284c7' : '#fff7ed' } as CSSProperties)
-        : undefined,
-    [isDark, isMovesActive],
-  )
-
+  const searchContainerRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const movesCacheRef = useRef<MoveEntryDict[] | null>(null)
+
   const [movesPool, setMovesPool] = useState<MoveEntryDict[]>([])
+  const [activeSearchLayer, setActiveSearchLayer] = useState<string | null>(null)
   const [draftMoveCount, setDraftMoveCount] = useState<number>(() => getSharedDraftMoveCount())
+  const [launcherOpen, setLauncherOpen] = useState(false)
+  const [backupOpen, setBackupOpen] = useState(false)
   const [cacheOpen, setCacheOpen] = useState(false)
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null)
   const [packStats, setPackStats] = useState<MediaPackStats | null>(null)
@@ -232,6 +349,8 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
   const [removingPack, setRemovingPack] = useState(false)
   const [importProgress, setImportProgress] = useState<MediaPackImportProgress | null>(null)
 
+  const isMacPlatform =
+    typeof navigator !== 'undefined' && /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent)
   const isMacElectron =
     typeof window !== 'undefined' && window.electronAPI?.platform === 'darwin'
   const canUseElectronImport =
@@ -258,6 +377,32 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     [isDark],
   )
 
+  const triggerNavAction = useCallback(
+    (actionId: NavActionId) => {
+      setLauncherOpen(false)
+      switch (actionId) {
+        case 'open-nature-matrix':
+          openNatureMatrix()
+          break
+        case 'open-backup-restore':
+          setBackupOpen(true)
+          break
+        case 'open-media-cache':
+          setCacheOpen(true)
+          break
+      }
+    },
+    [openNatureMatrix],
+  )
+
+  const handleLauncherNavigate = useCallback(
+    (to: string) => {
+      setLauncherOpen(false)
+      navigate(to)
+    },
+    [navigate],
+  )
+
   const refreshStorageStats = useCallback(async () => {
     setCacheLoading(true)
     try {
@@ -273,6 +418,37 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     const onOpen = () => setCacheOpen(true)
     window.addEventListener(OPEN_MEDIA_DIALOG_EVENT, onOpen)
     return () => window.removeEventListener(OPEN_MEDIA_DIALOG_EVENT, onOpen)
+  }, [])
+
+  // 全局 ⌘K / Ctrl+K 快捷键聚焦顶栏搜索框（输入框内不冲突）
+  useEffect(() => {
+    const onGlobalKeyDown = (event: KeyboardEvent) => {
+      if (event.altKey || event.shiftKey) return
+      if (!(event.metaKey || event.ctrlKey)) return
+      if (event.key.toLowerCase() !== 'k') return
+
+      const container = searchContainerRef.current
+      const input = container?.querySelector<HTMLInputElement>('input')
+      if (!input) return
+
+      // 焦点已在其他可编辑控件内时不抢占快捷键
+      if (isEditableElement(event.target) && event.target !== input) return
+
+      event.preventDefault()
+      setLauncherOpen(false)
+      input.focus()
+      input.select()
+    }
+    window.addEventListener('keydown', onGlobalKeyDown)
+    return () => window.removeEventListener('keydown', onGlobalKeyDown)
+  }, [])
+
+  const handleSearchContainerKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape') return
+    // GlassSearch 会在有查询词或单层选中时 preventDefault 清空输入；空框时再次按 Esc 失焦收起
+    if (!event.defaultPrevented && event.target instanceof HTMLElement) {
+      event.target.blur()
+    }
   }, [])
 
   // 监听反查草稿更新以同步顶栏数字角标
@@ -326,6 +502,10 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
   }, [cacheOpen, refreshStorageStats])
 
   const abilityPool = useMemo(() => collectAbilityFormCounts(indexItems), [indexItems])
+  const commandById = useMemo(
+    () => new Map(NAV_COMMAND_ITEMS.map((item) => [item.id, item])),
+    [],
+  )
 
   const formKindTag = (kind: string): string => {
     switch (kind) {
@@ -344,8 +524,14 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     }
   }
 
-  const searchLayers = useMemo<GlassSearchLayer[]>(
-    () => [
+  // 5 层结构：前 4 层对应 4 颗搜索液滴（不挤压宽度），第 5 层「功能直达」静默参与输入匹配与 chip 筛选
+  const searchLayers = useMemo<GlassSearchLayer[]>(() => {
+    const isSinglePokemon = activeSearchLayer === 'pokemon'
+    const isSingleAbility = activeSearchLayer === 'ability'
+    const isSingleMove = activeSearchLayer === 'move'
+    const isSingleCommand = activeSearchLayer === 'command'
+
+    return [
       {
         value: 'pokemon',
         label: '宝可梦',
@@ -354,9 +540,11 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           const q = query.trim()
           if (!q || signal.aborted) return []
 
-          const hits = searchPokemonForms(indexItems, q, { limit: 18 })
+          const hits = searchPokemonForms(indexItems, q, { limit: isSinglePokemon ? 18 : 8 })
           return hits.map(({ entry }) => {
-            const kindLabel = entry.isDefault ? entry.originRegion : formKindTag(entry.formKind) || entry.originRegion
+            const kindLabel = entry.isDefault
+              ? entry.originRegion
+              : formKindTag(entry.formKind) || entry.originRegion
             const bstText = entry.baseStats?.total ? `种族 ${entry.baseStats.total}` : ''
             const descParts = [
               entry.isDefault ? entry.nameEn : entry.slug || entry.nameEn,
@@ -389,39 +577,109 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         value: 'type',
         label: '属性',
         icon: <Sparkles className="size-4" />,
-        items: ALL_TYPES.map((t) => ({
-          value: t,
-          label: `${t}属性`,
-          description: '筛选对应属性宝可梦',
-          keywords: [t],
-          icon: (
-            <span
-              aria-hidden
-              className="size-3 rounded-full"
-              style={{ backgroundColor: getTypeStyle(t).hex }}
-            />
-          ),
-        })),
+        search: async (query, signal) => {
+          if (signal.aborted) return []
+          const q = query.trim()
+          const qLower = q.toLowerCase()
+          const qNorm = normalizeZhKey(q)
+
+          const scored = ALL_TYPES.map((t, idx) => {
+            if (!q) return { type: t, score: 100 - idx }
+            const tNorm = normalizeZhKey(t)
+            const tEn = TYPE_EN_MAP[t] ?? ''
+            let score = 0
+            if (tNorm === qNorm || `${tNorm}属性` === qNorm || tEn === qLower) {
+              score = 120
+            } else if (
+              (qNorm && `${tNorm}属性`.startsWith(qNorm)) ||
+              (tEn && tEn.startsWith(qLower))
+            ) {
+              score = 100
+            } else if (
+              (qNorm && `${tNorm}属性`.includes(qNorm)) ||
+              (tEn && tEn.includes(qLower))
+            ) {
+              score = 80
+            } else {
+              const py = Math.max(matchPinyinScore(q, t), matchPinyinScore(q, `${t}属性`))
+              // 单字母时仅放行完整声母首字精确匹配，避免无关子串干扰
+              if (py >= (q.length === 1 ? 20 : 40)) {
+                score = py
+              }
+            }
+            return { type: t, score }
+          })
+            .filter((row) => row.score > 0)
+            .sort((a, b) => b.score - a.score)
+
+          return scored.map(({ type: t }) => ({
+            value: t,
+            label: `${t}属性`,
+            description: '筛选对应属性宝可梦',
+            keywords: [t, TYPE_EN_MAP[t] ?? '', q].filter(Boolean),
+            icon: (
+              <span
+                aria-hidden
+                className="size-3 rounded-full"
+                style={{ backgroundColor: getTypeStyle(t).hex }}
+              />
+            ),
+          }))
+        },
       },
       {
         value: 'ability',
         label: '特性',
         icon: <Zap className="size-4" />,
         search: async (query, signal) => {
+          if (signal.aborted) return []
           const q = query.trim()
-          if (!q || signal.aborted) return []
-          return abilityPool
-            .filter((entry) => matchTextNormalized(entry.name, q))
-            .slice(0, 15)
-            .map((entry) => ({
+          if (!q) {
+            if (!isSingleAbility) return []
+            return abilityPool.slice(0, 15).map((entry) => ({
               value: entry.name,
               label: entry.name,
               description:
                 entry.hiddenCount > 0
                   ? `${entry.count} 个形态拥有（普通 ${entry.normalCount} / 隐藏 ${entry.hiddenCount}）`
                   : `${entry.count} 个形态拥有`,
-              keywords: [entry.name, q],
+              keywords: [entry.name],
             }))
+          }
+
+          const qNorm = normalizeZhKey(q)
+          const scored: Array<{ entry: (typeof abilityPool)[number]; score: number }> = []
+
+          for (const entry of abilityPool) {
+            const nameNorm = normalizeZhKey(entry.name)
+            let score = 0
+            if (nameNorm === qNorm || entry.name === q) {
+              score = 120
+            } else if (qNorm && nameNorm.startsWith(qNorm)) {
+              score = 105
+            } else if (matchTextNormalized(entry.name, q)) {
+              score = 85
+            }
+            const pyScore = matchPinyinScore(q, entry.name)
+            if (pyScore > score) {
+              score = pyScore
+            }
+            if (score > 0) {
+              scored.push({ entry, score })
+            }
+          }
+
+          scored.sort((a, b) => b.score - a.score || b.entry.count - a.entry.count)
+          const limit = isSingleAbility ? 18 : 6
+          return scored.slice(0, limit).map(({ entry }) => ({
+            value: entry.name,
+            label: entry.name,
+            description:
+              entry.hiddenCount > 0
+                ? `${entry.count} 个形态拥有（普通 ${entry.normalCount} / 隐藏 ${entry.hiddenCount}）`
+                : `${entry.count} 个形态拥有`,
+            keywords: [entry.name, q],
+          }))
         },
       },
       {
@@ -429,17 +687,35 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         label: '招式',
         icon: <BookOpen className="size-4" />,
         search: async (query, signal) => {
+          if (signal.aborted) return []
           const qRaw = query.trim()
-          const qLower = qRaw.toLowerCase()
-          const qNorm = normalizeZhKey(qRaw)
-          if (!qRaw || signal.aborted) return []
-
           const list = movesPool.length > 0 ? movesPool : await ensureMovesLoaded()
           if (signal.aborted || list.length === 0) return []
 
-          const exact: Array<{ move: MoveEntryDict; matchedAlias?: string }> = []
-          const starts: Array<{ move: MoveEntryDict; matchedAlias?: string }> = []
-          const others: Array<{ move: MoveEntryDict; matchedAlias?: string }> = []
+          if (!qRaw) {
+            if (!isSingleMove) return []
+            return list.slice(0, 15).map((m) => {
+              const style = getTypeStyle(String(m.type || '一般'))
+              const powerText = m.power && m.power !== '—' ? `威力 ${m.power}` : '变化技'
+              return {
+                value: String(m.id),
+                label: m.nameZh,
+                description: `${m.type} · ${m.category || '—'} · ${powerText}`,
+                keywords: [m.nameEn, m.nameJa, ...(m.aliases ?? [])].filter(Boolean),
+                icon: (
+                  <span
+                    aria-hidden
+                    className="size-3 rounded-full"
+                    style={{ backgroundColor: style.hex }}
+                  />
+                ),
+              }
+            })
+          }
+
+          const qLower = qRaw.toLowerCase()
+          const qNorm = normalizeZhKey(qRaw)
+          const scored: Array<{ move: MoveEntryDict; score: number; matchedAlias?: string }> = []
 
           for (const m of list) {
             const nameZh = m.nameZh
@@ -448,47 +724,64 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             const normJa = normalizeZhKey(m.nameJa)
             const aliases = m.aliases ?? []
 
+            let score = 0
             let matchedAlias: string | undefined
-            let aliasExact = false
-            let aliasSub = false
-            for (const al of aliases) {
-              if (!al) continue
-              const normAl = normalizeZhKey(al)
-              if (normAl === qNorm || al.toLowerCase() === qLower) {
-                aliasExact = true
-                if (normAl !== normZh) matchedAlias = al
-                break
-              }
-              if (!aliasSub && (normAl.includes(qNorm) || al.toLowerCase().includes(qLower))) {
-                aliasSub = true
-                if (normAl !== normZh) matchedAlias = al
-              }
-            }
 
-            if (
-              normZh === qNorm ||
-              normEn === qNorm ||
-              normJa === qNorm ||
-              aliasExact
-            ) {
-              exact.push({ move: m, matchedAlias })
+            if (normZh === qNorm || normEn === qNorm || normJa === qNorm) {
+              score = 120
             } else if (
-              normZh.startsWith(qNorm) ||
+              (qNorm && normZh.startsWith(qNorm)) ||
               m.nameEn.toLowerCase().startsWith(qLower) ||
               m.nameJa.toLowerCase().startsWith(qLower)
             ) {
-              starts.push({ move: m })
+              score = 104
             } else if (
-              normZh.includes(qNorm) ||
-              normEn.includes(qNorm) ||
-              normJa.includes(qNorm) ||
-              aliasSub
+              (qNorm && normZh.includes(qNorm)) ||
+              (qNorm && normEn.includes(qNorm)) ||
+              (qNorm && normJa.includes(qNorm))
             ) {
-              others.push({ move: m, matchedAlias })
+              score = 84
+            }
+
+            const namePy = matchPinyinScore(qRaw, nameZh)
+            if (namePy > score) {
+              score = namePy
+            }
+
+            for (const al of aliases) {
+              if (!al) continue
+              const normAl = normalizeZhKey(al)
+              let alScore = 0
+              if (normAl === qNorm || al.toLowerCase() === qLower) {
+                alScore = 115
+              } else if (
+                (qNorm && normAl.startsWith(qNorm)) ||
+                al.toLowerCase().startsWith(qLower)
+              ) {
+                alScore = 96
+              } else if (
+                (qNorm && normAl.includes(qNorm)) ||
+                al.toLowerCase().includes(qLower)
+              ) {
+                alScore = 78
+              } else {
+                const alPy = matchPinyinScore(qRaw, al)
+                if (alPy >= 72) alScore = Math.min(alPy, 90)
+              }
+              if (alScore > score) {
+                score = alScore
+                if (normAl !== normZh) matchedAlias = al
+              }
+            }
+
+            if (score > 0) {
+              scored.push({ move: m, score, matchedAlias })
             }
           }
 
-          return [...exact, ...starts, ...others].slice(0, 15).map(({ move: m, matchedAlias }) => {
+          scored.sort((a, b) => b.score - a.score || a.move.id - b.move.id)
+          const limit = isSingleMove ? 18 : 6
+          return scored.slice(0, limit).map(({ move: m, matchedAlias }) => {
             const style = getTypeStyle(String(m.type || '一般'))
             const powerText = m.power && m.power !== '—' ? `威力 ${m.power}` : '变化技'
             const aliasNote = matchedAlias ? ` · 匹配：${matchedAlias}` : ''
@@ -496,7 +789,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
               value: String(m.id),
               label: m.nameZh,
               description: `${m.type} · ${m.category || '—'} · ${powerText}${aliasNote}`,
-              keywords: [m.nameEn, m.nameJa, ...(m.aliases ?? [])].filter(Boolean),
+              keywords: [m.nameEn, m.nameJa, ...(m.aliases ?? []), qRaw].filter(Boolean),
               icon: (
                 <span
                   aria-hidden
@@ -508,9 +801,26 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           })
         },
       },
-    ],
-    [indexItems, abilityPool, movesPool, ensureMovesLoaded],
-  )
+      {
+        value: 'command',
+        label: '功能直达',
+        icon: <Compass className="size-4" />,
+        search: async (query, signal) => {
+          if (signal.aborted) return []
+          const q = query.trim()
+          if (!q && !isSingleCommand) return []
+          const hits = searchNavCommands(q, isSingleCommand ? 16 : 6)
+          return hits.map(({ entry }) => ({
+            value: entry.id,
+            label: entry.label,
+            description: `${entry.groupLabel} · ${entry.description}`,
+            keywords: [...entry.keywords, ...entry.pinyinHints, q].filter(Boolean),
+            icon: renderNavIcon(entry.icon, 'size-4'),
+          }))
+        },
+      },
+    ]
+  }, [indexItems, abilityPool, movesPool, ensureMovesLoaded, activeSearchLayer])
 
   const handleImportClick = async () => {
     if (importingPack) return
@@ -666,15 +976,24 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     return `${entries.length} 种外观变体`
   }, [packStats])
 
+  // 停留在收纳子页时，桌面端「探索」按钮动态提示当前短名
+  const launcherDesktopLabel = useMemo(() => {
+    if (!isLauncherActive) return '探索'
+    if (routeLoc.id === 'compare' && compareIds.length > 0) {
+      return `对比 ${compareIds.length}/2`
+    }
+    return routeLoc.shortLabel
+  }, [isLauncherActive, routeLoc.id, routeLoc.shortLabel, compareIds.length])
+
+  const shortcutHint = isMacPlatform ? '⌘K' : 'Ctrl+K'
+
   return (
     <div className="lg-page-shell min-h-dvh w-full bg-[var(--dex-chassis-deep)] p-2 sm:p-3 lg:p-4">
       {/* 图鉴外机身 */}
-      <div
-        className="mx-auto flex min-h-[calc(100dvh-1rem)] max-w-[1440px] flex-col rounded-[28px] border-2 border-[var(--dex-chassis-edge)] bg-[var(--dex-chassis-bg)] shadow-[0_18px_48px_rgba(0,0,0,0.28)] sm:min-h-[calc(100dvh-1.5rem)] lg:min-h-[calc(100dvh-2rem)]"
-      >
-        {/* 顶栏（48px 行高统一；空余区域支持 Electron 无边框拖拽，交互控件全部 no-drag） */}
+      <div className="mx-auto flex min-h-[calc(100dvh-1rem)] max-w-[1440px] flex-col rounded-[28px] border-2 border-[var(--dex-chassis-edge)] bg-[var(--dex-chassis-bg)] shadow-[0_18px_48px_rgba(0,0,0,0.28)] sm:min-h-[calc(100dvh-1.5rem)] lg:min-h-[calc(100dvh-2rem)]">
+        {/* 顶栏（方案 A：左侧品牌锚点 + 中间全能搜索 + 右侧永久 3 块 48px 液态玻璃；空白区充裕承担 Electron 无边框拖拽） */}
         <header
-          className={`app-region-drag relative z-30 flex flex-wrap items-center justify-between gap-3 border-b-2 border-[var(--dex-chassis-edge)] px-3 py-3 sm:px-5 md:flex-nowrap md:gap-4 ${
+          className={`app-region-drag relative z-30 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--dex-chassis-edge)] px-2.5 py-3 sm:px-5 md:flex-nowrap md:gap-3 lg:gap-4 ${
             isMacElectron ? 'pl-[76px] md:pl-[84px]' : ''
           }`}
           style={{
@@ -683,20 +1002,19 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
               : 'linear-gradient(135deg, #e11d36 0%, #c81e2d 55%, #a11422 100%)',
           }}
         >
-          {/* 顶栏左侧初代精灵球徽章与标题 */}
+          {/* 顶栏左侧：初代精灵球徽章、标题与动态位置副标题 */}
           <Link
             to="/"
-            className="app-region-no-drag order-1 group flex min-w-0 shrink-0 items-center gap-2.5 rounded-full py-0.5 pr-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:gap-3 sm:pr-2"
+            className="app-region-no-drag order-1 group flex min-w-0 shrink-0 items-center gap-1.5 rounded-full py-0.5 pr-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:gap-3 sm:pr-2"
             aria-label="返回宝可梦图鉴首页"
           >
-            {/* 初代红白精灵球徽章 */}
             <Gen1PokeballBadge active={isLensActive} />
 
             <div className="flex min-w-0 flex-col">
               <div className="flex items-center gap-1.5">
                 <span
                   aria-hidden
-                  className="hidden items-center gap-1 sm:inline-flex"
+                  className="hidden items-center gap-1 xl:inline-flex"
                   title={isLensActive ? '精灵球扫描/播报中' : '图鉴待机'}
                 >
                   <span className="size-2 rounded-full border border-black/30 bg-rose-400" />
@@ -708,24 +1026,35 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   <span className="hidden sm:inline">宝可梦全国图鉴</span>
                 </span>
               </div>
-              <span className="hidden truncate text-[11px] font-medium text-white/80 sm:block">
-                第 1～9 世代 · {indexItems.length > 0 ? indexItems.length : 1025} 只离线档案
-              </span>
+              {routeLoc.isHome ? (
+                <span className="hidden truncate text-[11px] font-medium text-white/80 lg:block">
+                  第 1～9 世代 · {indexItems.length > 0 ? indexItems.length : 1025} 只离线档案
+                </span>
+              ) : (
+                routeLoc.subtitleText && (
+                  <span className="hidden max-w-[190px] truncate text-[11px] font-semibold text-amber-100/95 sm:block dark:text-sky-200/95">
+                    {routeLoc.subtitleText}
+                  </span>
+                )
+              )}
             </div>
           </Link>
 
-          {/* 顶栏中间：GlassSearch 多字段聚合搜索（固定 48px 行高，4 液滴：宝可梦/属性/特性/招式） */}
+          {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5 层功能直达 + ⌘K/Ctrl+K） */}
           <div
-            className="app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center md:order-2 md:max-w-lg md:flex-1 md:justify-center"
+            ref={searchContainerRef}
+            className="app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center md:order-2 md:max-w-[416px] md:flex-1 md:justify-center xl:max-w-[424px]"
             onFocusCapture={() => void ensureMovesLoaded()}
             onPointerEnter={() => void ensureMovesLoaded()}
+            onKeyDown={handleSearchContainerKeyDown}
           >
             <GlassSearch
-              label="搜索宝可梦、属性、特性或招式"
-              placeholder="搜宝可梦 / #0025 / 属性 / 特性 / 招式"
+              label={`搜索宝可梦、俗称、拼音、属性、特性、招式或功能直达（快捷键 ${shortcutHint}）`}
+              placeholder={`搜精灵 / 俗称 / 拼音 / 功能 (${shortcutHint})`}
               layers={searchLayers}
-              empty="没有找到匹配的宝可梦或词条"
-              limit={18}
+              onLayerChange={setActiveSearchLayer}
+              empty="没有找到匹配的宝可梦、词条或功能入口"
+              limit={26}
               material="clear"
               tint={isDark ? 0.85 : 0.9}
               optics={searchOptics}
@@ -741,496 +1070,366 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 } else if (layer.value === 'move') {
                   const id = Number.parseInt(item.value, 10)
                   openMoveFromBridge(Number.isFinite(id) && id > 0 ? id : item.label)
+                } else if (layer.value === 'command') {
+                  const cmd = commandById.get(item.value)
+                  if (!cmd) return
+                  if (cmd.actionId) {
+                    triggerNavAction(cmd.actionId)
+                  } else if (cmd.to) {
+                    navigate(cmd.to)
+                  }
                 }
               }}
             />
           </div>
 
-          {/* 顶栏右侧：全端统一 48px size="lg" 操作区；4 个导航项统一 xl(1280px) 展开文字 */}
+          {/* 顶栏右侧：永久锁定 3 块 48px 液态玻璃（零嵌套 WebGL2 宿主，保持 >=8px 防粘连间距且 390px 首行不折行） */}
           <div className="app-region-no-drag order-2 flex shrink-0 items-center gap-2 md:order-3">
-            <div
-              className={`hidden rounded-full transition-shadow duration-200 xl:flex ${
-                isQuizActive
-                  ? isDark
-                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
-                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
-                  : ''
-              }`}
+            {/* 玻璃块 1：核心高频工坊共享双键胶囊 [ 对战 | 招式 ]（严禁 reveal 与 asChild 混用） */}
+            <GlassButtonGroup
+              size="lg"
+              material="clear"
+              tint={0.24}
+              aria-label="核心工坊快捷导航"
+              className="border-white/20 bg-white/15 text-white data-[glass-tone=dark]:text-white"
             >
-              <GlassButton
-                asChild
-                size="lg"
-                tint={isQuizActive ? 0.38 : 0.24}
-                icon={<Gamepad2 />}
-                iconPosition="start"
-                style={quizActiveStyle}
-                className={
-                  isQuizActive
-                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
-                    : 'text-white'
-                }
-              >
-                <Link
-                  to="/quiz"
-                  title="「我是谁？」小游戏"
-                  aria-current={isQuizActive ? 'page' : undefined}
-                >
-                  我是谁？
-                </Link>
-              </GlassButton>
-            </div>
-            <div
-              className={`flex rounded-full transition-shadow duration-200 xl:hidden ${
-                isQuizActive
-                  ? isDark
-                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
-                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
-                  : ''
-              }`}
-            >
-              <GlassButton
-                asChild
-                size="lg"
-                tint={isQuizActive ? 0.38 : 0.24}
-                aria-label="进入「我是谁？」小游戏中心"
-                style={quizActiveStyle}
-                className={`w-12 !px-0 ${
-                  isQuizActive
-                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
-                    : 'text-white'
-                }`}
-              >
-                <Link
-                  to="/quiz"
-                  title="「我是谁？」小游戏"
-                  aria-current={isQuizActive ? 'page' : undefined}
-                >
-                  <Gamepad2 />
-                </Link>
-              </GlassButton>
-            </div>
-
-            <div
-              className={`hidden rounded-full transition-shadow duration-200 xl:flex ${
-                isBattleActive
-                  ? isDark
-                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
-                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
-                  : ''
-              }`}
-            >
-              <GlassButton
-                asChild
-                size="lg"
-                tint={isBattleActive ? 0.38 : 0.24}
-                icon={<Shield />}
-                iconPosition="start"
-                style={battleActiveStyle}
-                className={
-                  isBattleActive
-                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
-                    : 'text-white'
-                }
-              >
-                <Link
-                  to="/battle"
-                  title="对战工坊"
-                  aria-current={isBattleActive ? 'page' : undefined}
-                >
-                  对战
-                </Link>
-              </GlassButton>
-            </div>
-            <div
-              className={`flex rounded-full transition-shadow duration-200 xl:hidden ${
-                isBattleActive
-                  ? isDark
-                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
-                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
-                  : ''
-              }`}
-            >
-              <GlassButton
-                asChild
-                size="lg"
-                tint={isBattleActive ? 0.38 : 0.24}
+              <GlassButtonGroupItem
+                reveal="对战"
+                title="对战工坊"
                 aria-label="进入对战工坊"
-                style={battleActiveStyle}
-                className={`w-12 !px-0 ${
+                aria-current={isBattleActive ? 'page' : undefined}
+                onClick={() => navigate('/battle')}
+                className={`!min-w-8 sm:!min-w-10 xl:[--glass-open:1] ${
                   isBattleActive
-                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
-                    : 'text-white'
+                    ? isDark
+                      ? 'bg-sky-400/35 text-white ring-1 ring-sky-300/80 shadow-xs'
+                      : 'bg-amber-50/92 text-neutral-950 shadow-xs'
+                    : 'text-white hover:bg-white/12'
                 }`}
               >
-                <Link
-                  to="/battle"
-                  title="对战工坊"
-                  aria-current={isBattleActive ? 'page' : undefined}
-                >
-                  <Shield />
-                </Link>
-              </GlassButton>
-            </div>
+                <Shield />
+              </GlassButtonGroupItem>
 
-            <div
-              className={`relative hidden rounded-full transition-shadow duration-200 xl:flex ${
-                isMovesActive
-                  ? isDark
-                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
-                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
-                  : ''
-              }`}
-            >
-              <GlassButton
-                asChild
-                size="lg"
-                tint={isMovesActive ? 0.38 : 0.24}
-                icon={<Swords />}
-                iconPosition="start"
-                style={movesActiveStyle}
-                className={
-                  isMovesActive
-                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
-                    : 'text-white'
+              <GlassButtonGroupSeparator />
+
+              <GlassButtonGroupItem
+                reveal="招式"
+                title={
+                  draftMoveCount > 0
+                    ? `招式工坊（反查草稿已选 ${draftMoveCount} 个招式）`
+                    : '招式工坊'
                 }
-              >
-                <Link
-                  to="/moves"
-                  title="招式工坊"
-                  aria-current={isMovesActive ? 'page' : undefined}
-                >
-                  招式
-                </Link>
-              </GlassButton>
-              {draftMoveCount > 0 && (
-                <span
-                  aria-label={`反查草稿已选 ${draftMoveCount} 个招式`}
-                  className="lg-num pointer-events-none absolute -top-1 -right-1 flex min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 py-0 text-[10px] leading-[18px] font-bold text-neutral-950 shadow-sm"
-                >
-                  {draftMoveCount}
-                </span>
-              )}
-            </div>
-            <div
-              className={`relative flex rounded-full transition-shadow duration-200 xl:hidden ${
-                isMovesActive
-                  ? isDark
-                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
-                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
-                  : ''
-              }`}
-            >
-              <GlassButton
-                asChild
-                size="lg"
-                tint={isMovesActive ? 0.38 : 0.24}
                 aria-label={
                   draftMoveCount > 0
-                    ? `进入招式工坊（草稿已选 ${draftMoveCount} 个招式）`
+                    ? `进入招式工坊（反查草稿已选 ${draftMoveCount} 个招式）`
                     : '进入招式工坊'
                 }
-                style={movesActiveStyle}
-                className={`w-12 !px-0 ${
+                aria-current={isMovesActive ? 'page' : undefined}
+                onClick={() => navigate('/moves')}
+                className={`!min-w-8 sm:!min-w-10 xl:[--glass-open:1] ${
                   isMovesActive
-                    ? 'bg-amber-50/90 text-neutral-950 dark:bg-sky-500/40 dark:text-white data-[glass-tone=light]:text-neutral-950 data-[glass-tone=dark]:text-white'
-                    : 'text-white'
+                    ? isDark
+                      ? 'bg-sky-400/35 text-white ring-1 ring-sky-300/80 shadow-xs'
+                      : 'bg-amber-50/92 text-neutral-950 shadow-xs'
+                    : 'text-white hover:bg-white/12'
                 }`}
               >
-                <Link
-                  to="/moves"
-                  title="招式工坊"
-                  aria-current={isMovesActive ? 'page' : undefined}
-                >
+                <span className="relative inline-flex items-center justify-center">
                   <Swords />
-                </Link>
-              </GlassButton>
-              {draftMoveCount > 0 && (
-                <span
-                  aria-hidden
-                  className="lg-num pointer-events-none absolute -top-1 -right-1 flex min-w-[18px] items-center justify-center rounded-full bg-amber-400 px-1 py-0 text-[10px] leading-[18px] font-bold text-neutral-950 shadow-sm"
-                >
-                  {draftMoveCount}
+                  {draftMoveCount > 0 && (
+                    <span
+                      aria-hidden
+                      className="lg-num pointer-events-none absolute -top-2 -right-2.5 flex min-w-[16px] items-center justify-center rounded-full bg-amber-400 px-1 text-[10px] leading-[16px] font-bold text-neutral-950 shadow-sm ring-1 ring-black/15"
+                    >
+                      {draftMoveCount}
+                    </span>
+                  )}
                 </span>
-              )}
-            </div>
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
 
-            <div className="hidden xl:flex">
-              <GlassButton
-                asChild
-                size="lg"
-                tint={0.24}
-                icon={<GitCompareArrows />}
-                iconPosition="start"
-                className="text-white"
+            {/* 玻璃块 2：「探索」全站液态玻璃分层宫格启动器 */}
+            <div
+              className={`rounded-full transition-shadow duration-200 ${
+                isLauncherActive
+                  ? isDark
+                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
+                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
+                  : ''
+              }`}
+            >
+              <GlassPopover
+                open={launcherOpen}
+                onOpenChange={setLauncherOpen}
+                from="top"
+                tempo="quick"
               >
-                <Link to="/compare" title="双精灵对比">
-                  对比{compareIds.length > 0 ? ` (${compareIds.length}/2)` : ''}
-                </Link>
-              </GlassButton>
-            </div>
-            <div className="relative flex xl:hidden">
-              <GlassButton
-                asChild
-                size="lg"
-                tint={0.24}
-                aria-label={`进入双精灵对比（已选 ${compareIds.length} 只）`}
-                className="w-12 !px-0 text-white"
-              >
-                <Link to="/compare" title="双精灵对比">
-                  <GitCompareArrows />
-                </Link>
-              </GlassButton>
-              {compareIds.length > 0 && (
-                <span
-                  aria-hidden
-                  className="lg-num pointer-events-none absolute -top-1 -right-1 flex min-w-[18px] items-center justify-center rounded-full bg-sky-300 px-1 py-0 text-[10px] leading-[18px] font-bold text-neutral-950 shadow-sm"
+                <GlassPopoverTrigger
+                  aria-label={
+                    isLauncherActive
+                      ? `探索全站工具（当前：${routeLoc.title}）`
+                      : '打开「探索」全站功能宫格'
+                  }
+                  title="探索全部百科与工具"
+                  className={`!gap-1 border-white/20 bg-white/15 !px-2.5 text-white sm:!gap-2 sm:!px-4 data-[glass-tone=dark]:text-white ${
+                    isLauncherActive
+                      ? isDark
+                        ? 'text-sky-100 data-[glass-tone=dark]:text-sky-100'
+                        : 'text-amber-50 data-[glass-tone=dark]:text-amber-50'
+                      : ''
+                  }`}
                 >
-                  {compareIds.length}
-                </span>
-              )}
-            </div>
+                  <LayoutGrid className="size-4 sm:size-[17px]" />
+                  <span className="inline-flex items-center gap-1 text-[13px] font-semibold sm:gap-1.5 sm:text-[15px]">
+                    <span className="sm:hidden">探索</span>
+                    <span className="hidden sm:inline">{launcherDesktopLabel}</span>
+                    {isLauncherActive && (
+                      <span
+                        aria-hidden
+                        className={`size-1.5 rounded-full sm:hidden ${
+                          isDark ? 'bg-sky-300' : 'bg-amber-200'
+                        }`}
+                      />
+                    )}
+                  </span>
+                </GlassPopoverTrigger>
 
-            <GlassDialog open={cacheOpen} onOpenChange={setCacheOpen} dismissible={!importingPack}>
-              <GlassDialogTrigger
-                size="lg"
-                tint={0.24}
-                aria-label="离线图片包与本地缓存"
-                className="w-12 !px-0 text-white"
-              >
-                <Database />
-              </GlassDialogTrigger>
-              <GlassDialogContent
-                tint={isDark ? 0.84 : 0.92}
-                optics={dialogOptics}
-                className={isDark ? 'text-white' : 'text-neutral-900'}
-              >
-                <GlassDialogTitle className="text-neutral-900 dark:text-white">
-                  离线图片包与本地缓存
-                </GlassDialogTitle>
-                <GlassDialogDescription className="text-neutral-600 dark:text-slate-300">
-                  命中本地图包零延迟离线加载，缺失项自动走在线加载，互不影响。
-                </GlassDialogDescription>
-
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".zip,application/zip"
-                  className="sr-only"
-                  aria-hidden="true"
-                  tabIndex={-1}
-                  onChange={(e) => void handleFileChange(e)}
-                />
-
-                <div className="flex min-h-0 flex-col gap-3 overflow-y-auto py-1">
-                  {/* 区块 1：离线图片导入包 */}
-                  <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 font-semibold">
-                        <FolderArchive className="size-4 text-sky-600 dark:text-sky-400" />
-                        离线图片导入包
-                      </span>
-                      <div className="flex items-center gap-1.5">
-                        {packStats?.hasPack && packStats.lastManifest?.includesForms && (
-                          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
-                            已含全形态立绘
-                          </span>
-                        )}
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                            packStats?.hasPack
-                              ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200'
-                              : 'bg-neutral-200 text-neutral-800 dark:bg-white/12 dark:text-slate-200'
-                          }`}
-                        >
-                          {cacheLoading ? '检测中…' : packStats?.hasPack ? '已就绪' : '未导入'}
-                        </span>
+                <GlassPopoverContent
+                  over="edge"
+                  side="bottom"
+                  align="end"
+                  className="w-[min(520px,calc(100vw-1rem))] p-3.5 sm:p-4"
+                >
+                  {/* 内层承担纵向滚动，保护外层 GlassPopup 的 overflow:visible 红线 */}
+                  <div className="dex-scroll flex max-h-[min(78vh,640px)] flex-col gap-3.5 overflow-y-auto pr-0.5">
+                    <div className="flex items-center justify-between gap-2 px-0.5">
+                      <div>
+                        <h2 className="text-[15px] font-bold tracking-tight">探索全站功能</h2>
+                        <p className="text-[11px] text-neutral-600 group-data-[glass-tone=dark]/glass:text-white/70 dark:text-slate-300">
+                          百科词典、对战培育工坊与存档工具一站直达
+                        </p>
                       </div>
+                      <span className="hidden shrink-0 rounded-full border border-black/10 bg-black/[0.05] px-2 py-0.5 text-[11px] font-medium text-neutral-700 sm:inline-flex group-data-[glass-tone=dark]/glass:border-white/15 group-data-[glass-tone=dark]/glass:bg-white/10 group-data-[glass-tone=dark]/glass:text-white/85 dark:border-white/15 dark:bg-white/10 dark:text-slate-200">
+                        {shortcutHint} 速搜直达
+                      </span>
                     </div>
 
-                    {packStats?.hasPack ? (
-                      <div className="flex flex-col gap-1 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-neutral-600 dark:text-slate-300">图包名称</span>
-                          <span className="truncate font-medium">
-                            {packStats.packName || '离线图片包'}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-neutral-600 dark:text-slate-300">已导入数量</span>
-                          <span className="lg-num font-semibold">
-                            {packStats.fileCount} 张
-                            {variantCountSummary ? ` · ${variantCountSummary}` : ''}
-                          </span>
-                        </div>
-                        {packStats.lastManifest?.includesForms && (
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-neutral-600 dark:text-slate-300">多形态立绘</span>
-                            <span className="lg-num font-medium text-sky-800 dark:text-sky-300">
-                              {packStats.lastManifest.formMediaIdsCount ?? 0} 种形态 ·{' '}
-                              {packStats.lastManifest.formFileCount ?? 0} 张图
+                    {NAV_GROUPS.map((group) => {
+                      const groupEntries = NAV_ENTRIES.filter((item) => item.group === group.id)
+                      return (
+                        <section key={group.id} className="flex flex-col gap-2">
+                          <div className="flex items-baseline justify-between gap-2 px-0.5">
+                            <h3 className="text-xs font-bold tracking-wide text-neutral-800 group-data-[glass-tone=dark]/glass:text-white/90 dark:text-slate-100">
+                              {group.title}
+                            </h3>
+                            <span className="text-[11px] text-neutral-500 group-data-[glass-tone=dark]/glass:text-white/60 dark:text-slate-400">
+                              {group.subtitle}
                             </span>
                           </div>
-                        )}
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-neutral-600 dark:text-slate-300">占用空间</span>
-                          <span className="lg-num font-semibold">
-                            {formatBytes(packStats.totalBytes)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-neutral-600 dark:text-slate-300">导入时间</span>
-                          <span className="lg-num text-neutral-700 dark:text-slate-200">
-                            {formatImportedAt(packStats.importedAt)}
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-xs leading-relaxed text-neutral-600 dark:text-slate-300">
-                        导入全世代 .zip 图片包后，浏览图鉴与 7 标签详情页将直接读取本地资源，无需反复联网。
-                      </p>
-                    )}
 
-                    {/* 实时导入进度条 */}
-                    {importProgress && importProgress.phase !== 'idle' && (
-                      <div className="flex flex-col gap-1.5 rounded-xl border border-neutral-200 bg-neutral-100/90 p-2.5 text-xs text-neutral-800 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-100">
-                        <div className="flex items-center justify-between gap-2 font-medium">
-                          <span>{getPhaseLabel(importProgress.phase)}</span>
-                          <span className="lg-num">{progressPercent}%</span>
-                        </div>
-                        <div
-                          className="h-2 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-white/12"
-                          role="progressbar"
-                          aria-label="离线图片包导入进度"
-                          aria-valuenow={progressPercent}
-                          aria-valuemin={0}
-                          aria-valuemax={100}
-                        >
-                          <div
-                            className={`h-full rounded-full ${
-                              importProgress.phase === 'error'
-                                ? 'bg-rose-500'
-                                : importProgress.phase === 'done'
-                                  ? 'bg-emerald-500'
-                                  : 'bg-sky-500'
-                            }`}
-                            style={{ width: `${Math.max(importProgress.phase === 'uploading' || importProgress.phase === 'scanning' ? 12 : 0, progressPercent)}%` }}
-                          />
-                        </div>
-                        <div className="lg-num flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-neutral-600 dark:text-slate-300">
-                          <span>
-                            已导入 {importProgress.imported}
-                            {importProgress.total > 0 ? ` / ${importProgress.total}` : ''} · 跳过{' '}
-                            {importProgress.skipped}
-                          </span>
-                          <span>{formatBytes(importProgress.bytesWritten)}</span>
-                        </div>
-                        {importProgress.error && (
-                          <p className="text-[11px] text-rose-600 dark:text-rose-400">
-                            {importProgress.error}
-                          </p>
-                        )}
-                      </div>
-                    )}
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                            {groupEntries.map((entry) => {
+                              const active = isNavEntryActive(
+                                entry,
+                                location.pathname,
+                                location.search,
+                              )
 
-                    <div className="flex flex-wrap items-center gap-3 pt-1">
-                      <GlassButton
-                        size="md"
-                        material="tinted"
-                        disabled={importingPack || removingPack}
-                        className="bg-sky-600 text-white"
-                        icon={<Upload />}
-                        iconPosition="start"
-                        onClick={() => void handleImportClick()}
-                      >
-                        {importingPack ? '导入中…' : '一键导入图片包'}
-                      </GlassButton>
-                      {packStats?.hasPack && (
-                        <GlassButton
-                          size="md"
-                          material="tinted"
-                          disabled={importingPack || removingPack}
-                          className="border border-neutral-300 bg-white text-neutral-900 dark:border-white/15 dark:bg-slate-700 dark:text-white"
-                          icon={<Trash2 />}
-                          iconPosition="start"
-                          onClick={() => void handleRemovePack()}
-                        >
-                          {removingPack ? '移除中…' : '移除离线包'}
-                        </GlassButton>
-                      )}
-                    </div>
-                  </section>
+                              let dynamicBadgeText: string | undefined = entry.badge
+                              if (entry.dynamicBadge === 'compareCount') {
+                                dynamicBadgeText = `${compareIds.length}/2`
+                              } else if (
+                                entry.dynamicBadge === 'draftMoveCount' &&
+                                draftMoveCount > 0
+                              ) {
+                                dynamicBadgeText = `已选 ${draftMoveCount}`
+                              }
 
-                  {/* 区块 2：在线按需缓存 */}
-                  <section className="flex flex-col gap-2 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold">在线按需缓存</span>
-                      <span className="text-[11px] text-neutral-600 dark:text-slate-300">
-                        {cacheStats?.source === 'proxy'
-                          ? '本地磁盘代理'
-                          : cacheStats?.source === 'browser'
-                            ? '浏览器 Cache Storage'
-                            : '按需缓存'}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-neutral-600 dark:text-slate-300">已缓存文件</span>
-                      <span className="lg-num font-semibold">
-                        {cacheLoading ? '读取中…' : `${cacheStats?.fileCount ?? 0} 个`}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="text-neutral-600 dark:text-slate-300">占用空间</span>
-                      <span className="lg-num font-semibold">
-                        {cacheLoading ? '计算中…' : formatBytes(cacheStats?.totalBytes ?? 0)}
-                      </span>
-                    </div>
-                    {cacheStats?.cacheDir && (
-                      <p className="break-all text-[11px] text-neutral-500 dark:text-slate-400">
-                        目录：{cacheStats.cacheDir}
-                      </p>
-                    )}
-                    <div className="flex items-center justify-between gap-3 pt-1">
-                      <span className="text-[11px] text-neutral-600 dark:text-slate-300">
-                        仅清理在线缓存，不影响离线图片包
-                      </span>
-                      <GlassButton
-                        size="md"
-                        material="tinted"
-                        disabled={importingPack || clearingCache}
-                        className="border border-neutral-300 bg-white text-neutral-900 dark:border-white/15 dark:bg-slate-700 dark:text-white"
-                        onClick={() => void handleClearCache()}
-                      >
-                        {clearingCache ? '清空中…' : '清空在线缓存'}
-                      </GlassButton>
-                    </div>
-                  </section>
+                              const cardSurfaceClass = active
+                                ? isDark
+                                  ? 'border-sky-300/70 bg-sky-400/20 text-white ring-1 ring-sky-300/35'
+                                  : 'border-red-500/55 bg-red-500/12 text-neutral-950 ring-1 ring-red-500/25 group-data-[glass-tone=dark]/glass:border-amber-200/80 group-data-[glass-tone=dark]/glass:bg-amber-300/20 group-data-[glass-tone=dark]/glass:text-white group-data-[glass-tone=dark]/glass:ring-amber-200/35'
+                                : 'border-black/[0.08] bg-black/[0.035] text-neutral-900 hover:border-black/20 hover:bg-black/[0.07] group-data-[glass-tone=dark]/glass:border-white/14 group-data-[glass-tone=dark]/glass:bg-white/[0.085] group-data-[glass-tone=dark]/glass:text-white group-data-[glass-tone=dark]/glass:hover:border-white/30 group-data-[glass-tone=dark]/glass:hover:bg-white/[0.15] dark:border-white/12 dark:bg-white/[0.07] dark:text-white dark:hover:border-white/25 dark:hover:bg-white/[0.13]'
 
-                  {/* 区块 3：夜间观测模式开关 */}
-                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-neutral-200/90 bg-white/85 px-3.5 py-2.5 text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
-                    <Switch
-                      label="夜间观测模式"
-                      description="黑曜石机身与深空灰数据屏"
-                      checked={isDark}
-                      onChange={(checked) => setTheme(checked ? 'dark' : 'light')}
-                    />
+                              const badgeClass = active
+                                ? isDark
+                                  ? 'bg-sky-300/25 text-sky-100'
+                                  : 'bg-red-600/15 text-red-900 group-data-[glass-tone=dark]/glass:bg-amber-200/25 group-data-[glass-tone=dark]/glass:text-amber-50'
+                                : 'bg-black/[0.07] text-neutral-700 group-data-[glass-tone=dark]/glass:bg-white/14 group-data-[glass-tone=dark]/glass:text-white/90 dark:bg-white/14 dark:text-slate-100'
+
+                              const descClass =
+                                'text-[11px] leading-snug text-neutral-600 group-data-[glass-tone=dark]/glass:text-white/75 dark:text-slate-300'
+
+                              // 含微胶囊子入口的卡片（对战工坊）：外层用 div + 上方主按钮 + 下方独立微胶囊，避免 button 嵌套
+                              if (entry.subLinks && entry.subLinks.length > 0) {
+                                return (
+                                  <div
+                                    key={entry.id}
+                                    className={`flex flex-col gap-2 rounded-2xl border p-2.5 transition-colors ${cardSurfaceClass}`}
+                                  >
+                                    <button
+                                      type="button"
+                                      data-glass-pick=""
+                                      onClick={() => entry.to && handleLauncherNavigate(entry.to)}
+                                      className="flex w-full cursor-pointer items-start gap-2.5 rounded-xl text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+                                    >
+                                      <span
+                                        aria-hidden
+                                        className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl ${getNavIconTint(entry.icon)}`}
+                                      >
+                                        {renderNavIcon(entry.icon, 'size-4')}
+                                      </span>
+                                      <span className="min-w-0 flex-1">
+                                        <span className="flex items-center justify-between gap-1.5">
+                                          <span className="truncate text-[13px] font-semibold">
+                                            {entry.title}
+                                          </span>
+                                          {active && (
+                                            <span
+                                              className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${badgeClass}`}
+                                            >
+                                              当前
+                                            </span>
+                                          )}
+                                        </span>
+                                        <span className={`mt-0.5 block line-clamp-1 ${descClass}`}>
+                                          {entry.description}
+                                        </span>
+                                      </span>
+                                    </button>
+
+                                    <div
+                                      className="flex flex-wrap gap-1 border-t border-black/[0.07] pt-2 group-data-[glass-tone=dark]/glass:border-white/12 dark:border-white/12"
+                                      aria-label="对战工坊快捷直达"
+                                    >
+                                      {entry.subLinks.map((sub) => {
+                                        const subActive = isSubLinkActive(
+                                          sub,
+                                          location.pathname,
+                                          location.search,
+                                        )
+                                        return (
+                                          <button
+                                            key={sub.id}
+                                            type="button"
+                                            data-glass-pick=""
+                                            onClick={() => handleLauncherNavigate(sub.to)}
+                                            className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] ${
+                                              subActive
+                                                ? isDark
+                                                  ? 'border-sky-300/80 bg-sky-400/30 text-white'
+                                                  : 'border-red-500/60 bg-red-600 text-white group-data-[glass-tone=dark]/glass:border-amber-200/80 group-data-[glass-tone=dark]/glass:bg-amber-200/90 group-data-[glass-tone=dark]/glass:text-neutral-950'
+                                                : 'border-black/10 bg-black/[0.05] text-neutral-800 hover:bg-black/10 group-data-[glass-tone=dark]/glass:border-white/16 group-data-[glass-tone=dark]/glass:bg-white/10 group-data-[glass-tone=dark]/glass:text-white/90 group-data-[glass-tone=dark]/glass:hover:bg-white/20 dark:border-white/14 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/18'
+                                            }`}
+                                          >
+                                            {sub.shortLabel}
+                                          </button>
+                                        )
+                                      })}
+                                    </div>
+                                  </div>
+                                )
+                              }
+
+                              return (
+                                <button
+                                  key={entry.id}
+                                  type="button"
+                                  data-glass-pick=""
+                                  onClick={() => {
+                                    if (entry.actionId) {
+                                      triggerNavAction(entry.actionId)
+                                    } else if (entry.to) {
+                                      handleLauncherNavigate(entry.to)
+                                    }
+                                  }}
+                                  className={`flex cursor-pointer items-start gap-2.5 rounded-2xl border p-2.5 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${cardSurfaceClass}`}
+                                >
+                                  <span
+                                    aria-hidden
+                                    className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl ${getNavIconTint(entry.icon)}`}
+                                  >
+                                    {renderNavIcon(entry.icon, 'size-4')}
+                                  </span>
+                                  <span className="min-w-0 flex-1">
+                                    <span className="flex items-center justify-between gap-1.5">
+                                      <span className="truncate text-[13px] font-semibold">
+                                        {entry.title}
+                                      </span>
+                                      {dynamicBadgeText && (
+                                        <span
+                                          className={`lg-num shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${badgeClass}`}
+                                        >
+                                          {dynamicBadgeText}
+                                        </span>
+                                      )}
+                                    </span>
+                                    <span className={`mt-0.5 block line-clamp-2 ${descClass}`}>
+                                      {entry.description}
+                                    </span>
+                                  </span>
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </section>
+                      )
+                    })}
                   </div>
-                </div>
+                </GlassPopoverContent>
+              </GlassPopover>
+            </div>
 
-                <GlassDialogFooter>
-                  <GlassDialogClose disabled={importingPack}>关闭</GlassDialogClose>
-                </GlassDialogFooter>
-              </GlassDialogContent>
-            </GlassDialog>
+            {/* 玻璃块 3：系统双图标共享胶囊 [ 系统菜单 | 主题切换 ] */}
+            <GlassMenu tempo="quick">
+              <GlassButtonGroup
+                size="lg"
+                material="clear"
+                tint={0.24}
+                aria-label="系统菜单与主题外观"
+                className="border-white/20 bg-white/15 text-white data-[glass-tone=dark]:text-white"
+              >
+                <GlassMenuTrigger asChild>
+                  <GlassButtonGroupItem
+                    aria-label="打开系统菜单（离线图包与存档备份）"
+                    title="系统菜单：离线图包与缓存 / 存档备份"
+                    className="!w-8 !min-w-8 !px-0 text-white hover:bg-white/12 sm:!w-10 sm:!min-w-10"
+                  >
+                    <SlidersHorizontal />
+                  </GlassButtonGroupItem>
+                </GlassMenuTrigger>
 
-            <GlassButton
-              size="lg"
-              tint={0.24}
-              aria-label={isDark ? '切换到浅色经典红白机身' : '切换到夜间黑曜石机身'}
-              className="w-12 !px-0 text-white"
-              onClick={() => toggleTheme()}
-            >
-              {isDark ? <Sun /> : <Moon />}
-            </GlassButton>
+                <GlassButtonGroupSeparator />
+
+                <GlassButtonGroupItem
+                  aria-label={isDark ? '切换到浅色经典红白机身' : '切换到夜间黑曜石机身'}
+                  title={isDark ? '切换到浅色经典红白机身' : '切换到夜间黑曜石机身'}
+                  className="!w-8 !min-w-8 !px-0 text-white hover:bg-white/12 sm:!w-10 sm:!min-w-10"
+                  onClick={() => toggleTheme()}
+                >
+                  {isDark ? <Sun /> : <Moon />}
+                </GlassButtonGroupItem>
+              </GlassButtonGroup>
+
+              <GlassMenuContent align="end" side="bottom" className="min-w-56">
+                <GlassMenuGroup>
+                  <GlassMenuLabel>系统与本地存储</GlassMenuLabel>
+                  <GlassMenuItem onSelect={() => setCacheOpen(true)}>
+                    <Database />
+                    <span>离线图包与缓存管理</span>
+                  </GlassMenuItem>
+                  <GlassMenuItem onSelect={() => setBackupOpen(true)}>
+                    <ArchiveRestore />
+                    <span>全站存档备份与恢复</span>
+                  </GlassMenuItem>
+                </GlassMenuGroup>
+                <GlassMenuSeparator />
+                <GlassMenuItem onSelect={() => openNatureMatrix()}>
+                  <Grid3x3 />
+                  <span>性格与薄荷 5×5 矩阵</span>
+                </GlassMenuItem>
+              </GlassMenuContent>
+            </GlassMenu>
           </div>
         </header>
 
@@ -1254,6 +1453,232 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           </footer>
         </main>
       </div>
+
+      {/* 离线图片包与本地缓存受控弹窗（保留 OPEN_MEDIA_DIALOG_EVENT 兼容；已移除冗余夜间开关） */}
+      <GlassDialog open={cacheOpen} onOpenChange={setCacheOpen} dismissible={!importingPack}>
+        <GlassDialogContent
+          tint={isDark ? 0.84 : 0.92}
+          optics={dialogOptics}
+          className={isDark ? 'text-white' : 'text-neutral-900'}
+        >
+          <GlassDialogTitle className="text-neutral-900 dark:text-white">
+            离线图片包与本地缓存
+          </GlassDialogTitle>
+          <GlassDialogDescription className="text-neutral-600 dark:text-slate-300">
+            命中本地图包零延迟离线加载，缺失项自动走在线加载，互不影响。
+          </GlassDialogDescription>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".zip,application/zip"
+            className="sr-only"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={(e) => void handleFileChange(e)}
+          />
+
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto py-1">
+            {/* 区块 1：离线图片导入包 */}
+            <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <FolderArchive className="size-4 text-sky-600 dark:text-sky-400" />
+                  离线图片导入包
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {packStats?.hasPack && packStats.lastManifest?.includesForms && (
+                    <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
+                      已含全形态立绘
+                    </span>
+                  )}
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                      packStats?.hasPack
+                        ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200'
+                        : 'bg-neutral-200 text-neutral-800 dark:bg-white/12 dark:text-slate-200'
+                    }`}
+                  >
+                    {cacheLoading ? '检测中…' : packStats?.hasPack ? '已就绪' : '未导入'}
+                  </span>
+                </div>
+              </div>
+
+              {packStats?.hasPack ? (
+                <div className="flex flex-col gap-1 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-neutral-600 dark:text-slate-300">图包名称</span>
+                    <span className="truncate font-medium">
+                      {packStats.packName || '离线图片包'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-neutral-600 dark:text-slate-300">已导入数量</span>
+                    <span className="lg-num font-semibold">
+                      {packStats.fileCount} 张
+                      {variantCountSummary ? ` · ${variantCountSummary}` : ''}
+                    </span>
+                  </div>
+                  {packStats.lastManifest?.includesForms && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-neutral-600 dark:text-slate-300">多形态立绘</span>
+                      <span className="lg-num font-medium text-sky-800 dark:text-sky-300">
+                        {packStats.lastManifest.formMediaIdsCount ?? 0} 种形态 ·{' '}
+                        {packStats.lastManifest.formFileCount ?? 0} 张图
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-neutral-600 dark:text-slate-300">占用空间</span>
+                    <span className="lg-num font-semibold">
+                      {formatBytes(packStats.totalBytes)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-neutral-600 dark:text-slate-300">导入时间</span>
+                    <span className="lg-num text-neutral-700 dark:text-slate-200">
+                      {formatImportedAt(packStats.importedAt)}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs leading-relaxed text-neutral-600 dark:text-slate-300">
+                  导入全世代 .zip 图片包后，浏览图鉴与 7 标签详情页将直接读取本地资源，无需反复联网。
+                </p>
+              )}
+
+              {/* 实时导入进度条 */}
+              {importProgress && importProgress.phase !== 'idle' && (
+                <div className="flex flex-col gap-1.5 rounded-xl border border-neutral-200 bg-neutral-100/90 p-2.5 text-xs text-neutral-800 dark:border-white/10 dark:bg-white/[0.05] dark:text-slate-100">
+                  <div className="flex items-center justify-between gap-2 font-medium">
+                    <span>{getPhaseLabel(importProgress.phase)}</span>
+                    <span className="lg-num">{progressPercent}%</span>
+                  </div>
+                  <div
+                    className="h-2 w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-white/12"
+                    role="progressbar"
+                    aria-label="离线图片包导入进度"
+                    aria-valuenow={progressPercent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                  >
+                    <div
+                      className={`h-full rounded-full ${
+                        importProgress.phase === 'error'
+                          ? 'bg-rose-500'
+                          : importProgress.phase === 'done'
+                            ? 'bg-emerald-500'
+                            : 'bg-sky-500'
+                      }`}
+                      style={{
+                        width: `${Math.max(
+                          importProgress.phase === 'uploading' ||
+                            importProgress.phase === 'scanning'
+                            ? 12
+                            : 0,
+                          progressPercent,
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="lg-num flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-neutral-600 dark:text-slate-300">
+                    <span>
+                      已导入 {importProgress.imported}
+                      {importProgress.total > 0 ? ` / ${importProgress.total}` : ''} · 跳过{' '}
+                      {importProgress.skipped}
+                    </span>
+                    <span>{formatBytes(importProgress.bytesWritten)}</span>
+                  </div>
+                  {importProgress.error && (
+                    <p className="text-[11px] text-rose-600 dark:text-rose-400">
+                      {importProgress.error}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  disabled={importingPack || removingPack}
+                  className="bg-sky-600 text-white"
+                  icon={<Upload />}
+                  iconPosition="start"
+                  onClick={() => void handleImportClick()}
+                >
+                  {importingPack ? '导入中…' : '一键导入图片包'}
+                </GlassButton>
+                {packStats?.hasPack && (
+                  <GlassButton
+                    size="md"
+                    material="tinted"
+                    disabled={importingPack || removingPack}
+                    className="border border-neutral-300 bg-white text-neutral-900 dark:border-white/15 dark:bg-slate-700 dark:text-white"
+                    icon={<Trash2 />}
+                    iconPosition="start"
+                    onClick={() => void handleRemovePack()}
+                  >
+                    {removingPack ? '移除中…' : '移除离线包'}
+                  </GlassButton>
+                )}
+              </div>
+            </section>
+
+            {/* 区块 2：在线按需缓存 */}
+            <section className="flex flex-col gap-2 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold">在线按需缓存</span>
+                <span className="text-[11px] text-neutral-600 dark:text-slate-300">
+                  {cacheStats?.source === 'proxy'
+                    ? '本地磁盘代理'
+                    : cacheStats?.source === 'browser'
+                      ? '浏览器 Cache Storage'
+                      : '按需缓存'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-neutral-600 dark:text-slate-300">已缓存文件</span>
+                <span className="lg-num font-semibold">
+                  {cacheLoading ? '读取中…' : `${cacheStats?.fileCount ?? 0} 个`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="text-neutral-600 dark:text-slate-300">占用空间</span>
+                <span className="lg-num font-semibold">
+                  {cacheLoading ? '计算中…' : formatBytes(cacheStats?.totalBytes ?? 0)}
+                </span>
+              </div>
+              {cacheStats?.cacheDir && (
+                <p className="break-all text-[11px] text-neutral-500 dark:text-slate-400">
+                  目录：{cacheStats.cacheDir}
+                </p>
+              )}
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <span className="text-[11px] text-neutral-600 dark:text-slate-300">
+                  仅清理在线缓存，不影响离线图片包
+                </span>
+                <GlassButton
+                  size="md"
+                  material="tinted"
+                  disabled={importingPack || clearingCache}
+                  className="border border-neutral-300 bg-white text-neutral-900 dark:border-white/15 dark:bg-slate-700 dark:text-white"
+                  onClick={() => void handleClearCache()}
+                >
+                  {clearingCache ? '清空中…' : '清空在线缓存'}
+                </GlassButton>
+              </div>
+            </section>
+          </div>
+
+          <GlassDialogFooter>
+            <GlassDialogClose disabled={importingPack}>关闭</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* 全站存档一键备份与恢复受控弹窗 */}
+      <BackupRestoreDialog open={backupOpen} onOpenChange={setBackupOpen} />
 
       {/* 全应用唯一通知挂载点 */}
       <GlassToaster

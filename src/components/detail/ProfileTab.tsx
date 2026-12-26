@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import {
   ChevronRight,
   ExternalLink,
@@ -9,6 +10,7 @@ import {
   ShieldCheck,
   Sparkles,
   Tag,
+  Target,
 } from 'lucide-react'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { loadAbilitiesMap } from '@/lib/dataLoader'
@@ -144,6 +146,9 @@ export function ProfileTab({
   const refHumanHeightPercent = getHeightBarPercent(1.7)
   const refHumanWeightPercent = getWeightBarPercent(60)
   const archiveDate = detail.archiveDate || '2026-09-27'
+  const catchSimUrl = isDefaultForm
+    ? `/catch?pokemon=${detail.id}`
+    : `/catch?pokemon=${detail.id}&form=${encodeURIComponent(activeForm.key)}`
 
   return (
     <div className="flex flex-col gap-5">
@@ -434,7 +439,19 @@ export function ProfileTab({
             key={item.label}
             className="flex flex-col gap-1 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-3.5"
           >
-            <span className="text-xs text-[var(--dex-text-muted)]">{item.label}</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-[var(--dex-text-muted)]">{item.label}</span>
+              {item.label === '捕获率' && (
+                <Link
+                  to={catchSimUrl}
+                  aria-label={`前往捕获率模拟器测算 ${detail.nameZh}`}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-300/80 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800 transition-colors hover:border-sky-500 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-500/45 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:border-sky-400 dark:hover:bg-sky-900/60"
+                >
+                  <Target className="size-3" />
+                  测捕获率
+                </Link>
+              )}
+            </div>
             <span className="text-sm font-semibold text-[var(--dex-text)]">{item.value}</span>
           </div>
         ))}

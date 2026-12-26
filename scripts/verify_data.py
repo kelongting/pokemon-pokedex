@@ -719,6 +719,177 @@ def main() -> int:
         f"总索引特性按形态严格解耦: 喷火龙={idx_by_id[6]['abilitiesDetail']}, 六尾={idx_by_id[37]['abilitiesDetail']}",
     )
 
+    # 7. 校验 public/data/natures.json（25 性格 / 21 薄荷 / 5×5 唯一覆盖 / 口味与双向引用）
+    print("-" * 68)
+    print("性格与薄荷矩阵 (natures.json) 校验:")
+    natures_path = DATA_DIR / "natures.json"
+    if not natures_path.exists():
+        errors.append("缺少 public/data/natures.json")
+        print("  [FAIL] 缺少 public/data/natures.json")
+    else:
+        natures_data = json.loads(natures_path.read_text(encoding="utf-8"))
+        nat_junk = scan_junk(natures_data, "natures")
+        _assert(len(nat_junk) == 0, f"natures.json 无模板残渣, 命中={nat_junk[:5]}")
+
+        expected_stats = ["atk", "def", "spa", "spd", "spe"]
+        stat_order = natures_data.get("statOrder")
+        mint_note = natures_data.get("mintNote")
+        flavors = natures_data.get("flavors") or []
+        natures_list = natures_data.get("natures") or []
+        mints_list = natures_data.get("mints") or []
+
+        _assert(
+            natures_data.get("version") == 1
+            and stat_order == expected_stats
+            and isinstance(mint_note, str) and len(mint_note.strip()) >= 10,
+            f"natures.json 顶层结构完整 (version={natures_data.get('version')}, statOrder={stat_order}, 体积={natures_path.stat().st_size / 1024:.2f} KB)",
+        )
+
+        # 5 种口味与混乱树果映射校验
+        expected_flavor_names = {"辣", "酸", "涩", "苦", "甜"}
+        flavor_by_stat: dict[str, dict] = {}
+        bad_flavors: list[str] = []
+        for fl in flavors:
+            st = fl.get("stat")
+            fn = fl.get("flavor")
+            cb = fl.get("confusedBerry")
+            be = fl.get("berryEn")
+            if st not in expected_stats or fn not in expected_flavor_names or not cb or not be:
+                bad_flavors.append(repr(fl))
+            else:
+                flavor_by_stat[st] = fl
+        _assert(
+            len(flavors) == 5
+            and set(flavor_by_stat.keys()) == set(expected_stats)
+            and {f["flavor"] for f in flavor_by_stat.values()} == expected_flavor_names
+            and len(bad_flavors) == 0,
+            f"natures.json 5 种口味与混乱树果全覆盖, 异常={bad_flavors[:5]}",
+        )
+
+        # 25 性格结构与 5×5 矩阵唯一覆盖校验
+        nat_ids: set[str] = set()
+        nat_zh_set: set[str] = set()
+        nat_en_set: set[str] = set()
+        nat_ja_set: set[str] = set()
+        neutral_natures: list[str] = []
+        non_neutral_pairs: list[tuple[str, str]] = []
+        bad_natures: list[str] = []
+        nature_by_zh: dict[str, dict] = {}
+
+        for nat in natures_list:
+            nid = nat.get("id")
+            nzh = nat.get("nameZh")
+            nen = nat.get("nameEn")
+            nja = nat.get("nameJa")
+            inc = nat.get("increasedStat")
+            dec = nat.get("decreasedStat")
+            is_neu = nat.get("isNeutral")
+            fav = nat.get("favoriteFlavor")
+            dis = nat.get("dislikedFlavor")
+            cberry = nat.get("confusedBerry")
+            mzh = nat.get("mintNameZh")
+
+            if not all(isinstance(x, str) and x.strip() for x in (nid, nzh, nen, nja, mzh)):
+                bad_natures.append(f"缺失基础字段: {nat!r}")
+                continue
+            if nid in nat_ids or nzh in nat_zh_set or nen in nat_en_set or nja in nat_ja_set:
+                bad_natures.append(f"重复名称/ID: {nzh}")
+            nat_ids.add(nid)
+            nat_zh_set.add(nzh)
+            nat_en_set.add(nen)
+            nat_ja_set.add(nja)
+            nature_by_zh[nzh] = nat
+
+            if is_neu is True:
+                neutral_natures.append(nzh)
+                if inc is not None or dec is not None or fav is not None or dis is not None or cberry is not None or mzh != "认真薄荷":
+                    bad_natures.append(f"中性性格字段异常: {nzh}")
+            elif is_neu is False:
+                if inc not in expected_stats or dec not in expected_stats or inc == dec:
+                    bad_natures.append(f"修正性格增减项非法: {nzh} ({inc}/{dec})")
+                else:
+                    non_neutral_pairs.append((inc, dec))
+                    exp_fav = flavor_by_stat.get(inc, {}).get("flavor")
+                    exp_dis = flavor_by_stat.get(dec, {}).get("flavor")
+                    exp_cb = flavor_by_stat.get(dec, {}).get("confusedBerry")
+                    if fav != exp_fav or dis != exp_dis or cberry != exp_cb:
+                        bad_natures.append(f"口味/混乱果不匹配: {nzh} ({fav}/{dis}/{cberry})")
+            else:
+                bad_natures.append(f"isNeutral 非布尔: {nzh}")
+
+        expected_20_pairs = {(u, d) for u in expected_stats for d in expected_stats if u != d}
+        _assert(
+            len(natures_list) == 25
+            and len(neutral_natures) == 5
+            and len(non_neutral_pairs) == 20
+            and len(set(non_neutral_pairs)) == 20
+            and set(non_neutral_pairs) == expected_20_pairs
+            and len(bad_natures) == 0,
+            f"natures.json 25 性格结构与 5×5 矩阵唯一覆盖 (中性={len(neutral_natures)}, 修正={len(non_neutral_pairs)}), 异常={bad_natures[:5]}",
+        )
+
+        # 21 薄荷结构与双向引用校验
+        mint_zh_set: set[str] = set()
+        mint_pairs: list[tuple[str, str]] = []
+        neutral_mints: list[dict] = []
+        bad_mints: list[str] = []
+        mint_by_zh: dict[str, dict] = {}
+
+        for mt in mints_list:
+            mzh = mt.get("nameZh")
+            men = mt.get("nameEn")
+            mja = mt.get("nameJa")
+            mdesc = mt.get("description")
+            inc = mt.get("increasedStat")
+            dec = mt.get("decreasedStat")
+            corr = mt.get("correspondingNatures")
+
+            if not all(isinstance(x, str) and x.strip() for x in (mzh, men, mja, mdesc)):
+                bad_mints.append(f"缺失薄荷基础字段: {mt!r}")
+                continue
+            if mzh in mint_zh_set:
+                bad_mints.append(f"重复薄荷名: {mzh}")
+            mint_zh_set.add(mzh)
+            mint_by_zh[mzh] = mt
+
+            if not isinstance(corr, list) or not corr:
+                bad_mints.append(f"薄荷缺 correspondingNatures: {mzh}")
+                continue
+
+            if inc is None and dec is None:
+                neutral_mints.append(mt)
+                if mzh != "认真薄荷" or set(corr) != set(neutral_natures):
+                    bad_mints.append(f"中性薄荷覆盖异常: {mzh} -> {corr}")
+            elif inc in expected_stats and dec in expected_stats and inc != dec:
+                mint_pairs.append((inc, dec))
+                if len(corr) != 1 or corr[0] not in nature_by_zh:
+                    bad_mints.append(f"修正薄荷对应性格异常: {mzh} -> {corr}")
+                else:
+                    ref_nat = nature_by_zh[corr[0]]
+                    if ref_nat.get("increasedStat") != inc or ref_nat.get("decreasedStat") != dec:
+                        bad_mints.append(f"薄荷与性格修正项不一致: {mzh} vs {corr[0]}")
+            else:
+                bad_mints.append(f"薄荷增减项非法: {mzh} ({inc}/{dec})")
+
+        # 反向校验每个性格的 mintNameZh 都能回查到对应薄荷
+        bad_backref: list[str] = []
+        for nzh, nat in nature_by_zh.items():
+            mzh = nat.get("mintNameZh")
+            mt = mint_by_zh.get(mzh)
+            if not mt or nzh not in (mt.get("correspondingNatures") or []):
+                bad_backref.append(f"{nzh} -> {mzh}")
+
+        _assert(
+            len(mints_list) == 21
+            and len(neutral_mints) == 1
+            and len(mint_pairs) == 20
+            and len(set(mint_pairs)) == 20
+            and set(mint_pairs) == expected_20_pairs
+            and len(bad_mints) == 0
+            and len(bad_backref) == 0,
+            f"natures.json 21 薄荷结构与性格双向引用 100% 一致 (中性=1, 修正={len(mint_pairs)}), 异常={(bad_mints + bad_backref)[:5]}",
+        )
+
     print("=" * 68)
     if errors:
         print("校验结果: FAIL")

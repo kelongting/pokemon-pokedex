@@ -1,4 +1,9 @@
-import { normalizeZhKey } from '@/lib/dataLoader'
+import {
+  getPokemonAliasRecords,
+  getSpeciesSharedAliasRecords,
+} from '../data/pokemonAliases.ts'
+import { normalizeZhKey } from './dataLoader.ts'
+import { matchPinyinScore } from './pinyinMatch.ts'
 import type {
   PokemonAbilityGroup,
   PokemonBaseStats,
@@ -6,7 +11,7 @@ import type {
   PokemonIndexFormSummary,
   PokemonIndexItem,
   PokemonTypeZh,
-} from '@/types/pokemon'
+} from '../types/pokemon.ts'
 
 export type AbilityMatchScope = 'all' | 'normal' | 'hidden'
 
@@ -122,6 +127,28 @@ const EXTRA_TRAD_CHARS: Record<string, string> = {
   盜: '盗',
   偵: '侦',
   蠑: '蝾',
+  噴: '喷',
+  盤: '盘',
+  機: '机',
+  爐: '炉',
+  鎧: '铠',
+  鴉: '鸦',
+  劍: '剑',
+  謎: '谜',
+  擬: '拟',
+  衛: '卫',
+  雙: '双',
+  鐵: '铁',
+  鑽: '钻',
+  夢: '梦',
+  強: '强',
+  長: '长',
+  樂: '乐',
+  綠: '绿',
+  單: '单',
+  傳: '传',
+  調: '调',
+  殼: '壳',
 }
 
 const ENGLISH_FORM_PREFIX_ALIASES: Array<[RegExp, string]> = [
@@ -184,6 +211,9 @@ export function expandSearchQueryVariants(raw: string): string[] {
     const rest = base.slice(4)
     if (rest) {
       variants.add(`超级${rest}`)
+      if (/^[\u4e00-\u9fff]/.test(rest)) {
+        variants.add(`m${rest}`)
+      }
       // 支持 `mega charizard x` 匹配 `charizardmegax`
       const xyMatch = rest.match(/^([a-z]+)([xyz])$/)
       if (xyMatch) {
@@ -280,14 +310,17 @@ export function expandSearchQueryVariants(raw: string): string[] {
   return Array.from(variants)
 }
 
-/** 单段文本归一化包含匹配（适用于弹窗内筛选、对手搜索等） */
+/** 单段文本归一化包含匹配（适用于弹窗内筛选、对手搜索等；兼容 >=2 字母拼音首字母/全拼匹配） */
 export function matchTextNormalized(haystack: string | undefined | null, rawQuery: string): boolean {
-  if (!rawQuery.trim()) return true
+  const trimmed = rawQuery.trim()
+  if (!trimmed) return true
   if (!haystack) return false
   const normHay = normalizePokemonSearchText(haystack)
   if (!normHay) return false
-  const variants = expandSearchQueryVariants(rawQuery)
-  return variants.some((v) => normHay.includes(v))
+  const variants = expandSearchQueryVariants(trimmed)
+  if (variants.some((v) => normHay.includes(v))) return true
+  if (trimmed.length >= 2 && matchPinyinScore(trimmed, haystack) >= 65) return true
+  return false
 }
 
 /** 提取默认形态的普通/隐藏特性分组（兼容老数据结构回退） */
@@ -541,7 +574,9 @@ export function matchesAbilityOnForm(
   const matchOne = (name: string): boolean => {
     const n = normalizePokemonSearchText(name)
     if (!n) return false
-    return exact ? n === qNorm : n.includes(qNorm)
+    if (exact) return n === qNorm
+    if (n.includes(qNorm)) return true
+    return rawQuery.trim().length >= 2 && matchPinyinScore(rawQuery, name) >= 65
   }
 
   if (scope === 'all' || scope === 'normal') {
@@ -602,6 +637,12 @@ export function collectAbilityFormCounts(items: PokemonIndexItem[]): AbilityForm
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'zh-Hans-CN'))
 }
 
+interface IndexedAliasItem {
+  raw: string
+  norm: string
+  priority: number
+}
+
 interface FormSearchIndex {
   /** 仅该形态专属名称候选（含物种名+形态名组合、去除“的样子”变体） */
   formNames: string[]
@@ -611,6 +652,12 @@ interface FormSearchIndex {
   speciesZh: string
   speciesEn: string
   speciesJa: string
+  /** 物种级别名（默认形态含 'default' 专属别名；非默认形态仅继承物种共享别名） */
+  speciesAliases: IndexedAliasItem[]
+  /** 非默认形态专属别名（如“水熊”、“老喷X”、“洗衣机”、“黑马王”） */
+  formAliases: IndexedAliasItem[]
+  /** 形态专属特性原文（供拼音匹配） */
+  rawAbilities: string[]
   /** 形态专属特性归一化 */
   abilities: string[]
   /** 形态专属属性归一化 */
@@ -670,6 +717,24 @@ function getFormSearchIndex(entry: PokemonFormEntry): FormSearchIndex {
     pushName(`${entry.nameZh}${entry.species.defaultFormName}`)
   }
 
+  const mapAliases = (
+    records: ReadonlyArray<{ alias: string; priority?: number }>,
+  ): IndexedAliasItem[] =>
+    records
+      .map((r) => ({
+        raw: r.alias,
+        norm: normalizePokemonSearchText(r.alias),
+        priority: r.priority ?? 1,
+      }))
+      .filter((r) => Boolean(r.norm))
+
+  const speciesAliases = entry.isDefault
+    ? mapAliases(getPokemonAliasRecords(entry.id))
+    : mapAliases(getSpeciesSharedAliasRecords(entry.id))
+  const formAliases = entry.isDefault
+    ? []
+    : mapAliases(getPokemonAliasRecords(entry.id, entry.formKey))
+
   const formSlug = normalizePokemonSearchText(entry.slug)
   const idx: FormSearchIndex = {
     formNames: Array.from(formNamesSet),
@@ -677,6 +742,9 @@ function getFormSearchIndex(entry: PokemonFormEntry): FormSearchIndex {
     speciesZh,
     speciesEn,
     speciesJa,
+    speciesAliases,
+    formAliases,
+    rawAbilities: entry.allAbilities.filter(Boolean),
     abilities: entry.allAbilities.map(normalizePokemonSearchText).filter(Boolean),
     types: entry.types.map(normalizePokemonSearchText).filter(Boolean),
     regionalDexValues: Object.values(entry.species.regionalDex ?? {})
@@ -770,13 +838,48 @@ export function scoreFormSearchMatch(
       consider(entry.isDefault ? 22 : 27, false)
     }
 
+    // 2.5 中文社区俗称、外号与港台旧译名匹配
+    for (const sa of idx.speciesAliases) {
+      const prioOffset = (sa.priority - 1) * 0.2
+      if (sa.norm === v) {
+        consider((entry.isDefault ? 1.2 : 6.5) + prioOffset, false)
+      } else if (sa.norm.startsWith(v)) {
+        consider((entry.isDefault ? 10.5 : 15.5) + prioOffset, false)
+      } else if (v.length >= 2 && sa.norm.includes(v)) {
+        consider((entry.isDefault ? 23 : 28) + prioOffset, false)
+      }
+    }
+
+    if (!entry.isDefault && idx.formAliases.length > 0) {
+      const speciesAliasAlreadyMatches = idx.speciesAliases.some(
+        (sa) => sa.norm === v || sa.norm.startsWith(v) || (v.length >= 2 && sa.norm.includes(v)),
+      )
+      for (const fa of idx.formAliases) {
+        const prioOffset = (fa.priority - 1) * 0.2
+        if (fa.norm === v) {
+          consider(0.7 + prioOffset, true)
+        } else if (fa.norm.startsWith(v)) {
+          consider(
+            (speciesAliasAlreadyMatches ? 6.8 : 3.5) + prioOffset,
+            !speciesAliasAlreadyMatches,
+          )
+        } else if (v.length >= 2 && fa.norm.includes(v)) {
+          consider(
+            (speciesAliasAlreadyMatches ? 27.5 : 9) + prioOffset,
+            !speciesAliasAlreadyMatches,
+          )
+        }
+      }
+    }
+
     // 3. 非默认形态专属名称与英文 slug 匹配
     if (!entry.isDefault) {
       for (const fn of idx.formNames) {
         if (fn === v) {
           consider(0.5, true)
         } else if (fn.startsWith(v)) {
-          consider(3, true)
+          const isOnlySpeciesHit = idx.speciesZh.startsWith(v)
+          consider(isOnlySpeciesHit ? 14 : 3, !isOnlySpeciesHit)
         } else if (fn.includes(v)) {
           const isOnlySpeciesHit = idx.speciesZh.includes(v)
           consider(isOnlySpeciesHit ? 26 : 8, !isOnlySpeciesHit)
@@ -786,7 +889,8 @@ export function scoreFormSearchMatch(
         if (idx.formSlug === v) {
           consider(0.8, true)
         } else if (idx.formSlug.startsWith(v)) {
-          consider(5, true)
+          const isOnlySpeciesHit = idx.speciesEn.startsWith(v)
+          consider(isOnlySpeciesHit ? 14 : 5, !isOnlySpeciesHit)
         } else if (idx.formSlug.includes(v)) {
           const isOnlySpeciesHit = idx.speciesEn.includes(v)
           consider(isOnlySpeciesHit ? 26 : 11, !isOnlySpeciesHit)
@@ -824,6 +928,67 @@ export function scoreFormSearchMatch(
     // 6. 来源地区匹配（如“关都”“帕底亚”）
     if (includeRegion && idx.originRegion && idx.originRegion.includes(v)) {
       consider(entry.isDefault ? 36 : 42, false)
+    }
+  }
+
+  // 7. 拼音首字母与全拼匹配（仅在纯 ASCII 字母查询时触发，避免影响中文/日文/编号检索）
+  const speciesPy = matchPinyinScore(trimmed, entry.nameZh)
+  if (speciesPy >= 95) {
+    consider(entry.isDefault ? 1.8 : 6.8, false)
+  } else if (speciesPy >= 80) {
+    consider(entry.isDefault ? 11.5 : 16.5, false)
+  } else if (speciesPy >= 65) {
+    consider(entry.isDefault ? 13.5 : 18.5, false)
+  } else if (speciesPy >= 40) {
+    consider(entry.isDefault ? 24.5 : 29.5, false)
+  } else if (speciesPy >= 20) {
+    consider(entry.isDefault ? 35 : 41, false)
+  }
+
+  if (!entry.isDefault) {
+    const formDisplayPy = Math.max(
+      matchPinyinScore(trimmed, entry.displayName),
+      matchPinyinScore(trimmed, entry.formName),
+    )
+    if (formDisplayPy >= 65 && formDisplayPy > speciesPy) {
+      const specificFormPy = speciesPy < 65
+      if (formDisplayPy >= 95) {
+        consider(specificFormPy ? 2.2 : 6.6, specificFormPy)
+      } else if (formDisplayPy >= 80) {
+        consider(specificFormPy ? 6.2 : 16, specificFormPy)
+      } else {
+        consider(specificFormPy ? 12.5 : 18, specificFormPy)
+      }
+    }
+  }
+
+  // 别名拼音精确匹配（要求查询长度 >= 3 且首字母/全拼完全匹配，如 laoban / dilong / xyj / wbl）
+  const cleanAsciiLen = trimmed.replace(/[\s\-_'’·・.]+/g, '').length
+  if (cleanAsciiLen >= 3) {
+    for (const sa of idx.speciesAliases) {
+      if (matchPinyinScore(trimmed, sa.raw) >= 95) {
+        const prioOffset = (sa.priority - 1) * 0.2
+        consider((entry.isDefault ? 3.8 : 8.5) + prioOffset, false)
+      }
+    }
+    if (!entry.isDefault) {
+      for (const fa of idx.formAliases) {
+        if (matchPinyinScore(trimmed, fa.raw) >= 95) {
+          const prioOffset = (fa.priority - 1) * 0.2
+          consider(2.5 + prioOffset, true)
+        }
+      }
+    }
+  }
+
+  if (includeAbility && cleanAsciiLen >= 2) {
+    for (const ab of idx.rawAbilities) {
+      const abPy = matchPinyinScore(trimmed, ab)
+      if (abPy >= 95) {
+        consider(entry.isDefault ? 20.5 : 21.5, false)
+      } else if (abPy >= 80) {
+        consider(entry.isDefault ? 33.5 : 34.5, false)
+      }
     }
   }
 

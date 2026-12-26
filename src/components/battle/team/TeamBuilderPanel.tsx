@@ -1184,6 +1184,7 @@ export function TeamBuilderPanel({
         open={shareOpen}
         team={activeTeam}
         rosterMap={rosterMap}
+        movesMap={movesMap}
         onClose={() => setShareOpen(false)}
         onImportTeam={(name, members) => {
           createTeam(name, members, null)

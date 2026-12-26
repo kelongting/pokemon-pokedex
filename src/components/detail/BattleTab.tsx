@@ -1,10 +1,44 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Backpack, Crosshair, Shield, SlidersHorizontal, Swords, Trophy } from 'lucide-react'
-import { GlassButton, GlassCounter, GlassTabs } from '@/components/liquid-glass'
+import {
+  AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Backpack,
+  Crosshair,
+  Grid3x3,
+  Leaf,
+  Shield,
+  ShieldCheck,
+  SlidersHorizontal,
+  Swords,
+  Trophy,
+} from 'lucide-react'
+import { GlassButton, GlassCounter } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { RangeSlider } from '@/components/liquid-glass-safe-controls'
+import {
+  NatureMatrixDialog,
+  useHasNatureDialogProvider,
+  useNatureDialog,
+} from '@/components/NatureMatrixDialog'
 import { TypeBadge } from '@/components/TypeBadge'
+import {
+  COMMON_NATURE_PRESETS,
+  DEFAULT_NATURE_NAME,
+  calcHpStat,
+  calcOtherStat,
+  formatNatureEffectLabel,
+  formatNatureShortTag,
+  getCachedNaturesDataset,
+  getConfusedBerryHint,
+  getFallbackNaturesDataset,
+  getMintForNature,
+  getNatureByName,
+  getNatureMultiplier,
+  loadNaturesDataset,
+  type NaturesDataset,
+} from '@/lib/natures'
 import { ALL_TYPES, getEffectivenessStyle } from '@/lib/typeColors'
 import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
@@ -12,8 +46,6 @@ interface BattleTabProps {
   detail: PokemonDetail
   activeForm: PokemonFormProfile
 }
-
-type NatureMode = '0.9' | '1.0' | '1.1'
 
 const STAT_META = [
   { key: 'hp', label: 'HP', color: '#22c55e' },
@@ -23,22 +55,6 @@ const STAT_META = [
   { key: 'spd', label: '特防', color: '#8b5cf6' },
   { key: 'spe', label: '速度', color: '#ec4899' },
 ] as const
-
-function calcHp(base: number, iv: number, ev: number, level: number): number {
-  if (base <= 1) return 1
-  return Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100) + level + 10
-}
-
-function calcOtherStat(
-  base: number,
-  iv: number,
-  ev: number,
-  level: number,
-  nature: number,
-): number {
-  const raw = Math.floor(((2 * base + iv + Math.floor(ev / 4)) * level) / 100) + 5
-  return Math.floor(raw * nature)
-}
 
 function getStatBarColor(value: number): string {
   if (value >= 130) return '#059669'
@@ -140,14 +156,72 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
     effSets,
   ])
 
+  const { openNatureMatrix } = useNatureDialog()
+  const hasNatureProvider = useHasNatureDialogProvider()
+  const [fallbackDialogOpen, setFallbackDialogOpen] = useState(false)
+
+  const [naturesDataset, setNaturesDataset] = useState<NaturesDataset>(
+    () => getCachedNaturesDataset() ?? getFallbackNaturesDataset(),
+  )
   const [level, setLevel] = useState(50)
   const [iv, setIv] = useState(31)
   const [ev, setEv] = useState(0)
-  const [nature, setNature] = useState<NatureMode>('1.0')
+  const [selectedNatureName, setSelectedNatureName] = useState<string>(DEFAULT_NATURE_NAME)
+
+  useEffect(() => {
+    let cancelled = false
+    void loadNaturesDataset()
+      .then((loaded) => {
+        if (!cancelled) setNaturesDataset(loaded)
+      })
+      .catch(() => {
+        // 离线兜底数据已与 natures.json 保持一致
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const activeStats = statsSets[Number(statSetIdx)] ?? statsSets[0]
   const activeEff = effSets[Number(effSetIdx)] ?? effSets[0]
-  const natureMultiplier = Number(nature)
+
+  const activeNature = useMemo(
+    () =>
+      getNatureByName(selectedNatureName, naturesDataset) ??
+      getNatureByName(DEFAULT_NATURE_NAME, naturesDataset) ??
+      naturesDataset.natures[0],
+    [selectedNatureName, naturesDataset],
+  )
+
+  const activeMint = useMemo(
+    () => getMintForNature(activeNature, naturesDataset),
+    [activeNature, naturesDataset],
+  )
+
+  const berryHint = useMemo(
+    () => getConfusedBerryHint(activeNature, naturesDataset),
+    [activeNature, naturesDataset],
+  )
+
+  const natureSelectOptions = useMemo(
+    () =>
+      naturesDataset.natures.map((n) => ({
+        value: n.nameZh,
+        label: `${n.nameZh}（${formatNatureShortTag(n)}）`,
+      })),
+    [naturesDataset],
+  )
+
+  const handleOpenNatureMatrix = () => {
+    if (hasNatureProvider) {
+      openNatureMatrix({
+        selectedNature: activeNature.nameZh,
+        onSelectNature: setSelectedNatureName,
+      })
+    } else {
+      setFallbackDialogOpen(true)
+    }
+  }
 
   const statTotal =
     activeStats.total ||
@@ -197,6 +271,9 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
                 follow
                 className="font-bold text-[var(--dex-text)]"
               />
+              {' · '}性格：
+              <strong className="text-[var(--dex-text)]">{activeNature.nameZh}</strong>
+              <span>（{formatNatureShortTag(activeNature)}）</span>
             </p>
           </div>
 
@@ -220,17 +297,50 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
           {STAT_META.map((meta) => {
             const baseVal = activeStats[meta.key] ?? 0
             const barPercent = Math.min(100, Math.round((baseVal / 255) * 100))
+            const mult = getNatureMultiplier(activeNature, meta.key, naturesDataset)
+            const isBoosted = mult > 1
+            const isReduced = mult < 1
             const computed =
               meta.key === 'hp'
-                ? calcHp(baseVal, iv, ev, level)
-                : calcOtherStat(baseVal, iv, ev, level, natureMultiplier)
+                ? calcHpStat(baseVal, iv, ev, level)
+                : calcOtherStat(baseVal, iv, ev, level, mult)
 
             return (
               <div
                 key={meta.key}
-                className="grid grid-cols-[3.25rem_2.75rem_minmax(0,1fr)_4.5rem] items-center gap-2.5 sm:grid-cols-[4rem_3rem_minmax(0,1fr)_6.5rem]"
+                className="grid grid-cols-[5rem_2.5rem_minmax(0,1fr)_5.25rem] items-center gap-2 sm:grid-cols-[6.5rem_3rem_minmax(0,1fr)_7rem]"
               >
-                <span className="text-xs font-semibold text-[var(--dex-text)]">{meta.label}</span>
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--dex-text)]">
+                  <span
+                    className={
+                      isBoosted
+                        ? 'text-rose-600 dark:text-rose-400'
+                        : isReduced
+                          ? 'text-sky-600 dark:text-sky-400'
+                          : ''
+                    }
+                  >
+                    {meta.label}
+                  </span>
+                  {isBoosted && (
+                    <span
+                      title="性格提升 +10%"
+                      className="inline-flex items-center gap-0.5 rounded-full bg-rose-100 px-1.5 py-0 text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-200"
+                    >
+                      <ArrowUp className="size-2.5 stroke-[2.75]" />
+                      <span className="hidden sm:inline">+10%</span>
+                    </span>
+                  )}
+                  {isReduced && (
+                    <span
+                      title="性格降低 -10%"
+                      className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 px-1.5 py-0 text-[10px] font-bold text-sky-700 dark:bg-sky-500/20 dark:text-sky-200"
+                    >
+                      <ArrowDown className="size-2.5 stroke-[2.75]" />
+                      <span className="hidden sm:inline">-10%</span>
+                    </span>
+                  )}
+                </span>
                 <span className="lg-num text-right text-sm font-bold text-[var(--dex-text)]">
                   {baseVal}
                 </span>
@@ -245,7 +355,17 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
                 </div>
                 <span className="lg-num text-right text-xs font-semibold text-[var(--dex-text-muted)]">
                   Lv.{level} 约{' '}
-                  <strong className="text-[var(--dex-text)]">{computed}</strong>
+                  <strong
+                    className={
+                      isBoosted
+                        ? 'text-rose-600 dark:text-rose-300'
+                        : isReduced
+                          ? 'text-sky-600 dark:text-sky-300'
+                          : 'text-[var(--dex-text)]'
+                    }
+                  >
+                    {computed}
+                  </strong>
                 </span>
               </div>
             )
@@ -258,31 +378,114 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
         </div>
       </section>
 
-      {/* 动态能力值估算器（safe-controls RangeSlider） */}
-      <section className="flex flex-col gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* 动态能力值估算器（25 真实性格 + safe-controls RangeSlider） */}
+      <section className="flex flex-col gap-3.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="size-4 text-[var(--dex-text-muted)]" />
             <h3 className="text-sm font-bold text-[var(--dex-text)]">
               实数能力值实时估算
             </h3>
+            <span className="rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+              {activeNature.nameZh} · {formatNatureEffectLabel(activeNature)}
+            </span>
           </div>
 
-          <GlassTabs<NatureMode>
-            aria-label="性格修正倍率"
+          <GlassButton
             size="sm"
-            value={nature}
-            onValueChange={setNature}
-            options={[
-              { value: '0.9', label: '不利 0.9×' },
-              { value: '1.0', label: '正常 1.0×' },
-              { value: '1.1', label: '有利 1.1×' },
-            ]}
-          />
+            icon={<Grid3x3 />}
+            iconPosition="start"
+            onClick={handleOpenNatureMatrix}
+          >
+            5×5 性格与薄荷矩阵
+          </GlassButton>
+        </div>
+
+        {/* 真实 25 性格选择与常用实战预设 */}
+        <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40 p-3">
+          <div className="flex flex-col gap-2.5 lg:flex-row lg:items-end lg:justify-between">
+            <div className="flex flex-col gap-1.5">
+              <span className="text-xs font-semibold text-[var(--dex-text)]">
+                常用实战性格快捷切换
+              </span>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="常用实战性格预设">
+                {COMMON_NATURE_PRESETS.map((preset) => {
+                  const isActive = activeNature.nameZh === preset.nameZh
+                  return (
+                    <button
+                      key={preset.nameZh}
+                      type="button"
+                      onClick={() => setSelectedNatureName(preset.nameZh)}
+                      aria-pressed={isActive}
+                      title={`${preset.nameZh}（${preset.shortLabel} · ${preset.role}）`}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                        isActive
+                          ? 'border-sky-500 bg-sky-500 text-white shadow-xs dark:border-sky-400 dark:bg-sky-500/85 dark:text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-sky-400 hover:bg-sky-50/70 dark:hover:border-sky-400/60 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      <span>{preset.nameZh}</span>
+                      <span
+                        className={`text-[10px] font-medium ${
+                          isActive ? 'text-white/90' : 'text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        {preset.shortLabel}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <GlassSelect
+              label="全部 25 种性格"
+              value={activeNature.nameZh}
+              onValueChange={(val) => {
+                if (val !== null) setSelectedNatureName(val)
+              }}
+              options={natureSelectOptions}
+              className="w-full shrink-0 lg:w-64"
+            />
+          </div>
+
+          {/* 一行精炼提示：对应薄荷 + 混乱树果预警 */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dex-border)]/80 pt-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
+                <Leaf className="size-3.5 shrink-0" />
+                <span>
+                  对应薄荷：<strong>{activeNature.mintNameZh}</strong>
+                  {activeMint ? `（${activeMint.nameEn}）` : ''}
+                  {activeNature.isNeutral ? ' · 5 种中性通用' : ''}
+                </span>
+              </span>
+
+              {berryHint.isNeutral ? (
+                <span className="inline-flex items-center gap-1 text-[var(--dex-text-muted)]">
+                  <ShieldCheck className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                  <span>{berryHint.shortAlert}</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300">
+                  <AlertTriangle className="size-3.5 shrink-0" />
+                  <span>{berryHint.shortAlert}</span>
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleOpenNatureMatrix}
+              className="cursor-pointer text-[11px] font-semibold text-sky-700 underline decoration-sky-400/60 underline-offset-2 hover:text-sky-600 dark:text-sky-300 dark:hover:text-sky-200"
+            >
+              反查 5×5 矩阵
+            </button>
+          </div>
         </div>
 
         <p className="text-xs text-[var(--dex-text-muted)]">
-          使用标准官方公式估算（HP 不受性格修正影响，脱壳忍者等 HP 种族值 1 固定为 1）。
+          使用标准官方公式估算（HP 永远保持 1.0× 不受性格修正影响，脱壳忍者等 HP 种族值 1 固定为 1）。
         </p>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -540,6 +743,15 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
           </div>
         )}
       </section>
+
+      {!hasNatureProvider && (
+        <NatureMatrixDialog
+          open={fallbackDialogOpen}
+          onOpenChange={setFallbackDialogOpen}
+          selectedNature={activeNature.nameZh}
+          onSelectNature={setSelectedNatureName}
+        />
+      )}
     </div>
   )
 }
