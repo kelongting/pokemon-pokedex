@@ -821,7 +821,7 @@ function getMoveByIdMap(movesMap: ReadonlyMap<string, MoveDictLike>): Map<number
   return cached
 }
 
-function getOrBuildLearnsetReverseIndex(
+export function getOrBuildLearnsetReverseIndex(
   learnsetData: MoveLearnsetLike,
 ): LearnsetReverseIndex {
   let cached = learnsetIndexCache.get(learnsetData)
@@ -870,7 +870,7 @@ function easeFromMask(mask: number): number {
   return score
 }
 
-function resolveFormIndex(entry: BattleRosterEntry, formKeys: readonly string[]): number {
+export function resolveFormIndex(entry: BattleRosterEntry, formKeys: readonly string[]): number {
   if (entry.formKey === 'default' || entry.isDefault) return 0
   const idx = formKeys.indexOf(entry.formKey)
   return idx >= 0 ? idx : 0
@@ -878,7 +878,7 @@ function resolveFormIndex(entry: BattleRosterEntry, formKeys: readonly string[])
 
 const SPECIAL_BATTLE_FORM_KINDS = new Set<string>(['mega', 'gmax', 'primal'])
 
-function isSpecialBattleForm(entry: BattleRosterEntry): boolean {
+export function isSpecialBattleForm(entry: BattleRosterEntry): boolean {
   return SPECIAL_BATTLE_FORM_KINDS.has(entry.formKind)
 }
 
@@ -1027,17 +1027,17 @@ function lookupTopCounterMoves(
 
 const LEGENDARY_TAGS = new Set<string>(['传说的宝可梦', '幻之宝可梦'])
 
-function isLegendaryEntry(entry: BattleRosterEntry): boolean {
+export function isLegendaryEntry(entry: BattleRosterEntry): boolean {
   return entry.tags.some((t) => LEGENDARY_TAGS.has(t))
 }
 
-interface IncomingThreat {
+export interface IncomingThreat {
   type: PokemonTypeZh
   stabFactor: number
   source: CounterRecommendation['worstIncomingSource']
 }
 
-function buildIncomingThreats(
+export function buildIncomingThreats(
   target: CounterTargetSpec,
   era: TypeChartEra,
 ): IncomingThreat[] {
@@ -1230,7 +1230,7 @@ function scoreOffenseMultiplier(mult: number, isStab: boolean): number {
   return score
 }
 
-function evaluateCounterCore(
+export function evaluateCounterCore(
   entry: BattleRosterEntry,
   targetDefendTypes: readonly PokemonTypeZh[],
   targetAbilityRule: AbilityDefenseModifier | null,
@@ -1628,7 +1628,8 @@ export function analyzeOffensiveCoverage(
   const specialMoves = options.specialMoves
 
   const activeTypes = ERA_ACTIVE_TYPES[era]
-  const normalizedAttacks = normalizeUniqueTypes(attackTypes, era).slice(0, 4)
+  const maxAttackTypes = options.maxAttackTypes ?? 4
+  const normalizedAttacks = normalizeUniqueTypes(attackTypes, era).slice(0, maxAttackTypes)
 
   const seenKeys = new Set<string>()
   const pool: BattleRosterEntry[] = []

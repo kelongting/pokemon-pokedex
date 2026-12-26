@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Check, ChevronDown, GitCompareArrows, Sparkles, Zap } from 'lucide-react'
+import { Check, ChevronDown, GitCompareArrows, Plus, Sparkles, Zap } from 'lucide-react'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { openAbilityFromBridge, openMoveFromBridge } from '@/lib/encyclopediaBridge'
+import { quickAddEntryToActiveTeam, useCustomTeams } from '@/lib/teamStorage'
 import { getEffectivenessStyle, getTypeStyle } from '@/lib/typeColors'
 import type { BattleRosterEntry, CounterRecommendation } from '@/types/battle'
 
@@ -76,7 +77,18 @@ export function CounterCardGrid({
   emptyText = '当前筛选条件下暂无推荐打手，可尝试放宽「排除神兽 / 仅已收服 / 世代过签」开关。',
 }: CounterCardGridProps) {
   const { compareEntrySet, toggleCompare } = useTrainerProgress()
+  const { activeTeam } = useCustomTeams()
   const [internalVisibleCount, setInternalVisibleCount] = useState(initialBatchSize)
+
+  const activeTeamSpeciesIds = useMemo(() => {
+    const ids = new Set<number>()
+    for (const s of activeTeam.members) {
+      if (!s) continue
+      const sid = Number.parseInt(s.entryKey.split(':')[0] ?? '', 10)
+      if (Number.isFinite(sid)) ids.add(sid)
+    }
+    return ids
+  }, [activeTeam.members])
 
   const listKey = useMemo(
     () => `${items.length}:${items[0]?.recommendation.entry.key ?? ''}:${initialBatchSize}`,
@@ -307,22 +319,54 @@ export function CounterCardGrid({
                   <span className="text-[11px] text-[var(--dex-text-muted)]">特性无特殊修正</span>
                 )}
 
-                <button
-                  type="button"
-                  onClick={() => handleDefaultCompare(entry)}
-                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                    !onCompareClick && isCompared
-                      ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
-                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)] hover:border-sky-400/60 hover:text-[var(--dex-text)]'
-                  }`}
-                >
-                  {!onCompareClick && isCompared ? (
-                    <Check className="size-3" />
-                  ) : (
-                    <GitCompareArrows className="size-3" />
-                  )}
-                  {!onCompareClick && isCompared ? '已对比' : compareActionLabel}
-                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = quickAddEntryToActiveTeam(entry)
+                      if (res.status === 'added') {
+                        toast.success(`已将「${title}」加入「${res.teamName}」`, {
+                          description: `已放入 ${res.slotIndex + 1} 号位，可在「冠军配队」中继续完善`,
+                        })
+                      } else if (res.status === 'exists') {
+                        toast.info(`「${title}」已在「${res.teamName}」中`)
+                      } else {
+                        toast.info(`「${res.teamName}」已满 6 只`, {
+                          description: '请前往「冠军配队」移除或替换成员后再添加。',
+                        })
+                      }
+                    }}
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                      activeTeamSpeciesIds.has(entry.id)
+                        ? 'border-emerald-500/70 bg-emerald-500/14 text-emerald-800 dark:border-emerald-400/55 dark:bg-emerald-500/20 dark:text-emerald-200'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)] hover:border-amber-400/65 hover:text-[var(--dex-text)]'
+                    }`}
+                  >
+                    {activeTeamSpeciesIds.has(entry.id) ? (
+                      <Check className="size-3" />
+                    ) : (
+                      <Plus className="size-3" />
+                    )}
+                    {activeTeamSpeciesIds.has(entry.id) ? '已在队' : '入队'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleDefaultCompare(entry)}
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      !onCompareClick && isCompared
+                        ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)] hover:border-sky-400/60 hover:text-[var(--dex-text)]'
+                    }`}
+                  >
+                    {!onCompareClick && isCompared ? (
+                      <Check className="size-3" />
+                    ) : (
+                      <GitCompareArrows className="size-3" />
+                    )}
+                    {!onCompareClick && isCompared ? '已对比' : compareActionLabel}
+                  </button>
+                </div>
               </div>
             </article>
           )

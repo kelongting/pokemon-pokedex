@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowLeft, Crown, RefreshCw, Shield, Target } from 'lucide-react'
+import { ArrowLeft, Crown, RefreshCw, Shield, Target, Trophy } from 'lucide-react'
 import { BossGuidePanel } from '@/components/battle/BossGuidePanel'
 import { CounterLabPanel } from '@/components/battle/CounterLabPanel'
 import { CoverageCheckPanel } from '@/components/battle/CoverageCheckPanel'
+import { TeamBuilderPanel } from '@/components/battle/team/TeamBuilderPanel'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import {
@@ -16,11 +17,27 @@ import { normalizeTypeZh } from '@/lib/typeColors'
 import type { BattleRosterEntry, BossBattlesDataset } from '@/types/battle'
 import type { MoveEntryDict, MoveLearnsetData, PokemonTypeZh } from '@/types/pokemon'
 
-export type BattleWorkshopTab = 'counter' | 'boss' | 'coverage'
+export type BattleWorkshopTab = 'counter' | 'boss' | 'coverage' | 'team'
 
 function parseTab(raw: string | null): BattleWorkshopTab {
-  if (raw === 'boss' || raw === 'coverage' || raw === 'counter') return raw
+  if (raw === 'boss' || raw === 'coverage' || raw === 'counter' || raw === 'team') return raw
   return 'counter'
+}
+
+function parseCoreFromParams(params: URLSearchParams): { id: number; formKey: string } | null {
+  const raw = Number.parseInt(params.get('core') ?? '', 10)
+  if (!Number.isInteger(raw) || raw <= 0) return null
+  return { id: raw, formKey: params.get('form') ?? 'default' }
+}
+
+function parseForBossFromParams(params: URLSearchParams): { trainerId: string; battleId: string } | null {
+  const raw = params.get('forBoss')
+  if (!raw || !raw.includes(':')) return null
+  const sep = raw.indexOf(':')
+  const trainerId = raw.slice(0, sep).trim()
+  const battleId = raw.slice(sep + 1).trim()
+  if (!trainerId || !battleId) return null
+  return { trainerId, battleId }
 }
 
 function parseTypesFromParams(params: URLSearchParams): PokemonTypeZh[] {
@@ -55,6 +72,16 @@ export function BattleWorkshopPage() {
   )
   const [bossBattleId, setBossBattleId] = useState<string | null>(
     () => searchParams.get('battle') || null,
+  )
+  const [teamCoreTrigger, setTeamCoreTrigger] = useState<{ id: number; formKey: string } | null>(
+    () => parseCoreFromParams(searchParams),
+  )
+  const [teamForBossTrigger, setTeamForBossTrigger] = useState<{
+    trainerId: string
+    battleId: string
+  } | null>(() => parseForBossFromParams(searchParams))
+  const [testTeamMode, setTestTeamMode] = useState<boolean>(
+    () => searchParams.get('testTeam') === '1',
   )
 
   // 数据状态：按需懒加载
@@ -122,7 +149,7 @@ export function BattleWorkshopPage() {
     void loadRoster(false)
   }, [loadRoster])
 
-  // 切到 Boss 板块时按需加载 Boss 数据与招式索引
+  // 切到 Boss 或冠军配队板块时按需懒加载数据（不阻塞首屏 roster 渲染）
   useEffect(() => {
     if (tab === 'boss') {
       if (!bossDataset && !bossLoading && !bossError) {
@@ -131,8 +158,25 @@ export function BattleWorkshopPage() {
       if (!movesMap || !learnsetIndex) {
         ensureMoveData()
       }
+    } else if (tab === 'team') {
+      if (!movesMap || !learnsetIndex) {
+        ensureMoveData()
+      }
+      if (teamForBossTrigger && !bossDataset && !bossLoading && !bossError) {
+        void loadBosses(false)
+      }
     }
-  }, [tab, bossDataset, bossLoading, bossError, loadBosses, movesMap, learnsetIndex, ensureMoveData])
+  }, [
+    tab,
+    bossDataset,
+    bossLoading,
+    bossError,
+    loadBosses,
+    movesMap,
+    learnsetIndex,
+    ensureMoveData,
+    teamForBossTrigger,
+  ])
 
   // 响应外部导航或浏览器后退变更 URL（例如详情页 BattleTab 二次跳入）
   const lastSearchRef = useRef<string>(searchParams.toString())
@@ -150,6 +194,9 @@ export function BattleWorkshopPage() {
     setTeraEnabled(Boolean(nextTera))
     setBossTrainerId(searchParams.get('boss') || null)
     setBossBattleId(searchParams.get('battle') || null)
+    setTeamCoreTrigger(parseCoreFromParams(searchParams))
+    setTeamForBossTrigger(parseForBossFromParams(searchParams))
+    setTestTeamMode(searchParams.get('testTeam') === '1')
   }, [searchParams])
 
   // 将内部状态单向写回 URL Query（不依赖 searchParams，杜绝外部导航时旧 state 反写竞态）
@@ -165,6 +212,18 @@ export function BattleWorkshopPage() {
     if (teraEnabled && teraType) next.set('tera', teraType)
     if (bossTrainerId) next.set('boss', bossTrainerId)
     if (bossBattleId) next.set('battle', bossBattleId)
+    if (tab === 'team' && teamCoreTrigger) {
+      next.set('core', String(teamCoreTrigger.id))
+      if (teamCoreTrigger.formKey && teamCoreTrigger.formKey !== 'default') {
+        next.set('form', teamCoreTrigger.formKey)
+      }
+    }
+    if (tab === 'team' && teamForBossTrigger) {
+      next.set('forBoss', `${teamForBossTrigger.trainerId}:${teamForBossTrigger.battleId}`)
+    }
+    if (tab === 'boss' && testTeamMode) {
+      next.set('testTeam', '1')
+    }
 
     const nextStr = next.toString()
     if (nextStr !== lastSearchRef.current) {
@@ -180,6 +239,9 @@ export function BattleWorkshopPage() {
     teraType,
     bossTrainerId,
     bossBattleId,
+    teamCoreTrigger,
+    teamForBossTrigger,
+    testTeamMode,
     setSearchParams,
   ])
 
@@ -246,6 +308,16 @@ export function BattleWorkshopPage() {
     setBossBattleId(battleId)
   }, [])
 
+  const handleConsumeTeamTriggers = useCallback(() => {
+    setTeamCoreTrigger(null)
+    setTeamForBossTrigger(null)
+  }, [])
+
+  const handleNavigateToBossTest = useCallback(() => {
+    setTestTeamMode(true)
+    setTab('boss')
+  }, [])
+
   const currentTypesForDisplay = selectedEntry ? selectedEntry.types : manualTypes
   const backTo = useMemo(() => {
     const qs = searchParams.toString()
@@ -254,7 +326,7 @@ export function BattleWorkshopPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 顶部标题与三板块切换栏 */}
+      {/* 顶部标题与四板块切换栏 */}
       <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <GlassButton asChild size="lg" icon={<ArrowLeft />} iconPosition="start">
@@ -270,22 +342,62 @@ export function BattleWorkshopPage() {
               )}
             </div>
             <p className="text-xs text-[var(--dex-text-muted)]">
-              查对手弱点与推荐打手、全世代 Boss 攻坚策略，或给攻击属性做打击面体检
+              查克制打手、Boss 攻坚、打击面体检，或一键组建 6 人冠军配队
             </p>
           </div>
         </div>
 
-        <GlassTabs<BattleWorkshopTab>
-          aria-label="对战工坊视图切换"
-          value={tab}
-          onValueChange={setTab}
-          size="lg"
-          options={[
-            { value: 'counter', label: '克制与打手', icon: <Shield /> },
-            { value: 'boss', label: 'Boss 攻坚', icon: <Crown /> },
-            { value: 'coverage', label: '打击面体检', icon: <Target /> },
-          ]}
-        />
+        <div className="max-w-full overflow-x-auto">
+          <GlassTabs<BattleWorkshopTab>
+            aria-label="对战工坊视图切换"
+            value={tab}
+            onValueChange={setTab}
+            size="lg"
+            className="max-w-full [&_[role=radio]]:!px-2.5 sm:[&_[role=radio]]:!px-4"
+            options={[
+              {
+                value: 'counter',
+                'aria-label': '克制与打手',
+                label: (
+                  <>
+                    克制<span className="hidden sm:inline">与打手</span>
+                  </>
+                ),
+                icon: <Shield />,
+              },
+              {
+                value: 'boss',
+                'aria-label': 'Boss 攻坚',
+                label: (
+                  <>
+                    Boss<span className="hidden sm:inline"> 攻坚</span>
+                  </>
+                ),
+                icon: <Crown />,
+              },
+              {
+                value: 'coverage',
+                'aria-label': '打击面体检',
+                label: (
+                  <>
+                    打击面<span className="hidden sm:inline">体检</span>
+                  </>
+                ),
+                icon: <Target />,
+              },
+              {
+                value: 'team',
+                'aria-label': '冠军配队',
+                label: (
+                  <>
+                    <span className="hidden sm:inline">冠军</span>配队
+                  </>
+                ),
+                icon: <Trophy />,
+              },
+            ]}
+          />
+        </div>
       </header>
 
       {/* 主体内容 */}
@@ -345,6 +457,22 @@ export function BattleWorkshopPage() {
           initialTrainerId={bossTrainerId}
           initialBattleId={bossBattleId}
           onBattleSelect={handleBattleSelect}
+        />
+      ) : tab === 'team' ? (
+        <TeamBuilderPanel
+          roster={roster}
+          movesMap={movesMap}
+          learnsetIndex={learnsetIndex}
+          loadingMoves={loadingMoves}
+          bossDataset={bossDataset}
+          initialCore={teamCoreTrigger}
+          initialForBoss={teamForBossTrigger}
+          onEnsureMoveData={ensureMoveData}
+          onEnsureBossData={() => {
+            if (!bossDataset && !bossLoading) void loadBosses(false)
+          }}
+          onConsumeTriggers={handleConsumeTeamTriggers}
+          onNavigateToBossTest={handleNavigateToBossTest}
         />
       ) : (
         <CoverageCheckPanel roster={roster} backTo={backTo} />

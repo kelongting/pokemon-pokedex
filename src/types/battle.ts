@@ -377,6 +377,8 @@ export interface AnalyzeCoverageOptions {
   specialMoves?: SpecialMoveCoverageFlags
   weather?: WeatherKind
   terrain?: TerrainKind
+  /** 限制参与打击面计算的最大攻击属性数（默认 4 兼容单宠面板；全队评估传 18） */
+  maxAttackTypes?: number
 }
 
 export interface BossMemberHeatCell {

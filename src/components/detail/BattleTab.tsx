@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Backpack, Crosshair, Shield, SlidersHorizontal, Swords } from 'lucide-react'
+import { Backpack, Crosshair, Shield, SlidersHorizontal, Swords, Trophy } from 'lucide-react'
 import { GlassButton, GlassCounter, GlassTabs } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { RangeSlider } from '@/components/liquid-glass-safe-controls'
@@ -389,6 +389,13 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
                 to={`/battle?tab=counter&target=${detail.id}&form=${encodeURIComponent(activeForm.key)}`}
               >
                 找克制打手
+              </Link>
+            </GlassButton>
+            <GlassButton asChild size="sm" icon={<Trophy />} iconPosition="start">
+              <Link
+                to={`/battle?tab=team&core=${detail.id}&form=${encodeURIComponent(activeForm.key)}`}
+              >
+                以它为核心配队
               </Link>
             </GlassButton>
             {effSets.length > 1 && (

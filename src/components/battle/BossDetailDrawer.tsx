@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   AlertTriangle,
   Check,
@@ -13,6 +13,7 @@ import {
   Sparkles,
   Star,
   Swords,
+  Trophy,
   X,
 } from 'lucide-react'
 import { BadgeEmblem, TrainerPortrait } from '@/components/battle/AssetImage'
@@ -26,6 +27,8 @@ import {
   RESIST_BERRY_MAP,
 } from '@/lib/battleEngine'
 import { openAbilityFromBridge, openMoveFromBridge } from '@/lib/encyclopediaBridge'
+import { buildRosterKeyMap, evaluateTeamAgainstBoss } from '@/lib/teamBuilderEngine'
+import { useCustomTeams } from '@/lib/teamStorage'
 import { getEffectivenessStyle, getTypeStyle, normalizeTypeZh } from '@/lib/typeColors'
 import type {
   BattleFormat,
@@ -434,7 +437,19 @@ export function BossDetailDrawer({
 }: BossDetailDrawerProps) {
   const { isDark } = useTheme()
   const navigate = useNavigate()
+  const location = useLocation()
   const { caughtSet, clearCompare, setCompareSlot } = useTrainerProgress()
+  const { activeTeam, filledCount: myTeamCount } = useCustomTeams()
+
+  const isTestTeamFlow = useMemo(
+    () => new URLSearchParams(location.search).get('testTeam') === '1',
+    [location.search],
+  )
+  const [teamSimOpen, setTeamSimOpen] = useState(isTestTeamFlow)
+
+  useEffect(() => {
+    if (isTestTeamFlow) setTeamSimOpen(true)
+  }, [isTestTeamFlow, activeBattleId])
 
   const [onlyInGen, setOnlyInGen] = useState(true)
   const [excludeLegendary, setExcludeLegendary] = useState(true)
@@ -578,6 +593,18 @@ export function BossDetailDrawer({
     )
   }, [analysis, displayedTeam.length, onlyInGen])
 
+  const rosterKeyMap = useMemo(() => buildRosterKeyMap(roster), [roster])
+  const myTeamReport = useMemo(() => {
+    if (!activeBattle || myTeamCount === 0 || roster.length === 0) return null
+    return evaluateTeamAgainstBoss(
+      activeTeam.members,
+      activeBattle,
+      rosterKeyMap,
+      movesMap,
+      effectiveBranch,
+    )
+  }, [activeBattle, myTeamCount, roster.length, activeTeam.members, rosterKeyMap, movesMap, effectiveBranch])
+
   if (!open || !trainer || !activeBattle) return null
 
   const isRaid7 = activeBattle.role === 'raid7'
@@ -632,6 +659,21 @@ export function BossDetailDrawer({
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                navigate(
+                  `/battle?tab=team&forBoss=${encodeURIComponent(`${trainer.id}:${activeBattle.id}`)}`,
+                )
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-amber-500/45 bg-amber-500/12 px-2.5 py-1 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-500/20 dark:border-amber-400/45 dark:bg-amber-400/15 dark:text-amber-200"
+            >
+              <Trophy className="size-3.5" />
+              <span className="hidden sm:inline">针对此 Boss 一键配队</span>
+              <span className="sm:hidden">配队</span>
+            </button>
+
             <button
               type="button"
               onClick={() => onToggleDefeated(activeBattle.id)}
@@ -810,6 +852,106 @@ export function BossDetailDrawer({
                 </div>
               )}
             </header>
+
+            {/* 我方当前冠军配队迎战模拟 */}
+            {myTeamReport && (
+              <section className="rounded-2xl border border-sky-400/45 bg-sky-500/8 p-3.5">
+                <button
+                  type="button"
+                  onClick={() => setTeamSimOpen((v) => !v)}
+                  className="flex w-full cursor-pointer items-center justify-between gap-2 text-left"
+                >
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--dex-text)]">
+                      <Trophy className="size-3.5 text-amber-500" />
+                      我方「{activeTeam.name}」迎战模拟
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold ${
+                        myTeamReport.rating === '优势稳赢'
+                          ? 'bg-emerald-500/18 text-emerald-800 dark:text-emerald-200'
+                          : myTeamReport.rating === '势均力敌'
+                            ? 'bg-amber-500/18 text-amber-800 dark:text-amber-200'
+                            : 'bg-rose-500/18 text-rose-800 dark:text-rose-200'
+                      }`}
+                    >
+                      {myTeamReport.rating}
+                    </span>
+                    <span className="lg-num text-[11px] text-[var(--dex-text-muted)]">
+                      克制 {myTeamReport.coveredCount}/{myTeamReport.totalBossCount}
+                    </span>
+                  </div>
+                  {teamSimOpen ? (
+                    <ChevronUp className="size-4 shrink-0 text-[var(--dex-text-muted)]" />
+                  ) : (
+                    <ChevronDown className="size-4 shrink-0 text-[var(--dex-text-muted)]" />
+                  )}
+                </button>
+
+                {teamSimOpen && (
+                  <div className="mt-3 space-y-2.5 border-t border-sky-400/25 pt-3">
+                    <p className="text-xs text-[var(--dex-text)]">{myTeamReport.summaryText}</p>
+                    {myTeamReport.aceWarning && (
+                      <p className="flex items-start gap-1.5 rounded-xl bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-900 dark:text-amber-200">
+                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                        <span>{myTeamReport.aceWarning}</span>
+                      </p>
+                    )}
+
+                    <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                      {myTeamReport.matches.map((match) => (
+                        <div
+                          key={`${match.bossDexId}-${match.bossIndex}`}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--dex-border)]/70 bg-[var(--dex-panel-bg)]/85 px-2.5 py-1.5 text-[11px]"
+                        >
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <MediaImage
+                              id={match.bossMediaId}
+                              fallbackId={match.bossDexId}
+                              alt={match.bossNameZh}
+                              className="size-7 shrink-0"
+                            />
+                            <span className="truncate font-semibold text-[var(--dex-text)]">
+                              {match.bossNameZh}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1.5 text-[10.5px]">
+                            <span className="text-[var(--dex-text-muted)]">派</span>
+                            <span className="max-w-[74px] truncate font-bold text-[var(--dex-text)]">
+                              {match.bestCounterName ?? '—'}
+                            </span>
+                            <span
+                              className={`lg-num rounded px-1 py-0.5 text-[9.5px] font-bold ${
+                                match.verdict === 'dominate' || match.verdict === 'advantage'
+                                  ? 'bg-emerald-500/16 text-emerald-800 dark:text-emerald-200'
+                                  : match.verdict === 'risky'
+                                    ? 'bg-rose-500/16 text-rose-800 dark:text-rose-200'
+                                    : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/[0.1]'
+                              }`}
+                            >
+                              {match.bestAttackMultiplier}×
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose()
+                          navigate('/battle?tab=team')
+                        }}
+                        className="cursor-pointer text-[11px] font-semibold text-sky-700 hover:underline dark:text-sky-300"
+                      >
+                        回冠军配队调整阵容 →
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
 
             {/* 内容块 1：对方全队阵容 */}
             <section className="space-y-3">
