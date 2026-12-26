@@ -11,7 +11,7 @@ export const MAX_COMBO_SLOTS = 6
 
 export type MoveSlotMethodFilter = 'all' | 'noEgg' | 'easyOnly'
 export type MoveWorkshopSortBy = 'ease' | 'id' | 'total' | 'spe' | 'atk' | 'spa'
-export type MoveWorkshopTab = 'combo' | 'catalog'
+export type MoveWorkshopTab = 'catalog' | 'combo'
 
 export interface MoveComboSlot {
   id: string
@@ -360,7 +360,6 @@ export interface ParsedWorkshopUrl {
  */
 export function parseWorkshopSearchParams(searchParams: URLSearchParams): ParsedWorkshopUrl {
   const tabParam = searchParams.get('tab')
-  const tab: MoveWorkshopTab = tabParam === 'catalog' ? 'catalog' : 'combo'
 
   const mode = searchParams.get('mode')
   const targetRaw = searchParams.get('target')
@@ -406,6 +405,14 @@ export function parseWorkshopSearchParams(searchParams: URLSearchParams): Parsed
       caught ||
       smeargle,
   )
+  const tab: MoveWorkshopTab =
+    tabParam === 'combo'
+      ? 'combo'
+      : tabParam === 'catalog'
+        ? 'catalog'
+        : eggMode || hasComboFilter
+          ? 'combo'
+          : 'catalog'
   // 纯 mode=egg 跳转（仅携带 target/gen/move）不应覆盖用户既有的反查草稿
   const hasExplicitFilter = hasComboFilter || Boolean(!eggMode && genParam && genParam.trim())
 
@@ -483,8 +490,9 @@ export function buildWorkshopSearchParams(
 ): URLSearchParams {
   const params = new URLSearchParams()
   if (tab === 'catalog') {
-    params.set('tab', 'catalog')
+    return params
   }
+  params.set('tab', 'combo')
   if (eggMode) {
     params.set('mode', 'egg')
     params.set('target', eggMode.targetPaddedId)

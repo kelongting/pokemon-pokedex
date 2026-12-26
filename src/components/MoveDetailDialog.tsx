@@ -546,7 +546,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
       appendMoveToDraft(entry.nameZh, 'newSlot', selectedGen)
       setOpen(false)
       setShowDraftPicker(false)
-      navigate('/moves')
+      navigate('/moves?tab=combo')
       return
     }
 
@@ -574,7 +574,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
         label: '前往招式工坊',
         onAction: () => {
           setOpen(false)
-          navigate('/moves')
+          navigate('/moves?tab=combo')
         },
       },
     })

@@ -1098,7 +1098,7 @@ export function MoveComboFinder({
       {/* 三、紧凑并排配招格区（像游戏里的技能格一样直觉） */}
       <section
         aria-label="选择必备招式组合"
-        className="flex flex-col gap-3.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md sm:p-5"
+        className="relative z-20 flex flex-col gap-3.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md sm:p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>

@@ -236,7 +236,7 @@ export function MovesWorkshopPage({ items }: MovesWorkshopPageProps) {
               )}
             </div>
             <p className="text-xs text-[var(--dex-text-muted)]">
-              按多招式组合反查习得宝可梦、定位孵蛋遗传亲本，或检索全量招式百科
+              检索全量招式百科，或按多招式组合反查习得宝可梦与孵蛋遗传亲本
             </p>
           </div>
         </div>
@@ -248,14 +248,14 @@ export function MovesWorkshopPage({ items }: MovesWorkshopPageProps) {
           size="lg"
           options={[
             {
-              value: 'combo',
-              label: '多招式反查',
-              icon: <Sparkles />,
-            },
-            {
               value: 'catalog',
               label: '全量招式百科',
               icon: <BookOpen />,
+            },
+            {
+              value: 'combo',
+              label: '多招式反查',
+              icon: <Sparkles />,
             },
           ]}
         />

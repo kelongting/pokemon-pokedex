@@ -139,12 +139,11 @@ export function CounterLabPanel({
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [showAllHints, setShowAllHints] = useState(false)
 
-  // 打手顶部 4 枚一键开关胶囊 + 方案 A（弱点属性快筛 / 4 档大白话排序）
+  // 打手顶部 3 枚一键开关胶囊 + 世代下拉 + 方案 A（弱点属性快筛 / 4 档大白话排序）
   const [finalEvoOnly, setFinalEvoOnly] = useState(true)
   const [excludeLegendary, setExcludeLegendary] = useState(true)
   const [caughtOnly, setCaughtOnly] = useState(false)
-  const [genPoolEnabled, setGenPoolEnabled] = useState(false)
-  const [genPoolValue, setGenPoolValue] = useState<number>(9)
+  const [genFilter, setGenFilter] = useState<number | null>(null)
   const [sortMode, setSortMode] = useState<CounterSortMode>('balanced')
   const [selectedWeakType, setSelectedWeakType] = useState<PokemonTypeZh | null>(null)
 
@@ -243,8 +242,8 @@ export function CounterLabPanel({
         excludeLegendary,
         caughtOnly,
         caughtSet,
-        genFilter: genPoolEnabled ? genPoolValue : null,
-        referenceGen: genPoolEnabled ? genPoolValue : null,
+        genFilter,
+        referenceGen: genFilter,
         effectiveOnly: true,
         limit: Number.POSITIVE_INFINITY,
       },
@@ -264,8 +263,7 @@ export function CounterLabPanel({
     excludeLegendary,
     caughtOnly,
     caughtSet,
-    genPoolEnabled,
-    genPoolValue,
+    genFilter,
   ])
 
   const weakTypeOptions = useMemo<Array<{ type: PokemonTypeZh; multiplier: 4 | 2 }>>(() => {
@@ -299,14 +297,13 @@ export function CounterLabPanel({
   const [visibleCount, setVisibleCount] = useState(BATCH_SIZE)
   const listKey = useMemo(
     () =>
-      `${sortedRecommendations.length}:${sortedRecommendations[0]?.entry.key ?? ''}:${finalEvoOnly ? 1 : 0}:${excludeLegendary ? 1 : 0}:${caughtOnly ? 1 : 0}:${genPoolEnabled ? genPoolValue : 0}:${era}:${weather}:${terrain}:${selectedAbility ?? ''}:${ignoreTargetAbility ? 1 : 0}:${activeWeakType ?? ''}:${sortMode}`,
+      `${sortedRecommendations.length}:${sortedRecommendations[0]?.entry.key ?? ''}:${finalEvoOnly ? 1 : 0}:${excludeLegendary ? 1 : 0}:${caughtOnly ? 1 : 0}:${genFilter ?? 0}:${era}:${weather}:${terrain}:${selectedAbility ?? ''}:${ignoreTargetAbility ? 1 : 0}:${activeWeakType ?? ''}:${sortMode}`,
     [
       sortedRecommendations,
       finalEvoOnly,
       excludeLegendary,
       caughtOnly,
-      genPoolEnabled,
-      genPoolValue,
+      genFilter,
       era,
       weather,
       terrain,
@@ -342,7 +339,7 @@ export function CounterLabPanel({
           targetAbility: selectedAbility,
           ignoreTargetAbility,
         },
-        genFilter: genPoolEnabled ? genPoolValue : null,
+        genFilter,
         movesMap,
         learnsetData: learnsetIndex,
         maxMoves: 2,
@@ -363,8 +360,7 @@ export function CounterLabPanel({
     weather,
     terrain,
     ignoreTargetAbility,
-    genPoolEnabled,
-    genPoolValue,
+    genFilter,
   ])
 
   const { nonFinalCount, legendaryCount, isNeutralFallback } = useMemo(() => {
@@ -789,7 +785,7 @@ export function CounterLabPanel({
                 </span>
               </div>
 
-              {/* 顶部 4 枚一键胶囊 + 极简 4 档排序 + 实招加载状态 */}
+              {/* 顶部 3 枚一键胶囊 + 世代下拉 + 4 档排序 + 实招加载状态 */}
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
@@ -828,39 +824,36 @@ export function CounterLabPanel({
                 >
                   仅我已收服
                 </button>
-                <div className="inline-flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-pressed={genPoolEnabled}
-                    onClick={() => setGenPoolEnabled((p) => !p)}
-                    className={`inline-flex h-7 cursor-pointer items-center rounded-full border px-3 text-xs font-semibold transition-colors ${
-                      genPoolEnabled
+                <div className="relative inline-flex items-center">
+                  <select
+                    aria-label="筛选过签世代"
+                    title="按指定世代过签池筛选推荐打手与可学实招"
+                    value={genFilter === null ? 'all' : String(genFilter)}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setGenFilter(val === 'all' ? null : Number(val))
+                    }}
+                    className={`h-7 cursor-pointer appearance-none rounded-full border pl-3 pr-7 text-xs font-semibold outline-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                      genFilter !== null
                         ? 'border-amber-500/80 bg-amber-500/15 text-amber-900 dark:border-amber-400/60 dark:bg-amber-500/25 dark:text-amber-100'
-                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 text-[var(--dex-text)] hover:border-sky-400/60'
                     }`}
                   >
-                    世代过签池
-                  </button>
-                  {genPoolEnabled && (
-                    <div className="relative inline-flex items-center">
-                      <select
-                        aria-label="选择过签世代"
-                        value={genPoolValue}
-                        onChange={(e) => setGenPoolValue(Number(e.target.value))}
-                        className="h-7 cursor-pointer appearance-none rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 pl-3 pr-7 text-xs font-semibold text-[var(--dex-text)] outline-none transition-colors hover:border-sky-400/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
-                      >
-                        {[9, 8, 7, 6, 5, 4, 3, 2, 1].map((g) => (
-                          <option key={g} value={g}>
-                            第 {g} 代
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown
-                        aria-hidden
-                        className="pointer-events-none absolute right-2 size-3.5 text-[var(--dex-text-muted)]"
-                      />
-                    </div>
-                  )}
+                    <option value="all">全部世代</option>
+                    {[9, 8, 7, 6, 5, 4, 3, 2, 1].map((g) => (
+                      <option key={g} value={String(g)}>
+                        第 {g} 世代
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden
+                    className={`pointer-events-none absolute right-2 size-3.5 ${
+                      genFilter !== null
+                        ? 'text-amber-700 dark:text-amber-200'
+                        : 'text-[var(--dex-text-muted)]'
+                    }`}
+                  />
                 </div>
 
                 <div className="relative inline-flex items-center">

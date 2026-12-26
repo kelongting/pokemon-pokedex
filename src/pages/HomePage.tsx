@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   ArrowDown,
@@ -37,6 +37,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { MediaImage } from '@/components/MediaImage'
 import { OPEN_MEDIA_DIALOG_EVENT } from '@/components/PokedexFrame'
+import { QuickPageScrubber } from '@/components/QuickPageScrubber'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { loadPokemonDetail } from '@/lib/dataLoader'
@@ -252,6 +253,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
   const [sortKey, setSortKey] = useState<SortKey>('id')
   const [sortAsc, setSortAsc] = useState<boolean>(true)
   const [page, setPage] = useState<number>(1)
+  const [scrubPreviewPage, setScrubPreviewPage] = useState<number | null>(null)
   const [pagePickerOpen, setPagePickerOpen] = useState(false)
   const pagePickerRef = useRef<HTMLElement>(null)
   const lastSearchStrRef = useRef<string>(searchParams.toString())
@@ -539,10 +541,36 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
   const totalCount = items.length || meta?.total || 1025
   const totalPages = Math.max(1, Math.ceil(filteredEntries.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
+  const displayPage = Math.min(totalPages, Math.max(1, scrubPreviewPage ?? safePage))
   const pageEntries = useMemo(() => {
     const start = (safePage - 1) * PAGE_SIZE
     return filteredEntries.slice(start, start + PAGE_SIZE)
   }, [filteredEntries, safePage])
+
+  const getPageRangeLabel = useCallback(
+    (targetPage: number): string => {
+      const start = (targetPage - 1) * PAGE_SIZE
+      const end = Math.min(filteredEntries.length, start + PAGE_SIZE)
+      if (start < 0 || start >= end) return ''
+      const hasKeywordRank = sortKey === 'id' && keyword.trim().length > 0 && sortAsc
+      if (sortKey === 'id' && !hasKeywordRank) {
+        const first = filteredEntries[start].entry
+        const last = filteredEntries[end - 1].entry
+        if (first.id === last.id) return first.dexNumber
+        return `${first.dexNumber}–${last.paddedId}`
+      }
+      let minEntry = filteredEntries[start].entry
+      let maxEntry = minEntry
+      for (let i = start + 1; i < end; i++) {
+        const cur = filteredEntries[i].entry
+        if (cur.id < minEntry.id) minEntry = cur
+        if (cur.id > maxEntry.id) maxEntry = cur
+      }
+      if (minEntry.id === maxEntry.id) return minEntry.dexNumber
+      return `${minEntry.dexNumber}–${maxEntry.paddedId}`
+    },
+    [filteredEntries, sortKey, sortAsc, keyword],
+  )
 
   const hasNonDefaultShown = useMemo(
     () => filteredEntries.some((item) => !item.entry.isDefault),
@@ -577,6 +605,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     setSortKey('id')
     setSortAsc(true)
     setPage(1)
+    setScrubPreviewPage(null)
   }
 
   const handleSort = (key: SortKey) => {
@@ -1041,13 +1070,25 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
 
         {/* 命中统计与快捷跳转条 */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--dex-text-muted)]">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
             <span>
               当前匹配{' '}
               <strong className="lg-num text-[var(--dex-text)]">{filteredEntries.length}</strong>{' '}
               {expandAllForms || hasNonDefaultShown ? '个形态条目' : '只宝可梦'} · 第{' '}
-              <strong className="lg-num text-[var(--dex-text)]">{safePage}</strong> / {totalPages} 页
+              <strong className="lg-num text-[var(--dex-text)]">{displayPage}</strong> / {totalPages} 页
             </span>
+            {totalPages > 1 && (
+              <QuickPageScrubber
+                page={safePage}
+                totalPages={totalPages}
+                getPageRangeLabel={getPageRangeLabel}
+                onPreviewPageChange={setScrubPreviewPage}
+                onPageChange={(nextPage) => {
+                  setPagePickerOpen(false)
+                  setPage(nextPage)
+                }}
+              />
+            )}
             {abilityFilter.trim() && (
               <button
                 type="button"
@@ -1069,7 +1110,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
               </Link>
             )}
             <Link
-              to="/moves"
+              to="/moves?tab=combo"
               className="inline-flex items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-0.5 font-medium text-[var(--dex-text)] transition-colors hover:border-sky-400 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:hover:border-sky-500/60 dark:hover:text-sky-300"
             >
               <Swords className="size-3 shrink-0 opacity-75" />
