@@ -2647,6 +2647,12 @@ function createEngine(): GlassEngine | null {
     if (!m || m.width < 2 || m.height < 2) {
       v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
       on.sent.length = 0
+      if (on.box !== '') {
+        on.box = ''
+        const st = v.canvas.style
+        st.width = '0px'
+        st.height = '0px'
+      }
       return
     }
     // The canvas's box is written only when it changes.

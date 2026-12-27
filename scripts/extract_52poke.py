@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import re
@@ -2019,6 +2020,34 @@ def extract_evolution(
     }
 
 
+def _resolve_move_game_label(gen: int, h4_text: str) -> tuple[str, bool]:
+    """按世代白名单解析 h4 对应的规范游戏名，返回 (game_label, should_skip_section)。"""
+    t = clean_text(h4_text, convert_simp=True).replace("《", "").replace("》", "").strip()
+    if gen == 9:
+        if "champions" in t.lower() or "冠军" in t:
+            return ("", True)
+        if "朱" in t and "紫" in t:
+            return ("朱/紫", False)
+        if "Z-A" in t or "Z－A" in t:
+            return ("传说Z-A", False)
+        return ("", False)
+    if gen == 8:
+        if "剑" in t and "盾" in t:
+            return ("剑/盾", False)
+        if "晶灿" in t or "明亮" in t:
+            return ("晶灿钻石/明亮珍珠", False)
+        if "阿尔宙斯" in t:
+            return ("传说阿尔宙斯", False)
+        return ("", False)
+    if gen == 7:
+        if "let's go" in t.lower():
+            return ("Let's Go", False)
+        if "究极" in t or "太阳" in t or "月亮" in t:
+            return ("日月/究极日月", False)
+        return ("", False)
+    return ("", False)
+
+
 def _short_game_label(h4_text: str) -> str:
     t = clean_text(h4_text, convert_simp=True).replace("《", "").replace("》", "").strip()
     if "朱" in t and "紫" in t:
@@ -2386,27 +2415,29 @@ def _parse_moves_from_container(
                 for tbl in node.find_all("table", class_="sortable"):
                     elements.append(("table", tbl, ""))
 
-    # 统计是否存在多个子游戏 h4
-    game_h4s = [
-        _short_game_label(el.get_text(" ", strip=True))
-        for kind, el, _fl in elements
-        if kind == "h4"
-    ]
-    unique_games = list(dict.fromkeys(g for g in game_h4s if g))
-    multi_game = len(unique_games) >= 2
-
     cur_h4 = ""
     cur_game = ""
+    skip_section = False
     tbl_idx = 0
-    seen_keys: dict[str, set[tuple[str, str, str, str]]] = {k: set() for k in buckets}
+    seen_keys: dict[str, set[tuple[str, str, str, str, str]]] = {k: set() for k in buckets}
 
     for kind, el, form_label in elements:
         if kind == "h4":
             cur_h4 = clean_text(el.get_text(" ", strip=True), convert_simp=True)
-            gl = _short_game_label(cur_h4)
-            if gl:
-                cur_game = gl
+            gl, should_skip = _resolve_move_game_label(gen, cur_h4)
+            if should_skip:
+                skip_section = True
+                cur_game = ""
+            else:
+                skip_section = False
+                if gl:
+                    cur_game = gl
+                elif gen in (7, 8, 9) and ("《" in cur_h4 and "》" in cur_h4):
+                    raise RuntimeError(f"Gen {gen} 发现未收录的新游戏标题: {cur_h4!r}")
             tbl_idx = 0
+            continue
+
+        if skip_section:
             continue
 
         tbody = el.find("tbody", recursive=False) or el
@@ -2429,8 +2460,29 @@ def _parse_moves_from_container(
 
         bucket_name = _classify_move_table(hdr_texts, cur_h4, tbl_idx)
         tbl_idx += 1
-        is_za_style = ("发动时间" in " ".join(hdr_texts)) and ("命中" not in " ".join(hdr_texts))
+        joined_hdr = " ".join(hdr_texts)
+        is_za_style = ("发动时间" in joined_hdr) and ("命中" not in joined_hdr)
         matched_form_key = _match_move_form_key(form_label, base_name_zh, forms)
+
+        table_game = cur_game
+        if gen in (7, 8, 9) and not table_game:
+            if gen == 9:
+                table_game = "传说Z-A" if is_za_style else "朱/紫"
+            elif gen == 8:
+                if "精通等级" in joined_hdr:
+                    table_game = "传说阿尔宙斯"
+                elif any(tok in joined_hdr for tok in ("招式记录", "招式学习器", "等级", "游戏", "进化阶段", "亲代", "事件")):
+                    table_game = "剑/盾"
+                else:
+                    raise RuntimeError(f"Gen 8 无法归属的招式表: h4={cur_h4!r}, hdr={hdr_texts!r}")
+            elif gen == 7:
+                table_game = "日月/究极日月"
+
+        move_col_idx = hdr_texts.index("招式") if "招式" in hdr_texts else 0
+        prefix_hdrs = hdr_texts[:move_col_idx]
+        non_empty_prefix_hdrs = [h for h in prefix_hdrs if h]
+        is_dual_semantic_lvl = any(("精通等级" in h or "加强等级" in h) for h in prefix_hdrs)
+        is_multi_ver_lvl = (not is_dual_semantic_lvl) and (len(non_empty_prefix_hdrs) >= 2)
 
         for tr in trs[hdr_row_idx + 1:]:
             tds = tr.find_all(["td", "th"], recursive=False)
@@ -2472,11 +2524,16 @@ def _parse_moves_from_container(
             egg_parent_pids: list[int] = []
 
             if bucket_name == "levelUp":
-                if prefix_parts:
-                    lvl_raw = " / ".join(dict.fromkeys(prefix_parts[:2]))
+                if is_dual_semantic_lvl:
+                    pair = [cell_txts[i] if cell_txts[i] else "—" for i in range(0, min(2, type_idx - 1))]
+                    level_val = " / ".join(pair) if pair else "—"
+                elif is_multi_ver_lvl:
+                    pair = [cell_txts[i] for i in range(0, min(2, type_idx - 1)) if cell_txts[i]]
+                    lvl_raw = " / ".join(dict.fromkeys(pair))
                     level_val = lvl_raw if lvl_raw else "—"
                 else:
-                    level_val = "—"
+                    first_val = cell_txts[0] if (type_idx - 1 >= 1 and cell_txts[0]) else (prefix_parts[0] if prefix_parts else "")
+                    level_val = first_val if first_val else "—"
             elif bucket_name == "tm":
                 if prefix_parts:
                     extra_parts.append(prefix_parts[-1])
@@ -2487,10 +2544,13 @@ def _parse_moves_from_container(
                         t_val = cell_txts[i]
                         if not t_val:
                             continue
-                        cls_s = " ".join(tds[i].get("class") or [])
+                        cls_list = tds[i].get("class") or []
                         style_s = (tds[i].get("style") or "").lower()
-                        if "bgwhite" in cls_s or "#fff" in style_s or "white" in style_s:
-                            continue
+                        is_ver_box = any(c.startswith(("td-", "bd-", "bg-")) or c == "bgwhite" for c in cls_list)
+                        if is_ver_box:
+                            has_colored_bg = any(c.startswith("bg-") and c.lower() != "bg-white" for c in cls_list)
+                            if (not has_colored_bg) or ("bgwhite" in cls_list) or ("#fff" in style_s) or ("white" in style_s):
+                                continue
                         active.append(t_val)
                     if active:
                         extra_parts.append("/".join(dict.fromkeys(active)))
@@ -2548,8 +2608,6 @@ def _parse_moves_from_container(
                 extra_parts.append("".join(note_markers))
             if form_label:
                 extra_parts.insert(0, form_label)
-            if multi_game and cur_game:
-                extra_parts.insert(0, cur_game)
 
             entry: dict[str, Any] = {
                 "name": move_name,
@@ -2563,6 +2621,8 @@ def _parse_moves_from_container(
                 entry["moveId"] = move_id
             if level_val is not None:
                 entry["level"] = level_val
+            if gen in (7, 8, 9) and table_game:
+                entry["game"] = table_game
             if matched_form_key:
                 entry["formKey"] = matched_form_key
             if bucket_name == "egg" and egg_parent_pids:
@@ -2571,7 +2631,13 @@ def _parse_moves_from_container(
             if extra_str:
                 entry["extra"] = extra_str
 
-            dedup_key = (entry["name"], entry.get("level", ""), entry.get("extra", ""), entry.get("formKey", ""))
+            dedup_key = (
+                entry["name"],
+                entry.get("level", ""),
+                entry.get("game", ""),
+                entry.get("extra", ""),
+                entry.get("formKey", ""),
+            )
             if dedup_key not in seen_keys[bucket_name]:
                 seen_keys[bucket_name].add(dedup_key)
                 buckets[bucket_name].append(entry)
@@ -4978,7 +5044,82 @@ def parse_national_dex_list(zim: Archive) -> tuple[list[dict[str, Any]], dict[st
     return items, name_map
 
 
+def _process_one_moves_only(base_item: dict[str, Any]) -> tuple[int, str, dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    zim = _WORKER_ZIM
+    assert zim is not None
+    name_map = _WORKER_NAME_MAP
+
+    pid: int = base_item["id"]
+    padded_id: str = base_item["paddedId"]
+    wiki_title: str = base_item["wikiTitle"]
+    orig_gen: int = base_item["generation"]
+
+    detail_path = OUT_POKEMON_DIR / f"{padded_id}.json"
+    existing_detail = json.loads(detail_path.read_text(encoding="utf-8"))
+    forms: list[dict[str, Any]] = existing_detail.get("forms") or []
+
+    moves_by_gen: dict[str, dict[str, Any]] = {}
+    egg_parents_for_pokemon: dict[str, dict[str, Any]] = {}
+    parse_kwargs = {
+        "name_map": name_map,
+        "forms": forms,
+        "base_name_zh": base_item["nameZh"],
+        "move_alias_to_id": _WORKER_MOVE_ALIAS_TO_ID,
+        "move_id_to_name": _WORKER_MOVE_ID_TO_NAME,
+        "move_title_to_id": _WORKER_MOVE_TITLE_TO_ID,
+        "egg_parents_out": egg_parents_for_pokemon,
+    }
+    all_buckets = ("levelUp", "tm", "egg", "tutor", "preEvo")
+    for g in range(orig_gen, 10):
+        sub_title = f"{wiki_title}/第{GEN_ZH[g - 1]}世代招式表"
+        if zim.has_entry_by_title(sub_title):
+            m_html = bytes(zim.get_entry_by_title(sub_title).get_item().content).decode("utf-8", "ignore")
+            m_soup = BeautifulSoup(m_html, "lxml")
+            mc = m_soup.select_one("#mw-content-text .mw-parser-output")
+            if mc is not None:
+                parsed = _parse_moves_from_container(mc, g, only_after_movelist_h3=False, **parse_kwargs)
+                if any(parsed[k] for k in all_buckets):
+                    moves_by_gen[str(g)] = parsed
+    if not moves_by_gen:
+        raw_bytes = bytes(zim.get_entry_by_title(wiki_title).get_item().content)
+        html_str = raw_bytes.decode("utf-8", "ignore")
+        soup = BeautifulSoup(html_str, "lxml")
+        content = soup.select_one("#mw-content-text .mw-parser-output") or soup.select_one(".mw-parser-output")
+        if content is not None:
+            parsed_main = _parse_moves_from_container(content, 9, only_after_movelist_h3=True, **parse_kwargs)
+            if any(parsed_main[k] for k in all_buckets):
+                moves_by_gen["9"] = parsed_main
+
+    existing_detail["movesByGen"] = moves_by_gen
+    detail_path.write_text(json.dumps(existing_detail, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+    return pid, padded_id, moves_by_gen, egg_parents_for_pokemon
+
+
+def _clean_egg_parents_map(egg_map: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    cleaned_ep: dict[str, dict[str, Any]] = {}
+    for ek in sorted(egg_map.keys(), key=lambda x: tuple(int(p) for p in x.split(":"))):
+        rec = egg_map[ek]
+        rec_out: dict[str, Any] = {"parents": sorted(set(rec["parents"]))}
+        if rec.get("chain"):
+            rec_out["chain"] = True
+        if rec.get("preGen"):
+            rec_out["preGen"] = True
+        if rec.get("wild"):
+            rec_out["wild"] = True
+        cleaned_ep[ek] = rec_out
+    return cleaned_ep
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description="从本地 52poke ZIM 归档抽取离线图鉴数据")
+    parser.add_argument(
+        "--moves-only",
+        action="store_true",
+        help="仅重抽 pokemon/*.json 的 movesByGen、egg-parents.json、move-learnsets.json，并更新 meta.json 对应统计字段",
+    )
+    args = parser.parse_args()
+
     t0 = time.perf_counter()
     print(f"[extract] 打开 ZIM: {ZIM_PATH}")
     zim = Archive(str(ZIM_PATH))
@@ -4987,6 +5128,57 @@ def main() -> None:
     print(f"[extract] 全国图鉴列表解析完成: {len(base_items)} 只，name_map 映射数: {len(name_map)}")
     if len(base_items) != 1025:
         raise RuntimeError(f"预期 1025 只宝可梦，实际解析出 {len(base_items)} 只")
+
+    if args.moves_only:
+        print("[extract] 运行模式: --moves-only（仅重抽 movesByGen / egg-parents / move-learnsets）")
+        moves_list, move_alias_to_id, move_id_to_name, move_title_to_id = extract_all_moves(zim)
+        print(f"[extract] 招式字典预抽取完成: {len(moves_list)} 条，别名键={len(move_alias_to_id)}，耗时={time.perf_counter() - t0:.1f}s")
+
+        workers = int(os.environ.get("EXTRACT_WORKERS", str(min(6, os.cpu_count() or 4))))
+        limit_n = int(os.environ.get("EXTRACT_LIMIT", "0"))
+        target_items = base_items[:limit_n] if limit_n > 0 else base_items
+
+        print(f"[extract] 开始并发重抽招式 {len(target_items)} 只（workers={workers}）...")
+        light_details: list[dict[str, Any]] = []
+        egg_parents_all: dict[str, dict[str, dict[str, Any]]] = {}
+
+        with ProcessPoolExecutor(
+            max_workers=workers,
+            initializer=_init_worker,
+            initargs=(str(ZIM_PATH), name_map, [], move_alias_to_id, move_id_to_name, move_title_to_id),
+        ) as pool:
+            for i, (pid_cur, _padded, mv_by_gen, egg_map) in enumerate(
+                pool.map(_process_one_moves_only, target_items, chunksize=16), start=1
+            ):
+                light_details.append({"id": pid_cur, "movesByGen": mv_by_gen})
+                if egg_map:
+                    egg_parents_all[str(pid_cur)] = _clean_egg_parents_map(egg_map)
+                if i % 200 == 0 or i == len(target_items):
+                    print(f"[extract] --moves-only 进度 {i}/{len(target_items)} ({time.perf_counter() - t0:.1f}s)")
+
+        light_details.sort(key=lambda x: x["id"])
+        sorted_egg_parents = {str(k): egg_parents_all[str(k)] for k in sorted((int(x) for x in egg_parents_all.keys()))}
+        OUT_EGG_PARENTS_PATH.write_text(json.dumps(sorted_egg_parents, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        egg_pairs_count = sum(len(v) for v in sorted_egg_parents.values())
+        print(f"[extract] 蛋亲代映射完成: 物种={len(sorted_egg_parents)}, 招式键={egg_pairs_count} -> {OUT_EGG_PARENTS_PATH}")
+
+        valid_move_ids = {m["id"] for m in moves_list}
+        learnsets_payload, unmapped_move_rows = build_move_learnsets_index(light_details, valid_move_ids)
+        OUT_MOVE_LEARNSETS_PATH.write_text(json.dumps(learnsets_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        learnset_tuples_count = sum(len(v) for v in learnsets_payload["byMove"].values())
+        print(f"[extract] 招式倒排索引完成: 招式键={len(learnsets_payload['byMove'])}, 形态键={len(learnsets_payload['formKeys'])}, 元组={learnset_tuples_count}, 未映射行={unmapped_move_rows} -> {OUT_MOVE_LEARNSETS_PATH}")
+
+        if limit_n == 0 and OUT_META_PATH.exists():
+            now_iso = datetime.now(timezone.utc).isoformat()
+            meta = json.loads(OUT_META_PATH.read_text(encoding="utf-8"))
+            meta["moveLearnsetTuplesCount"] = learnset_tuples_count
+            meta["eggParentsSpeciesCount"] = len(sorted_egg_parents)
+            meta["generatedAt"] = now_iso
+            OUT_META_PATH.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+            print(f"[extract] 已更新 meta.json: moveLearnsetTuplesCount={learnset_tuples_count}, eggParentsSpeciesCount={len(sorted_egg_parents)}")
+
+        print(f"[extract] --moves-only 全部完成！耗时={time.perf_counter() - t0:.2f}s")
+        return
 
     pokeapi_catalog_all: list[dict[str, Any]] = []
     if POKEAPI_FORMS_CATALOG_PATH.exists():

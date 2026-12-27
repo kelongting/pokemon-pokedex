@@ -1,191 +1,312 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Disc3, ListFilter, Search, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Disc3, Info, ListFilter, Search, X, Zap } from 'lucide-react'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { useMoveDialog } from '@/components/MoveDetailDialog'
 import { TypeBadge } from '@/components/TypeBadge'
-import { parseTmCodeFromExtra } from '@/lib/itemsLoader'
+import { useGameContext } from '@/lib/gameContext'
+import {
+  buildMoveRowsForScope,
+  formatDisplayLevel,
+  getAvailableGamesInGen,
+  getFormFilterKeyword,
+  getGenDisplayCount,
+  getMoveGameMeta,
+  isCooldownSortContext,
+  mapGlobalVersionToMoveTarget,
+  matchesActiveFormMove,
+  MOVE_SOURCE_LABELS,
+  resolveDefaultGameForGen,
+  resolveInitialGenAndGame,
+  type MoveDisplayRow,
+  type MoveMethodKey,
+  type MoveSortKey,
+} from '@/lib/moveTableModel'
 import { ALL_TYPES, GENERATIONS, getCategoryStyle } from '@/lib/typeColors'
-import type { MoveEntry, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
+import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 interface MovesTabProps {
   detail: PokemonDetail
   activeForm: PokemonFormProfile
 }
 
-type MoveSourceKey = 'levelUp' | 'tm' | 'egg' | 'tutor'
-type MoveMethodKey = MoveSourceKey | 'all'
-type MoveRowSource = MoveSourceKey | 'preEvo'
-type MoveSortKey = 'level' | 'type' | 'category' | 'power' | 'accuracy'
+const METHOD_FALLBACK_PRIORITY: readonly MoveMethodKey[] = [
+  'levelUp',
+  'tm',
+  'egg',
+  'tutor',
+  'all',
+]
 
-const MOVE_SOURCE_LABELS: Record<MoveRowSource, string> = {
-  levelUp: '升级',
-  tm: '学习器',
-  egg: '蛋招式',
-  tutor: '传授',
-  preEvo: '进化前',
+function resolveMethodForCounts(
+  preferred: MoveMethodKey,
+  counts: Record<MoveMethodKey, number>,
+): MoveMethodKey {
+  if (preferred === 'all') return 'all'
+  if (counts[preferred] > 0) return preferred
+  return METHOD_FALLBACK_PRIORITY.find((key) => counts[key] > 0) ?? preferred
 }
 
-const TYPE_SORT_ORDER = new Map<string, number>(ALL_TYPES.map((t, idx) => [t, idx]))
-
-function getTypeSortRank(type: string | undefined): number {
-  if (!type) return -1
-  const idx = TYPE_SORT_ORDER.get(type.trim())
-  return idx !== undefined ? idx : ALL_TYPES.length
-}
-
-function getCategorySortRank(category: string | undefined): number {
-  if (!category) return -1
-  if (category.includes('物理')) return 0
-  if (category.includes('特殊')) return 1
-  if (category.includes('变化')) return 2
-  return -1
-}
-
-function parseSortNumber(raw: string | undefined): number {
-  if (!raw) return -1
-  const match = raw.match(/(\d+(?:\.\d+)?)/)
-  return match ? Number.parseFloat(match[1]) : -1
-}
-
-function getFormFilterKeyword(form: PokemonFormProfile): string {
-  if (form.key === 'default' || !form.name) return ''
-  const cleaned = form.name
-    .replace(/的样子|形态|面具|模样|状态$/g, '')
-    .trim()
-  return cleaned || form.name.trim()
+function renderFormattedLevel(
+  rawLevel: string | undefined,
+  gameKey: string | undefined,
+) {
+  const formatted = formatDisplayLevel(rawLevel, gameKey)
+  if (formatted.kind === 'evo') {
+    return (
+      <span className="inline-flex shrink-0 rounded-full border border-violet-300/85 bg-violet-50/90 px-1.5 py-0 text-[10px] font-semibold text-violet-900 dark:border-violet-500/45 dark:bg-violet-950/60 dark:text-violet-200">
+        {formatted.display}
+      </span>
+    )
+  }
+  if (formatted.kind === 'initial') {
+    return (
+      <span className="inline-flex shrink-0 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/80 px-1.5 py-0 text-[10px] font-medium text-[var(--dex-text-muted)]">
+        {formatted.display}
+      </span>
+    )
+  }
+  return <span className="lg-num font-medium text-[var(--dex-text)]">{formatted.display}</span>
 }
 
 export function MovesTab({ detail, activeForm }: MovesTabProps) {
   const navigate = useNavigate()
   const { openMove } = useMoveDialog()
-  const movesByGen = detail.movesByGen ?? {}
+  const { versionInfo } = useGameContext()
+
+  const movesByGen = useMemo(() => detail.movesByGen ?? {}, [detail.movesByGen])
+  const fallbackGen = detail.generation || 9
+
+  // 初始世代与游戏版本由全局游玩版本和当前宝可梦招式数据共同解析
+  const [selection, setSelection] = useState(() => {
+    const initial = resolveInitialGenAndGame(movesByGen, fallbackGen, versionInfo)
+    const initialCounts = buildMoveRowsForScope(
+      movesByGen[String(initial.gen)],
+      initial.gen,
+      initial.game,
+      'all',
+    ).countsByMethod
+    return {
+      gen: initial.gen,
+      game: initial.game,
+      fallbackNotice: initial.fallbackNotice,
+      noticeDismissed: false,
+      initialMethod: resolveMethodForCounts('levelUp', initialCounts),
+    }
+  })
+
+  const selectedGen = selection.gen
+  const selectedGame = selection.game
+  const fallbackNotice = selection.fallbackNotice
+  const noticeDismissed = selection.noticeDismissed
+
+  const [method, setMethod] = useState<MoveMethodKey>(selection.initialMethod)
+  const [typeFilter, setTypeFilter] = useState<string>('all')
+  const [categoryFilter, setCategoryFilter] = useState<string>('all')
+  const [keyword, setKeyword] = useState<string>('')
+  const [formOnly, setFormOnly] = useState<boolean>(false)
+  const [sortKey, setSortKey] = useState<MoveSortKey>('level')
+  const [sortAsc, setSortAsc] = useState<boolean>(true)
+
+  const prevVersionIdRef = useRef<string | null>(versionInfo?.id ?? null)
+  const prevDetailIdRef = useRef<PokemonDetail['id']>(detail.id)
+  const prevFormKeyRef = useRef<string>(activeForm.key)
+
+  // 监听全局游玩版本 id 与宝可梦 id 变化（跳过初次挂载，避免覆盖初始状态）
+  useEffect(() => {
+    const nextVersionId = versionInfo?.id ?? null
+    const nextDetailId = detail.id
+    const detailChanged = prevDetailIdRef.current !== nextDetailId
+    const versionChanged = prevVersionIdRef.current !== nextVersionId
+    if (!detailChanged && !versionChanged) return
+
+    prevVersionIdRef.current = nextVersionId
+    prevDetailIdRef.current = nextDetailId
+
+    const next = resolveInitialGenAndGame(movesByGen, fallbackGen, versionInfo)
+    const nextCounts = buildMoveRowsForScope(
+      movesByGen[String(next.gen)],
+      next.gen,
+      next.game,
+      'all',
+    ).countsByMethod
+
+    setSelection((prev) => ({
+      ...prev,
+      gen: next.gen,
+      game: next.game,
+      fallbackNotice: next.fallbackNotice,
+      noticeDismissed: false,
+    }))
+    setMethod((prev) => resolveMethodForCounts(detailChanged ? 'levelUp' : prev, nextCounts))
+    if (detailChanged) {
+      setFormOnly(false)
+      setKeyword('')
+      setTypeFilter('all')
+      setCategoryFilter('all')
+    }
+  }, [versionInfo, detail.id, fallbackGen, movesByGen])
+
+  // 切换宝可梦形态时重置结构化形态过滤，避免残留上一形态过滤条件
+  useEffect(() => {
+    if (prevFormKeyRef.current === activeForm.key) return
+    prevFormKeyRef.current = activeForm.key
+    setFormOnly(false)
+  }, [activeForm.key])
 
   const genCounts = useMemo(() => {
     const map = new Map<number, number>()
     for (const g of GENERATIONS) {
-      const bucket = movesByGen[String(g.gen)]
-      if (!bucket) {
-        map.set(g.gen, 0)
-        continue
-      }
-      const total =
-        (bucket.levelUp?.length ?? 0) +
-        (bucket.preEvo?.length ?? 0) +
-        (bucket.tm?.length ?? 0) +
-        (bucket.egg?.length ?? 0) +
-        (bucket.tutor?.length ?? 0)
-      map.set(g.gen, total)
+      map.set(g.gen, getGenDisplayCount(movesByGen[String(g.gen)], g.gen))
     }
     return map
   }, [movesByGen])
 
-  const defaultGen = useMemo(() => {
-    const available = GENERATIONS.filter((g) => (genCounts.get(g.gen) ?? 0) > 0)
-    if (available.length > 0) return available[available.length - 1].gen
-    return detail.generation || 9
-  }, [genCounts, detail.generation])
-
-  const [selectedGen, setSelectedGen] = useState<number>(defaultGen)
-  const [method, setMethod] = useState<MoveMethodKey>('levelUp')
-  const [typeFilter, setTypeFilter] = useState<string>('all')
-  const [categoryFilter, setCategoryFilter] = useState<string>('all')
-  const [keyword, setKeyword] = useState<string>('')
-  const [sortKey, setSortKey] = useState<MoveSortKey>('level')
-  const [sortAsc, setSortAsc] = useState<boolean>(true)
-
   const currentBucket = movesByGen[String(selectedGen)]
-  const formKeyword = getFormFilterKeyword(activeForm)
 
-  const formMatchCountInGen = useMemo(() => {
-    if (!formKeyword || !currentBucket) return 0
-    const kw = formKeyword.toLowerCase()
-    const allEntries = [
-      ...(currentBucket.levelUp ?? []),
-      ...(currentBucket.preEvo ?? []),
-      ...(currentBucket.tm ?? []),
-      ...(currentBucket.egg ?? []),
-      ...(currentBucket.tutor ?? []),
-    ]
-    return allEntries.filter((m) =>
-      `${m.name ?? ''} ${m.extra ?? ''}`.toLowerCase().includes(kw),
-    ).length
-  }, [currentBucket, formKeyword])
+  const availableGames = useMemo(
+    () => getAvailableGamesInGen(currentBucket, selectedGen),
+    [currentBucket, selectedGen],
+  )
 
-  const isFilteredByCurrentForm =
-    Boolean(formKeyword) && keyword.trim().toLowerCase() === formKeyword.toLowerCase()
+  const hasMultiGames = availableGames.length >= 2
+  const effectiveGameKey =
+    availableGames.length === 1
+      ? availableGames[0].key
+      : hasMultiGames
+        ? selectedGame
+        : 'all'
 
-  const countsByMethod = useMemo(() => {
-    const levelUp = (currentBucket?.levelUp?.length ?? 0) + (currentBucket?.preEvo?.length ?? 0)
-    const tm = currentBucket?.tm?.length ?? 0
-    const egg = currentBucket?.egg?.length ?? 0
-    const tutor = currentBucket?.tutor?.length ?? 0
-    return {
-      levelUp,
-      tm,
-      egg,
-      tutor,
-      all: levelUp + tm + egg + tutor,
+  const globalTarget = useMemo(
+    () => mapGlobalVersionToMoveTarget(versionInfo),
+    [versionInfo],
+  )
+
+  const formKeyword = useMemo(() => getFormFilterKeyword(activeForm), [activeForm])
+
+  // 当前世代与游戏范围的未过滤去重行（用于形态精准统计与计数一致校验）
+  const scopeAllResult = useMemo(
+    () => buildMoveRowsForScope(currentBucket, selectedGen, effectiveGameKey, 'all'),
+    [currentBucket, selectedGen, effectiveGameKey],
+  )
+
+  const formMatchInfo = useMemo(() => {
+    if (activeForm.key === 'default') {
+      return {
+        count: 0,
+        canUseStructuredFormKey: false,
+        countByMethod: new Map<MoveMethodKey, number>(),
+      }
     }
-  }, [currentBucket])
+    const matched = scopeAllResult.rows.filter((row) =>
+      matchesActiveFormMove(row.move, selectedGen, activeForm, formKeyword),
+    )
+    const countByMethod = new Map<MoveMethodKey, number>()
+    for (const row of matched) {
+      const mKey: MoveMethodKey = row.source === 'preEvo' ? 'levelUp' : row.source
+      countByMethod.set(mKey, (countByMethod.get(mKey) ?? 0) + 1)
+    }
+    countByMethod.set('all', matched.length)
+    return {
+      count: matched.length,
+      canUseStructuredFormKey:
+        matched.length > 0 && matched.every((row) => row.move.formKey === activeForm.key),
+      countByMethod,
+    }
+  }, [scopeAllResult.rows, selectedGen, activeForm, formKeyword])
 
-  const rows = useMemo(() => {
-    const rawList: Array<{ move: MoveEntry; source: MoveRowSource }> =
-      method === 'all'
-        ? [
-            ...(currentBucket?.levelUp ?? []).map((move) => ({ move, source: 'levelUp' as const })),
-            ...(currentBucket?.preEvo ?? []).map((move) => ({ move, source: 'preEvo' as const })),
-            ...(currentBucket?.tm ?? []).map((move) => ({ move, source: 'tm' as const })),
-            ...(currentBucket?.egg ?? []).map((move) => ({ move, source: 'egg' as const })),
-            ...(currentBucket?.tutor ?? []).map((move) => ({ move, source: 'tutor' as const })),
-          ]
-        : method === 'levelUp'
-          ? [
-              ...(currentBucket?.levelUp ?? []).map((move) => ({ move, source: 'levelUp' as const })),
-              ...(currentBucket?.preEvo ?? []).map((move) => ({ move, source: 'preEvo' as const })),
-            ]
-          : (currentBucket?.[method] ?? []).map((move) => ({ move, source: method }))
-    const q = keyword.trim().toLowerCase()
+  const isFormFilteredByKeyword =
+    !formMatchInfo.canUseStructuredFormKey &&
+    Boolean(formKeyword) &&
+    keyword.trim().toLowerCase() === formKeyword.toLowerCase()
 
-    const filtered = rawList.filter(({ move: m, source }) => {
-      if (typeFilter !== 'all' && m.type !== typeFilter) return false
-      if (categoryFilter !== 'all' && !(m.category ?? '').includes(categoryFilter)) return false
-      if (q) {
-        const hay = `${m.name ?? ''} ${m.extra ?? ''} ${m.type ?? ''} ${MOVE_SOURCE_LABELS[source]}`.toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      return true
-    })
+  const isFilteredByCurrentForm = formMatchInfo.canUseStructuredFormKey
+    ? formOnly
+    : isFormFilteredByKeyword
 
-    return [...filtered].sort((rowA, rowB) => {
-      const a = rowA.move
-      const b = rowB.move
-      let va = -1
-      let vb = -1
-      if (sortKey === 'level') {
-        va = parseSortNumber(a.level ?? a.extra)
-        vb = parseSortNumber(b.level ?? b.extra)
-      } else if (sortKey === 'type') {
-        va = getTypeSortRank(a.type)
-        vb = getTypeSortRank(b.type)
-      } else if (sortKey === 'category') {
-        va = getCategorySortRank(a.category)
-        vb = getCategorySortRank(b.category)
-      } else if (sortKey === 'power') {
-        va = parseSortNumber(a.power)
-        vb = parseSortNumber(b.power)
-      } else {
-        va = parseSortNumber(a.accuracy)
-        vb = parseSortNumber(b.accuracy)
-      }
-      if (va === vb) return 0
-      if (va < 0) return 1
-      if (vb < 0) return -1
-      return sortAsc ? va - vb : vb - va
-    })
-  }, [currentBucket, method, typeFilter, categoryFilter, keyword, sortKey, sortAsc])
+  const tableResult = useMemo(
+    () =>
+      buildMoveRowsForScope(currentBucket, selectedGen, effectiveGameKey, method, {
+        typeFilter,
+        categoryFilter,
+        keyword,
+        activeFormKey: activeForm.key,
+        formOnly: formMatchInfo.canUseStructuredFormKey && formOnly,
+        sortKey,
+        sortAsc,
+      }),
+    [
+      currentBucket,
+      selectedGen,
+      effectiveGameKey,
+      method,
+      typeFilter,
+      categoryFilter,
+      keyword,
+      activeForm.key,
+      formMatchInfo.canUseStructuredFormKey,
+      formOnly,
+      sortKey,
+      sortAsc,
+    ],
+  )
+
+  const { rows, mergedDuplicateCount, countsByMethod, totalInScope } = tableResult
+
+  const isArceusView = effectiveGameKey === '传说阿尔宙斯'
+  const isZAView = effectiveGameKey === '传说Z-A'
+  const isCooldownCol = isCooldownSortContext(effectiveGameKey, rows)
+  const isAllGamesView = hasMultiGames && selectedGame === 'all'
+  const currentGenTotal = genCounts.get(selectedGen) ?? 0
+
+  const summaryText = useMemo(() => {
+    if (availableGames.length === 1) {
+      return `当前第 ${selectedGen} 世代 · ${availableGames[0].meta.label} · 共 ${totalInScope} 条习得记录`
+    }
+    if (isAllGamesView) {
+      return `当前第 ${selectedGen} 世代 · 全部版本（去重） · 共 ${totalInScope} 条习得记录`
+    }
+    if (hasMultiGames) {
+      return `当前第 ${selectedGen} 世代 · ${getMoveGameMeta(selectedGame).label} · 共 ${totalInScope} 条习得记录`
+    }
+    return `当前第 ${selectedGen} 世代 · 共 ${totalInScope} 条习得记录`
+  }, [availableGames, selectedGen, totalInScope, isAllGamesView, hasMultiGames, selectedGame])
+
+  const handleSelectGen = (nextGen: number) => {
+    const resolved = resolveDefaultGameForGen(movesByGen[String(nextGen)], nextGen, versionInfo)
+    const nextCounts = buildMoveRowsForScope(
+      movesByGen[String(nextGen)],
+      nextGen,
+      resolved.game,
+      'all',
+    ).countsByMethod
+    setSelection((prev) => ({
+      ...prev,
+      gen: nextGen,
+      game: resolved.game,
+      fallbackNotice: resolved.fallbackNotice,
+      noticeDismissed: false,
+    }))
+    setMethod((prev) => resolveMethodForCounts(prev, nextCounts))
+  }
+
+  const handleSelectGame = (nextGame: string) => {
+    const nextCounts = buildMoveRowsForScope(
+      currentBucket,
+      selectedGen,
+      nextGame,
+      'all',
+    ).countsByMethod
+    setSelection((prev) => ({
+      ...prev,
+      game: nextGame,
+      fallbackNotice: null,
+      noticeDismissed: false,
+    }))
+    setMethod((prev) => resolveMethodForCounts(prev, nextCounts))
+  }
 
   const handleSortClick = (nextKey: MoveSortKey) => {
     if (sortKey === nextKey) {
@@ -196,6 +317,106 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
     }
   }
 
+  const handleToggleFormFilter = () => {
+    if (isFilteredByCurrentForm) {
+      if (formMatchInfo.canUseStructuredFormKey) {
+        setFormOnly(false)
+      } else {
+        setKeyword('')
+      }
+      return
+    }
+
+    if (formMatchInfo.canUseStructuredFormKey) {
+      setFormOnly(true)
+    } else if (formKeyword) {
+      setFormOnly(false)
+      setKeyword(formKeyword)
+    }
+    if ((formMatchInfo.countByMethod.get(method) ?? 0) === 0 && formMatchInfo.count > 0) {
+      setMethod('all')
+    }
+  }
+
+  const renderFirstColumn = (row: MoveDisplayRow) => {
+    const primaryGame =
+      row.games[0] ?? (effectiveGameKey !== 'all' ? effectiveGameKey : undefined)
+    const tmButtons =
+      row.source === 'tm' && row.tmRefs.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1">
+          {row.tmRefs.map((tmRef) => {
+            const gameLabel = getMoveGameMeta(tmRef.game).label || tmRef.game
+            const groupParam = tmRef.tmGameGroup
+              ? `&group=${encodeURIComponent(tmRef.tmGameGroup)}`
+              : ''
+            return (
+              <button
+                key={`${tmRef.game}-${tmRef.code}`}
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  navigate(
+                    `/items?tab=tm&gen=${selectedGen}${groupParam}&q=${encodeURIComponent(tmRef.code)}`,
+                  )
+                }}
+                title={`查看 ${gameLabel ? `${gameLabel} ` : ''}${tmRef.code} 获取方式与制作材料`}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-sky-400/70 bg-sky-50/85 px-1.5 py-0 text-[10px] font-semibold text-sky-800 transition-colors hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-500/45 dark:bg-sky-950/55 dark:text-sky-200 dark:hover:bg-sky-900/70"
+              >
+                <Disc3 className="size-2.5" />
+                <span className="lg-num">{tmRef.code}</span>
+              </button>
+            )
+          })}
+        </div>
+      ) : null
+
+    if (method === 'levelUp') {
+      return renderFormattedLevel(row.move.level, primaryGame)
+    }
+
+    if (method === 'tm') {
+      if (tmButtons) return tmButtons
+      return <span>{row.cleanExtra || '—'}</span>
+    }
+
+    if (method === 'all') {
+      const sourceLabel = MOVE_SOURCE_LABELS[row.source]
+      if (row.source === 'levelUp' || row.source === 'preEvo') {
+        return (
+          <div className="inline-flex flex-wrap items-center gap-1.5">
+            <span>{sourceLabel}</span>
+            <span className="opacity-45">·</span>
+            {renderFormattedLevel(row.move.level, primaryGame)}
+          </div>
+        )
+      }
+      if (row.source === 'tm') {
+        return (
+          <div className="inline-flex flex-wrap items-center gap-1.5">
+            <span>{sourceLabel}</span>
+            {tmButtons ?? (row.cleanExtra ? <span>· {row.cleanExtra}</span> : null)}
+          </div>
+        )
+      }
+      return (
+        <span>{row.cleanExtra ? `${sourceLabel} · ${row.cleanExtra}` : sourceLabel}</span>
+      )
+    }
+
+    return <span>{row.cleanExtra || '—'}</span>
+  }
+
+  const firstColHeader =
+    method === 'levelUp'
+      ? isArceusView
+        ? '习得 / 精通'
+        : isZAView
+          ? '习得 / 加强'
+          : '等级'
+      : method === 'all'
+        ? '来源 / 等级'
+        : '编号 / 来源'
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -203,25 +424,45 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
           <Zap className="size-4 text-[var(--dex-text-muted)]" />
           历代招式全表
         </h2>
-        <span className="text-xs text-[var(--dex-text-muted)]">
-          当前第 {selectedGen} 世代 · 共 {genCounts.get(selectedGen) ?? 0} 条习得记录
-        </span>
+        <span className="text-xs text-[var(--dex-text-muted)]">{summaryText}</span>
       </div>
 
-      {/* 若当前选中非默认形态且当前世代招式表中存在该形态标注行，提供温和一键筛选提示 */}
-      {formKeyword && formMatchCountInGen > 0 && (
+      {/* 若当前选中非默认形态且当前世代与游戏范围内存在该形态标注行，提供一键精准筛选 */}
+      {activeForm.key !== 'default' && formMatchInfo.count > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-300/70 bg-sky-50/75 px-3.5 py-2 text-xs text-sky-950 dark:border-sky-700/70 dark:bg-sky-950/40 dark:text-sky-100">
           <span>
-            第 {selectedGen} 世代检测到{' '}
-            <strong className="lg-num font-semibold">{formMatchCountInGen}</strong> 条标注「
+            当前范围检测到{' '}
+            <strong className="lg-num font-semibold">{formMatchInfo.count}</strong> 条标注「
             <strong className="font-semibold">{activeForm.name}</strong>」相关的招式
           </span>
           <button
             type="button"
-            onClick={() => setKeyword(isFilteredByCurrentForm ? '' : formKeyword)}
+            onClick={handleToggleFormFilter}
             className="shrink-0 cursor-pointer rounded-full border border-sky-400/80 bg-white/90 px-2.5 py-0.5 font-semibold text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-600 dark:bg-slate-900/80 dark:text-sky-200 dark:hover:bg-sky-900/60"
           >
             {isFilteredByCurrentForm ? '查看全部招式' : '仅看该形态'}
+          </button>
+        </div>
+      )}
+
+      {/* 全局游玩版本未收录当前宝可梦或当前世代对应作品时的温和回退提示 */}
+      {fallbackNotice && !noticeDismissed && (
+        <div
+          role="status"
+          className="flex items-center justify-between gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 px-3.5 py-2 text-xs text-[var(--dex-text)]"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <Info className="size-3.5 shrink-0 text-[var(--dex-accent)]" />
+            <span className="leading-relaxed">{fallbackNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSelection((prev) => ({ ...prev, noticeDismissed: true }))}
+            aria-label="关闭版本提示"
+            title="关闭提示"
+            className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] transition-colors hover:bg-[var(--dex-panel-bg)] hover:text-[var(--dex-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)]"
+          >
+            <X className="size-3.5" />
           </button>
         </div>
       )}
@@ -235,24 +476,96 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
             <button
               key={g.gen}
               type="button"
-              onClick={() => setSelectedGen(g.gen)}
-              className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+              onClick={() => handleSelectGen(g.gen)}
+              className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)] ${
                 active
                   ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                   : count > 0
-                    ? 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-red-400'
+                    ? 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-[var(--dex-accent)]/60'
                     : 'border-dashed border-[var(--dex-border)] bg-transparent text-[var(--dex-text-muted)] opacity-60 hover:opacity-100'
               }`}
             >
               {g.shortLabel}
-              {count > 0 && <span className="ml-1 opacity-75">({count})</span>}
+              {count > 0 && <span className="lg-num ml-1 opacity-75">({count})</span>}
             </button>
           )
         })}
       </div>
 
+      {/* 仅当当前世代包含 2 个及以上游戏版本时，展示二级「游戏版本」胶囊切换条 */}
+      {hasMultiGames && (
+        <div
+          className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40 px-2.5 py-2"
+          role="group"
+          aria-label="选择游戏版本"
+        >
+          <span className="mr-1 text-[11px] font-medium text-[var(--dex-text-muted)]">
+            游戏版本
+          </span>
+          {availableGames.map((g) => {
+            const active = selectedGame === g.key
+            const isCurrentGlobal =
+              Boolean(globalTarget) &&
+              globalTarget?.gen === selectedGen &&
+              globalTarget?.game === g.key
+            return (
+              <button
+                key={g.key}
+                type="button"
+                onClick={() => handleSelectGame(g.key)}
+                title={`${g.meta.label} · ${g.count} 条招式${isCurrentGlobal ? '（当前游玩版本）' : ''}`}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)] ${
+                  active
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-[var(--dex-accent)]/60'
+                }`}
+              >
+                <span>{g.meta.label}</span>
+                <span className="lg-num opacity-75">({g.count})</span>
+                {isCurrentGlobal && (
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                      active
+                        ? 'bg-white/20 text-current'
+                        : 'border border-emerald-400/60 bg-emerald-500/12 text-emerald-700 dark:border-emerald-400/45 dark:bg-emerald-500/20 dark:text-emerald-200'
+                    }`}
+                  >
+                    <span
+                      className={`size-1.5 rounded-full ${
+                        active ? 'bg-current' : 'bg-emerald-500 dark:bg-emerald-400'
+                      }`}
+                    />
+                    <span>当前游玩</span>
+                  </span>
+                )}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            onClick={() => handleSelectGame('all')}
+            title={`合并对照第 ${selectedGen} 世代全部版本并自动去重（共 ${currentGenTotal} 条）`}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)] ${
+              selectedGame === 'all'
+                ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-[var(--dex-accent)]/60'
+            }`}
+          >
+            <span>全部版本</span>
+            <span className="lg-num opacity-75">({currentGenTotal})</span>
+            <span
+              className={`hidden text-[10px] sm:inline ${
+                selectedGame === 'all' ? 'opacity-80' : 'text-[var(--dex-text-muted)]'
+              }`}
+            >
+              去重对照
+            </span>
+          </button>
+        </div>
+      )}
+
       {/* 4 类习得方式 + 全部招式 */}
-      <div className="overflow-x-auto pb-1">
+      <div className="overflow-x-auto overflow-y-hidden pb-1 sm:overflow-visible">
         <GlassTabs<MoveMethodKey>
           aria-label="招式习得方式"
           size="md"
@@ -270,9 +583,14 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
 
       {/* 过滤与排序栏：同行含 GlassSelect / GlassInput，全部玻璃控件统一 size="lg" (48px) */}
       <div className="flex flex-col gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-3.5">
-        <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--dex-text-muted)]">
-          <ListFilter className="size-3.5" />
+        <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--dex-text-muted)]">
+          <ListFilter className="size-3.5 shrink-0" />
           <span>筛选与排序（当前匹配 {rows.length} 项）</span>
+          {isAllGamesView && mergedDuplicateCount > 0 && (
+            <span className="font-normal text-[var(--dex-text-muted)]">
+              · 已自动合并 <strong className="lg-num font-semibold">{mergedDuplicateCount}</strong> 条跨版本重复
+            </span>
+          )}
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <GlassSelect
@@ -327,7 +645,7 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
                   { key: 'type' as const, label: '属性' },
                   { key: 'category' as const, label: '分类' },
                   { key: 'power' as const, label: '威力' },
-                  { key: 'accuracy' as const, label: '命中' },
+                  { key: 'accuracy' as const, label: isCooldownCol ? '冷却' : '命中' },
                 ] as const
               ).map((item) => {
                 const active = sortKey === item.key
@@ -358,129 +676,137 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
           <table className="w-full min-w-[600px] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/80 text-xs font-semibold text-[var(--dex-text-muted)]">
-                <th className="px-3 py-2.5 whitespace-nowrap">
-                  {method === 'levelUp' ? '等级' : method === 'all' ? '来源 / 等级' : '编号 / 来源'}
-                </th>
+                <th className="px-3 py-2.5 whitespace-nowrap">{firstColHeader}</th>
                 <th className="px-3 py-2.5">招式名称</th>
                 <th className="px-3 py-2.5 whitespace-nowrap">属性</th>
                 <th className="px-3 py-2.5 whitespace-nowrap">分类</th>
                 <th className="px-3 py-2.5 text-right whitespace-nowrap">威力</th>
-                <th className="px-3 py-2.5 text-right whitespace-nowrap">命中</th>
-                <th className="px-3 py-2.5 text-right whitespace-nowrap">PP</th>
+                {isCooldownCol ? (
+                  <th className="px-3 py-2.5 text-right whitespace-nowrap">发动时间</th>
+                ) : (
+                  <>
+                    <th className="px-3 py-2.5 text-right whitespace-nowrap">命中</th>
+                    <th className="px-3 py-2.5 text-right whitespace-nowrap">PP</th>
+                  </>
+                )}
                 {(method === 'egg' || method === 'all') && (
                   <th className="px-3 py-2.5 text-right whitespace-nowrap">操作</th>
                 )}
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--dex-border)]">
-              {rows.map(({ move, source }, idx) => {
-                const detailLabel =
-                  source === 'levelUp' ? move.level || '' : move.extra || move.level || ''
-                const firstCell =
-                  method === 'all'
-                    ? detailLabel
-                      ? `${MOVE_SOURCE_LABELS[source]} · ${detailLabel}`
-                      : MOVE_SOURCE_LABELS[source]
-                    : source === 'preEvo'
-                      ? detailLabel || '进化前'
-                      : detailLabel || '—'
+              {rows.map((row) => {
+                const { move, source } = row
                 const handleOpenMove = () => {
                   openMove(move.moveId ?? move.name, { gen: selectedGen })
                 }
-                const parsedTm =
-                  source === 'tm' ? parseTmCodeFromExtra(move.extra ?? move.level, selectedGen) : null
+                const showCleanExtraInName =
+                  Boolean(row.cleanExtra) &&
+                  (source === 'levelUp' ||
+                    source === 'preEvo' ||
+                    (source === 'tm' && row.tmRefs.length > 0))
+                const showMixedCooldownNote = !isCooldownCol && Boolean(row.cooldown)
+
                 return (
-                <tr
-                  key={`${source}-${move.name}-${move.level ?? ''}-${move.extra ?? ''}-${idx}`}
-                  onClick={handleOpenMove}
-                  className="cursor-pointer bg-[var(--dex-panel-bg)] hover:bg-[var(--dex-panel-subtle)]/55"
-                >
-                  <td className="lg-num px-3 py-2.5 text-xs whitespace-nowrap text-[var(--dex-text-muted)]">
-                    <div className="inline-flex items-center gap-1.5">
-                      <span>{firstCell}</span>
-                      {parsedTm && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            navigate(
-                              `/items?tab=tm&gen=${selectedGen}&q=${encodeURIComponent(parsedTm.code)}`,
-                            )
-                          }}
-                          title={`查看 ${parsedTm.code} 获取方式与制作材料`}
-                          className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-sky-400/70 bg-sky-50/85 px-1.5 py-0 text-[10px] font-semibold text-sky-800 transition-colors hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-500/45 dark:bg-sky-950/55 dark:text-sky-200 dark:hover:bg-sky-900/70"
-                        >
-                          <Disc3 className="size-2.5" />
-                          <span>{parsedTm.code} 获取</span>
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5 text-sm font-semibold text-[var(--dex-text)]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleOpenMove()
-                        }}
-                        className="cursor-pointer text-left underline decoration-[var(--dex-text-muted)]/45 decoration-dotted underline-offset-4 hover:text-sky-700 hover:decoration-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:text-sky-300"
-                        title={`查看「${move.name}」招式百科`}
-                      >
-                        {move.name}
-                      </button>
-                      {source === 'preEvo' && (
-                        <span className="inline-flex shrink-0 rounded-full border border-amber-400/90 bg-amber-100 px-1.5 py-0 text-[10px] font-semibold text-amber-900 dark:border-amber-500/50 dark:bg-amber-950/70 dark:text-amber-200">
-                          进化前
-                        </span>
-                      )}
-                      {source === 'levelUp' && move.extra && (
-                        <span className="text-[11px] font-normal text-[var(--dex-text-muted)]">
-                          {move.extra}
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-3 py-2.5 whitespace-nowrap">
-                    <TypeBadge type={String(move.type || '一般')} size="sm" />
-                  </td>
-                  <td className="px-3 py-2.5 whitespace-nowrap">
-                    <span
-                      className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${getCategoryStyle(
-                        move.category || '',
-                      )}`}
-                    >
-                      {move.category || '—'}
-                    </span>
-                  </td>
-                  <td className="lg-num px-3 py-2.5 text-right text-xs font-medium text-[var(--dex-text)]">
-                    {move.power || '—'}
-                  </td>
-                  <td className="lg-num px-3 py-2.5 text-right text-xs font-medium text-[var(--dex-text)]">
-                    {move.accuracy || '—'}
-                  </td>
-                  <td className="lg-num px-3 py-2.5 text-right text-xs text-[var(--dex-text-muted)]">
-                    {move.pp || '—'}
-                  </td>
-                  {(method === 'egg' || method === 'all') && (
-                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
-                      {source === 'egg' && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            navigate(
-                              `/moves?mode=egg&target=${detail.paddedId}&gen=${selectedGen}&move=${encodeURIComponent(move.name)}`,
-                            )
-                          }}
-                          className="inline-flex shrink-0 cursor-pointer items-center rounded-full border border-emerald-400/70 bg-emerald-50/80 px-2 py-0.5 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
-                        >
-                          找亲本
-                        </button>
-                      )}
+                  <tr
+                    key={row.key}
+                    onClick={handleOpenMove}
+                    className="cursor-pointer bg-[var(--dex-panel-bg)] hover:bg-[var(--dex-panel-subtle)]/55"
+                  >
+                    <td className="lg-num px-3 py-2.5 text-xs whitespace-nowrap text-[var(--dex-text-muted)]">
+                      {renderFirstColumn(row)}
                     </td>
-                  )}
-                </tr>
+                    <td className="px-3 py-2.5 text-sm font-semibold text-[var(--dex-text)]">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleOpenMove()
+                          }}
+                          className="cursor-pointer text-left underline decoration-[var(--dex-text-muted)]/45 decoration-dotted underline-offset-4 hover:text-sky-700 hover:decoration-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:text-sky-300"
+                          title={`查看「${move.name}」招式百科`}
+                        >
+                          {move.name}
+                        </button>
+                        {isAllGamesView &&
+                          row.games.map((gameKey) => {
+                            const meta = getMoveGameMeta(gameKey)
+                            return (
+                              <span
+                                key={gameKey}
+                                title={meta.label}
+                                className={`inline-flex shrink-0 rounded-full border px-1.5 py-0 text-[10px] font-semibold ${meta.badgeClass}`}
+                              >
+                                {meta.shortLabel}
+                              </span>
+                            )
+                          })}
+                        {source === 'preEvo' && (
+                          <span className="inline-flex shrink-0 rounded-full border border-amber-400/90 bg-amber-100 px-1.5 py-0 text-[10px] font-semibold text-amber-900 dark:border-amber-500/50 dark:bg-amber-950/70 dark:text-amber-200">
+                            进化前
+                          </span>
+                        )}
+                        {showMixedCooldownNote && (
+                          <span className="lg-num inline-flex shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50/85 px-1.5 py-0 text-[10px] font-medium text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200">
+                            发动 {row.cooldown}
+                          </span>
+                        )}
+                        {showCleanExtraInName && (
+                          <span className="text-[11px] font-normal text-[var(--dex-text-muted)]">
+                            {row.cleanExtra}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <TypeBadge type={String(move.type || '一般')} size="sm" />
+                    </td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">
+                      <span
+                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-medium ${getCategoryStyle(
+                          move.category || '',
+                        )}`}
+                      >
+                        {move.category || '—'}
+                      </span>
+                    </td>
+                    <td className="lg-num px-3 py-2.5 text-right text-xs font-medium text-[var(--dex-text)]">
+                      {move.power || '—'}
+                    </td>
+                    {isCooldownCol ? (
+                      <td className="lg-num px-3 py-2.5 text-right text-xs font-medium text-[var(--dex-text)]">
+                        {row.cooldown || '—'}
+                      </td>
+                    ) : (
+                      <>
+                        <td className="lg-num px-3 py-2.5 text-right text-xs font-medium text-[var(--dex-text)]">
+                          {move.accuracy || '—'}
+                        </td>
+                        <td className="lg-num px-3 py-2.5 text-right text-xs text-[var(--dex-text-muted)]">
+                          {move.pp || '—'}
+                        </td>
+                      </>
+                    )}
+                    {(method === 'egg' || method === 'all') && (
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        {source === 'egg' && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              navigate(
+                                `/moves?mode=egg&target=${detail.paddedId}&gen=${selectedGen}&move=${encodeURIComponent(move.name)}`,
+                              )
+                            }}
+                            className="inline-flex shrink-0 cursor-pointer items-center rounded-full border border-emerald-400/70 bg-emerald-50/80 px-2 py-0.5 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:border-emerald-500/40 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                          >
+                            找亲本
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
                 )
               })}
             </tbody>
@@ -488,7 +814,7 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
         </div>
       ) : (
         <div className="rounded-2xl border border-dashed border-[var(--dex-border)] p-6 text-center text-sm text-[var(--dex-text-muted)]">
-          {(genCounts.get(selectedGen) ?? 0) === 0
+          {currentGenTotal === 0
             ? `第 ${selectedGen} 世代暂无此宝可梦的招式表数据。`
             : '当前筛选条件下没有匹配的招式，试试清空关键词或切换习得方式。'}
         </div>

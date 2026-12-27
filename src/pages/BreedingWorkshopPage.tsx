@@ -916,7 +916,7 @@ export function BreedingWorkshopPage({ items: externalItems }: BreedingWorkshopP
           </div>
         </div>
 
-        <div className="w-full max-w-full overflow-x-auto sm:w-auto">
+        <div className="w-full max-w-full overflow-x-auto overflow-y-hidden sm:w-auto sm:overflow-visible">
           <GlassTabs<BreedingTab>
             aria-label="培育工作台功能切换"
             value={tab}

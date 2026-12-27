@@ -347,7 +347,7 @@ export function BattleWorkshopPage() {
           </div>
         </div>
 
-        <div className="max-w-full overflow-x-auto">
+        <div className="max-w-full overflow-x-auto overflow-y-hidden sm:overflow-visible">
           <GlassTabs<BattleWorkshopTab>
             aria-label="对战工坊视图切换"
             value={tab}

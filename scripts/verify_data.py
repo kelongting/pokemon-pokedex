@@ -1745,6 +1745,140 @@ def main() -> int:
             f"item-acquisitions.json 覆盖率 {covered_cnt}/{len(acq_items)} ({cov_rate:.2f}% ≥99%)、零脏文本且 11 项黄金样本全通过, 异常={(acq_tpl_hits + acq_trad_hits + acq_extra_trad + acq_glue_hits + golden_errs)[:6]}",
         )
 
+    # 校验招式版本化治理门禁（方案 A）
+    print("-" * 68)
+    print("招式版本化数据治理回归门禁:")
+    allowed_games_by_gen = {
+        7: {"Let's Go", "日月/究极日月"},
+        8: {"剑/盾", "晶灿钻石/明亮珍珠", "传说阿尔宙斯"},
+        9: {"朱/紫", "传说Z-A"},
+    }
+    all_allowed_games = set().union(*allowed_games_by_gen.values())
+    mv_buckets = ("levelUp", "tm", "egg", "tutor", "preEvo")
+    g789_total = 0
+    g789_with_game = 0
+    bad_game_labels: list[str] = []
+    g16_unexpected_game: list[str] = []
+    bad_placeholder_lvl: list[str] = []
+    champions_hits: list[str] = []
+    redundant_game_extra: list[str] = []
+    game_counts: dict[tuple[int, str], int] = {}
+
+    champions_re = re.compile(r"\bchampions\b|冠军", re.IGNORECASE)
+    for item in index_data:
+        pid = item["paddedId"]
+        d = _load(pid)
+        for gs, go in (d.get("movesByGen") or {}).items():
+            g = int(gs)
+            for b in mv_buckets:
+                for mv in go.get(b) or []:
+                    gv = mv.get("game")
+                    ex = str(mv.get("extra") or "")
+                    lv = str(mv.get("level") or "")
+                    mv_json = json.dumps(mv, ensure_ascii=False)
+                    if champions_re.search(mv_json):
+                        if len(champions_hits) < 10:
+                            champions_hits.append(f"#{pid} Gen{g} {b} {mv.get('name')}: {ex}")
+                    if g in (7, 8, 9):
+                        g789_total += 1
+                        if gv in all_allowed_games and gv in allowed_games_by_gen[g]:
+                            g789_with_game += 1
+                            game_counts[(g, gv)] = game_counts.get((g, gv), 0) + 1
+                        else:
+                            if len(bad_game_labels) < 10:
+                                bad_game_labels.append(f"#{pid} Gen{g} {b} {mv.get('name')}: game={gv!r}")
+                        if gv and (ex == gv or ex.startswith(f"{gv} · ")):
+                            if len(redundant_game_extra) < 10:
+                                redundant_game_extra.append(f"#{pid} Gen{g} {b} {mv.get('name')}: extra={ex!r}")
+                        if b == "levelUp" and gv in ("剑/盾", "晶灿钻石/明亮珍珠", "朱/紫") and ("/ —" in lv or "— /" in lv):
+                            if len(bad_placeholder_lvl) < 10:
+                                bad_placeholder_lvl.append(f"#{pid} Gen{g} {gv} {mv.get('name')}: level={lv!r}")
+                    elif gv is not None:
+                        if len(g16_unexpected_game) < 10:
+                            g16_unexpected_game.append(f"#{pid} Gen{g} {b} {mv.get('name')}: game={gv!r}")
+
+    _assert(
+        g789_total > 0 and g789_with_game == g789_total and len(bad_game_labels) == 0 and len(g16_unexpected_game) == 0,
+        f"Gen 7–9 game 覆盖率 100% ({g789_with_game}/{g789_total}) 且严格命中 7 游戏白名单，Gen 1–6 无 game 字段; 异常={bad_game_labels[:5] + g16_unexpected_game[:5]}",
+    )
+    print(f"  Gen 7–9 各游戏条目分布: { {f'G{g}:{k}': v for (g, k), v in sorted(game_counts.items())} }")
+    _assert(
+        len(bad_placeholder_lvl) == 0,
+        f"Gen 8 非阿尔宙斯与 Gen 9 朱/紫 levelUp 零 '/ —' 与 '— /' 占位尾缀; 异常={bad_placeholder_lvl[:5]}",
+    )
+    _assert(
+        len(champions_hits) == 0 and len(redundant_game_extra) == 0,
+        f"movesByGen 零 Champions/冠军残留 且 extra 无 game 冗余前缀; Champions={champions_hits[:5]}, 冗余={redundant_game_extra[:5]}",
+    )
+
+    def _games_in(d_obj: dict, gen_s: str) -> set[str]:
+        go = (d_obj.get("movesByGen") or {}).get(gen_s) or {}
+        return {mv.get("game") for b in mv_buckets for mv in (go.get(b) or []) if mv.get("game")}
+
+    # 黄金样本 1: #0012 巴大蝶
+    d12 = _load("0012")
+    d12_g8 = (d12.get("movesByGen") or {}).get("8") or {}
+    d12_swsh_lv = [m for m in d12_g8.get("levelUp", []) if m.get("game") == "剑/盾"]
+    d12_bdsp_lv = [m for m in d12_g8.get("levelUp", []) if m.get("game") == "晶灿钻石/明亮珍珠"]
+    d12_swsh_bad_lv = [m for m in d12_swsh_lv + d12_bdsp_lv if "/ —" in str(m.get("level", "")) or "— /" in str(m.get("level", ""))]
+    d12_dual_wing = [m for m in d12_g8.get("tutor", []) if m.get("name") == "双翼"]
+    d12_g4_swift = [m for m in ((d12.get("movesByGen") or {}).get("4") or {}).get("tutor", []) if m.get("name") == "高速星星"]
+    d12_g6_bugbite = [m for m in ((d12.get("movesByGen") or {}).get("6") or {}).get("tutor", []) if m.get("name") == "虫咬"]
+    d12_g7_bugbite = [m for m in ((d12.get("movesByGen") or {}).get("7") or {}).get("tutor", []) if m.get("name") == "虫咬"]
+    _assert(
+        len(d12_swsh_lv) == 19
+        and len(d12_bdsp_lv) == 19
+        and len(d12_swsh_bad_lv) == 0
+        and len(d12_dual_wing) == 1
+        and d12_dual_wing[0].get("extra") == "IA/CT"
+        and "LA" not in str(d12_dual_wing[0].get("extra", "")),
+        f"#0012 巴大蝶 Gen8: 剑/盾升级={len(d12_swsh_lv)}, 珍钻复刻升级={len(d12_bdsp_lv)}, 双翼tutor={d12_dual_wing}",
+    )
+    _assert(
+        bool(d12_g4_swift) and d12_g4_swift[0].get("extra") == "Pt/HG/SS"
+        and bool(d12_g6_bugbite) and d12_g6_bugbite[0].get("extra") == "ΩR/αS"
+        and bool(d12_g7_bugbite) and d12_g7_bugbite[0].get("extra") == "US/UM",
+        f"#0012 巴大蝶 tutor 修复抽检: G4高速星星={d12_g4_swift[:1]}, G6虫咬={d12_g6_bugbite[:1]}, G7虫咬={d12_g7_bugbite[:1]}",
+    )
+
+    # 黄金样本 2: #0025 皮卡丘
+    d25 = _load("0025")
+    d25_g8_games = _games_in(d25, "8")
+    d25_la_ts = [
+        m for m in ((d25.get("movesByGen") or {}).get("8") or {}).get("levelUp", [])
+        if m.get("game") == "传说阿尔宙斯" and m.get("name") == "电击"
+    ]
+    _assert(
+        d25_g8_games == {"剑/盾", "晶灿钻石/明亮珍珠", "传说阿尔宙斯"}
+        and any(m.get("level") == "1 / 9" for m in d25_la_ts),
+        f"#0025 皮卡丘 Gen8: games={sorted(d25_g8_games)}, 阿尔宙斯电击={d25_la_ts}",
+    )
+
+    # 黄金样本 3: #0001 妙蛙种子
+    d1 = _load("0001")
+    d1_g9_games = _games_in(d1, "9")
+    d1_g9_za = [
+        m for b in mv_buckets
+        for m in (((d1.get("movesByGen") or {}).get("9") or {}).get(b) or [])
+        if m.get("game") == "传说Z-A"
+    ]
+    _assert(
+        d1_g9_games == {"朱/紫", "传说Z-A"}
+        and any(m.get("level") == "3 / 6" for m in d1_g9_za)
+        and any("发动" in str(m.get("extra", "")) for m in d1_g9_za),
+        f"#0001 妙蛙种子 Gen9: games={sorted(d1_g9_games)}, Z-A条数={len(d1_g9_za)}, 含3/6={any(m.get('level') == '3 / 6' for m in d1_g9_za)}",
+    )
+
+    # 黄金样本 4–7: 单作宝可梦
+    for pid_s, gen_s, exp_game, name_s in (
+        ("0015", "9", "传说Z-A", "大针蜂"),
+        ("0902", "8", "传说阿尔宙斯", "幽尾玄鱼"),
+        ("0810", "8", "剑/盾", "敲音猴"),
+        ("0906", "9", "朱/紫", "新叶喵"),
+    ):
+        gs_set = _games_in(_load(pid_s), gen_s)
+        _assert(gs_set == {exp_game}, f"#{pid_s} {name_s} Gen{gen_s} 单作游戏={sorted(gs_set)} 期望=[{exp_game}]")
+
     print("=" * 68)
     if errors:
         print("校验结果: FAIL")

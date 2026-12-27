@@ -745,7 +745,7 @@ export default function PokemonDetailPage() {
                 <BattleTab detail={detail} activeForm={activeForm} />
               )}
               {activeTab === 'moves' && (
-                <MovesTab detail={detail} activeForm={activeForm} />
+                <MovesTab key={detail.id} detail={detail} activeForm={activeForm} />
               )}
               {activeTab === 'gallery' && (
                 <GalleryTab detail={detail} activeForm={activeForm} />

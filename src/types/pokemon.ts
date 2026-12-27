@@ -223,6 +223,8 @@ export interface MoveEntry {
   power: string
   accuracy: string
   pp: string
+  /** 同世代所属游戏分组（如 '朱/紫'、'传说Z-A'、'剑/盾'、'晶灿钻石/明亮珍珠'、'传说阿尔宙斯'、'日月/究极日月'、"Let's Go"；第 1–6 世代合表省略） */
+  game?: string
   extra?: string
   formKey?: string
   eggParentCount?: number

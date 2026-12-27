@@ -780,7 +780,7 @@ export function CatchCalculatorPage({ items: propItems }: CatchCalculatorPagePro
           </div>
         </div>
 
-        <div className="max-w-full overflow-x-auto">
+        <div className="max-w-full overflow-x-auto overflow-y-hidden sm:overflow-visible">
           <GlassTabs<CatchGenGroup>
             aria-label="捕获公式世代切换"
             value={genGroup}
