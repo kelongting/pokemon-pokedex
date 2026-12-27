@@ -26,7 +26,7 @@ import { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverTitle
 import { useContext, type ComponentProps, type ReactNode } from 'react'
 
 import type { GlassTempo } from './engine'
-import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, OVER_CENTER, OVER_EDGE, spellLabel, useGlassPopup } from './glass-popup'
+import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, OVER_CENTER, OVER_EDGE, spellLabel, useGlassPopup, type GlassPopupOpening } from './glass-popup'
 
 export type GlassPopoverProps = PopoverProps & {
   /**
@@ -34,6 +34,12 @@ export type GlassPopoverProps = PopoverProps & {
    * popover comes up from below. `top`: the button is thrown down and it comes down from above.
    */
   from?: 'top' | 'bottom'
+  /** Motion style: `morph` (default) or `grow` (iOS 26 menu-like fluid growth from trigger to panel). */
+  opening?: Extract<GlassPopupOpening, 'morph' | 'grow'>
+  /** Explicit tone for the opened popover surface, useful when anchored inside a dark header on a light page. */
+  surfaceTone?: 'light' | 'dark'
+  /** Whether the popover content blurs during open/close motion. Default `true`. */
+  contentBlur?: boolean
   /** `quick`: it opens in 250 ms and shuts in 200 (Emil Kowalski's timings for a list that opens), the same motion played faster. Default: the page's tempo (`setGlassTempo`), else `default`, the time it was made with. */
   tempo?: GlassTempo
 }
@@ -70,8 +76,16 @@ const OVER = {
   edge: OVER_EDGE,
 }
 
-export function GlassPopover({ children, from = 'bottom', tempo, ...options }: GlassPopoverProps) {
-  const popup = useGlassPopup({ opening: 'morph', from, tempo })
+export function GlassPopover({
+  children,
+  from = 'bottom',
+  opening = 'morph',
+  surfaceTone,
+  contentBlur = true,
+  tempo,
+  ...options
+}: GlassPopoverProps) {
+  const popup = useGlassPopup({ opening, from, tempo, surfaceTone, contentBlur })
   return (
     <Popover {...options}>
       <GlassPopupContext.Provider value={popup}>{children}</GlassPopupContext.Provider>

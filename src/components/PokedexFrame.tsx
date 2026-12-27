@@ -366,6 +366,8 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
 
   const searchContainerRef = useRef<HTMLDivElement>(null)
   const headerRightControlsRef = useRef<HTMLDivElement>(null)
+  const launcherScrollRef = useRef<HTMLDivElement>(null)
+  const launcherScrollTimerRef = useRef<number | null>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const movesCacheRef = useRef<MoveEntryDict[] | null>(null)
 
@@ -482,6 +484,32 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     },
     [navigate],
   )
+
+  // 探索弹窗滚动时浮现微滚动条，停止滚动 850ms 后柔和隐藏
+  const handleLauncherScroll = useCallback(() => {
+    const el = launcherScrollRef.current
+    if (!el) return
+    if (el.dataset.scrolling !== 'true') {
+      el.dataset.scrolling = 'true'
+    }
+    if (launcherScrollTimerRef.current !== null) {
+      window.clearTimeout(launcherScrollTimerRef.current)
+    }
+    launcherScrollTimerRef.current = window.setTimeout(() => {
+      if (launcherScrollRef.current) {
+        delete launcherScrollRef.current.dataset.scrolling
+      }
+      launcherScrollTimerRef.current = null
+    }, 850)
+  }, [])
+
+  useEffect(() => {
+    if (launcherOpen) return
+    if (launcherScrollTimerRef.current !== null) {
+      window.clearTimeout(launcherScrollTimerRef.current)
+      launcherScrollTimerRef.current = null
+    }
+  }, [launcherOpen])
 
   const refreshStorageStats = useCallback(async () => {
     setCacheLoading(true)
@@ -1483,7 +1511,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
               </GlassButtonGroupItem>
             </GlassButtonGroup>
 
-            {/* 玻璃块 2：「探索」全站液态玻璃分层宫格启动器 */}
+            {/* 玻璃块 2：「探索」液态玻璃原生生长宫格启动器（系统菜单同款 grow 动效 + 显式浅/深表面色防黑球 + 去多余阴影 + 自动隐藏滚动条） */}
             <div
               className={`rounded-full transition-shadow duration-200 ${
                 isLauncherActive
@@ -1498,7 +1526,9 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
               <GlassPopover
                 open={launcherOpen}
                 onOpenChange={setLauncherOpen}
-                from="top"
+                opening="grow"
+                surfaceTone={isDark ? 'dark' : 'light'}
+                contentBlur={false}
                 tempo="quick"
               >
                 <GlassPopoverTrigger
@@ -1542,21 +1572,17 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 </GlassPopoverTrigger>
 
                 <GlassPopoverContent
-                  over="edge"
                   side="bottom"
                   align="end"
-                  className={`w-[min(560px,calc(100vw-1rem))] p-0 shadow-2xl ${
-                    isDark
-                      ? '!text-[var(--dex-dialog-text)] data-[glass-tone=light]:!text-[var(--dex-dialog-text)]'
-                      : '!text-[var(--dex-dialog-text)] data-[glass-tone=dark]:!text-[var(--dex-dialog-text)]'
-                  }`}
+                  sideOffset={8}
+                  className="w-[min(560px,calc(100vw-1rem))] p-0 text-[var(--dex-dialog-text)]"
                 >
-                  {/* 内层承担高对比底板与纵向滚动：防止浅色模式因贴近深顶栏被玻璃自动翻为白字，同时保护外层 GlassPopup overflow:visible 红线与 0 玻璃嵌套 */}
                   <div
-                    className="dex-scroll flex max-h-[min(82vh,700px)] flex-col gap-3 overflow-y-auto rounded-[26px] border p-3.5 sm:p-4"
+                    ref={launcherScrollRef}
+                    onScroll={handleLauncherScroll}
+                    className="dex-scroll-autohide flex max-h-[min(80vh,680px)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-[26px] p-3.5 sm:p-4"
                     style={{
-                      backgroundColor: 'var(--dex-dialog-surface)',
-                      borderColor: 'var(--dex-dialog-border)',
+                      backgroundColor: 'color-mix(in srgb, var(--dex-dialog-surface) 72%, transparent)',
                       color: 'var(--dex-dialog-text)',
                     }}
                   >
@@ -1642,7 +1668,6 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                                 ? 'text-[11px] leading-snug text-slate-300'
                                 : 'text-[11px] leading-snug text-neutral-600'
 
-                              // 含微胶囊子入口的卡片（对战工坊）：外层用 div + 上方主按钮 + 下方独立微胶囊，避免 button 嵌套
                               if (entry.subLinks && entry.subLinks.length > 0) {
                                 return (
                                   <div

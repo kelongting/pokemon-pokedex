@@ -130,6 +130,44 @@ body {
   background: var(--dex-scrollbar-thumb-hover, rgba(100, 116, 139, 0.55));
 }
 
+/* 滚动时浮现、停止后自动柔和隐藏的微滚动条（支持 Chromium/Electron 平滑淡出） */
+@property --dex-scroll-thumb-color {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
+.dex-scroll-autohide {
+  --dex-scroll-thumb-color: transparent;
+  transition: --dex-scroll-thumb-color 320ms ease;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.dex-scroll-autohide[data-scrolling='true'] {
+  --dex-scroll-thumb-color: var(--dex-scrollbar-thumb, rgba(100, 116, 139, 0.35));
+  transition: --dex-scroll-thumb-color 120ms ease-out;
+  scrollbar-color: var(--dex-scrollbar-thumb, rgba(100, 116, 139, 0.35)) transparent;
+}
+
+.dex-scroll-autohide::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.dex-scroll-autohide::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dex-scroll-autohide::-webkit-scrollbar-thumb {
+  background-color: var(--dex-scroll-thumb-color);
+  border-radius: 9999px;
+}
+
+.dex-scroll-autohide::-webkit-scrollbar-thumb:hover {
+  background-color: var(--dex-scrollbar-thumb-hover, rgba(100, 116, 139, 0.55));
+}
+
 /* 防止 Chromium 切换浅/深色主题时 color-mix(currentcolor) 缓存导致玻璃搜索框占位文案与底色融合 */
 [data-glass-host] .text-current\/50 {
   color: inherit !important;

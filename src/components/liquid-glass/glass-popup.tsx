@@ -231,6 +231,10 @@ const newPage = (): Page => ({ canvas: document.createElement('canvas'), ctx: nu
 function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: GlassPopupFrom) {
   /** Its own tempo (the `tempo` prop), if it has one; else the page's (see GlassTempo in engine.ts). */
   let tempo: GlassTempo | undefined
+  /** Optional explicit tone for the opened card surface (e.g. a light popover anchored inside a dark header). */
+  let surfaceTone: 'light' | 'dark' | undefined
+  /** Whether the popup's content blurs during open/close motion (disable on large heavy panels to stay 60fps). */
+  let blurContent = true
   const quick = () => tempoOf(tempo) === 'quick'
   const morphs = opening === 'morph'
   /** `opening: 'grow'`: one shape, the control's outline growing into the surface's; `open` is its pace, and the shape has springs of its own. */
@@ -342,8 +346,8 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
   let cardCover = CARD.tint
   /** The surface's own tint colour: Card's, or the control's on a control painted in its own colour. */
   let cardTint: Rgb = [1, 1, 1]
-  /** The glass reads as light (dark text on it, a black hairline) or dark. */
-  let lightTone = true
+  /** The opened card surface's own light/dark tone (defaults to trigger tone, or overridden by `surfaceTone`). */
+  let panelLightTone = true
   let panelRadius = 24
 
   const isOpen = () => !!content && content.hasAttribute('data-open') && !content.hasAttribute('data-ending-style')
@@ -544,11 +548,11 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     blur: CARD.blur,
     bendCurve: CARD.bendCurve,
     bendDepth: CARD.bendDepth,
-    borderAlpha: lightTone ? LINE.alpha : LINE.darkAlpha,
+    borderAlpha: panelLightTone ? LINE.alpha : LINE.darkAlpha,
     borderWidth: LINE.width,
     color: cardTint,
     saturation: CARD.saturation,
-    borderShade: lightTone ? 0 : 1,
+    borderShade: panelLightTone ? 0 : 1,
   })
 
   /** Everything both canvases need, in viewport px. */
@@ -809,7 +813,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       const inset = g && l ? [l.H / 2 + (g.cy - g.hy - ry - ly) / z, l.W / 2 - (g.cx + g.hx - rx - lx) / z, l.H / 2 - (g.cy + g.hy - ry - ly) / z, l.W / 2 + (g.cx - g.hx - rx - lx) / z] : null
       const cut = !!g && !!inset && out > 0 && inset.some((v) => v > 0.5)
       set(list, '--glass-clip', cut ? `inset(${inset.map((v) => `${v.toFixed(1)}px`).join(' ')} round ${(g.r / z).toFixed(1)}px)` : '', '')
-      const soft = out > 0 && out < 1 ? MENU.contentBlur * (1 - out) : 0
+      const soft = blurContent && out > 0 && out < 1 ? MENU.contentBlur * (1 - out) : 0
       set(list, '--glass-soft', softBlur(soft, 1), '')
       return
     }
@@ -851,7 +855,7 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     const x = m.cx + (lx - (s.c.left + s.c.width / 2)) * kx
     const y = m.cy + (ly - (s.c.top + s.c.height / 2)) * ky
     const inset = [l.H / 2 + (m.cy - m.hy - y) / ky, l.W / 2 - (m.cx + m.hx - x) / kx, l.H / 2 - (m.cy + m.hy - y) / ky, l.W / 2 + (m.cx - m.hx - x) / kx]
-    const soft = MORPH.contentBlur * (1 - smooth(0, 1, clamp(calm.x)))
+    const soft = blurContent ? MORPH.contentBlur * (1 - smooth(0, 1, clamp(calm.x))) : 0
     set(list, '--glass-ride-x', `${(x - lx).toFixed(2)}px`, '')
     set(list, '--glass-ride-y', `${(y - ly).toFixed(2)}px`, '')
     set(list, '--glass-zoom', `${kx.toFixed(4)} ${ky.toFixed(4)}`, '')
@@ -883,17 +887,18 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
       // (Only the surface is frosted, so its rim's frost can be set for the whole lens.)
       tune: { bendCurve: lerp(1.6, CARD.bendCurve, card), bendDepth: lerp(1, CARD.bendDepth, card), saturation: lerp(1, CARD.saturation, card), frostEdge: CARD.frostEdge, fresnel: 1 - card },
       color: card > 0 ? mixRgb(tint, cardTint, card) : tint,
-      border: card > 0 ? (lightTone ? [0, 0, 0] : [1, 1, 1]) : undefined,
-      borderAlpha: card > 0 ? card * (lightTone ? LINE.alpha : LINE.darkAlpha) : undefined,
+      border: card > 0 ? (panelLightTone ? [0, 0, 0] : [1, 1, 1]) : undefined,
+      borderAlpha: card > 0 ? card * (panelLightTone ? LINE.alpha : LINE.darkAlpha) : undefined,
       borderWidth: card > 0 ? LINE.width : undefined,
-      surface,
+      surface: card > 0 && surfaceTone ? (panelLightTone ? [0.97, 0.98, 0.99] : [0.06, 0.08, 0.12]) : surface,
       edgeClear: 0.2,
       cursorLight: card < 0.5,
       // The light may spill past the surface's edge, never past the control's.
       glow: s.lit && (s.blob && !s.parted && s.lit.blob ? { ...s.lit, halo: { around: 'blob' as const, amount: s.out * s.lit.spill } } : s.lit),
       refraction: {
         paint: (back) => {
-          const fill = rgbCss(surface)
+          const fillRgb: Rgb = card > 0 && surfaceTone ? (panelLightTone ? [0.97, 0.98, 0.99] : [0.06, 0.08, 0.12]) : surface
+          const fill = rgbCss(fillRgb)
           const recoloured = fill !== page.fill
           page.fill = fill
           back.fillStyle = fill
@@ -1042,11 +1047,16 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
         light = 0.2126 * tint[0] + 0.7152 * tint[1] + 0.0722 * tint[2] > 0.5
       }
     }
-    lightTone = light
+    panelLightTone = surfaceTone ? surfaceTone === 'light' : light
+    if (surfaceTone && !('glassFill' in host.dataset)) {
+      cardCover = panelLightTone ? 0.8 : 0.78
+      cardTint = panelLightTone ? [1, 1, 1] : CARD.dark
+    }
     const tone = light ? 'light' : 'dark'
+    const panelTone = panelLightTone ? 'light' : 'dark'
     if (host.dataset.glassTone !== tone) host.dataset.glassTone = tone
     if (content) {
-      if (content.dataset.glassTone !== tone) content.dataset.glassTone = tone
+      if (content.dataset.glassTone !== panelTone) content.dataset.glassTone = panelTone
       panelRadius = parseFloat(getComputedStyle(content).borderTopLeftRadius) || 24
       // The layout width, not --anchor-width: the surface is exactly as wide as its anchor.
       const width = `${host.offsetWidth}px`
@@ -1659,7 +1669,16 @@ function createMorph(matchWidth: boolean, opening: GlassPopupOpening, from: Glas
     if (next) host.dataset.glassTempo = next
     else delete host.dataset.glassTempo
   }
-  return { setTrigger, setPanel, setTempo }
+  const setSurfaceTone = (next: 'light' | 'dark' | undefined) => {
+    if (surfaceTone === next) return
+    surfaceTone = next
+    readColours()
+    dirty()
+  }
+  const setBlurContent = (next: boolean) => {
+    blurContent = next
+  }
+  return { setTrigger, setPanel, setTempo, setSurfaceTone, setBlurContent }
 }
 
 export type GlassPopup = ReturnType<typeof createMorph>
@@ -1754,9 +1773,25 @@ export function GlassPopupText({ children, delay = 0, className }: { children: s
 export const spellLabel = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' && child.trim() ? <GlassPopupText>{child}</GlassPopupText> : child))
 
 /** One gooey popup: hand the result to its GlassPopupAnchor and GlassPopupSurface. `matchWidth` keeps the surface as wide as the anchor; `opening` picks the motion (see GlassPopupOpening) and `from` the way a morphing surface comes in (see GlassPopupFrom). */
-export function useGlassPopup({ matchWidth = false, opening = 'stretch', from = 'top', tempo }: { matchWidth?: boolean; opening?: GlassPopupOpening; from?: GlassPopupFrom; tempo?: GlassTempo } = {}): GlassPopup {
+export function useGlassPopup({
+  matchWidth = false,
+  opening = 'stretch',
+  from = 'top',
+  tempo,
+  surfaceTone,
+  contentBlur = true,
+}: {
+  matchWidth?: boolean
+  opening?: GlassPopupOpening
+  from?: GlassPopupFrom
+  tempo?: GlassTempo
+  surfaceTone?: 'light' | 'dark'
+  contentBlur?: boolean
+} = {}): GlassPopup {
   const popup = useMemo(() => createMorph(matchWidth, opening, from), [matchWidth, opening, from])
   // (Read on every frame: a change takes effect at once, with nothing made again.)
   popup.setTempo(tempo)
+  popup.setSurfaceTone(surfaceTone)
+  popup.setBlurContent(contentBlur)
   return popup
 }
