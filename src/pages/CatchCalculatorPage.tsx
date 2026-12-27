@@ -25,6 +25,7 @@ import {
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { RangeSlider, Switch } from '@/components/liquid-glass-safe-controls'
+import { useItemDialog } from '@/components/ItemDetailDialog'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
@@ -357,6 +358,7 @@ function getFormPillLabel(form: PokemonFormProfile, speciesName: string, isDefau
 }
 
 export function CatchCalculatorPage({ items: propItems }: CatchCalculatorPageProps) {
+  const { openItem } = useItemDialog()
   const [searchParams, setSearchParams] = useSearchParams()
   const { caught, caughtSet } = useTrainerProgress()
 
@@ -1499,9 +1501,14 @@ export function CatchCalculatorPage({ items: propItems }: CatchCalculatorPagePro
                               >
                                 TOP {index + 1}
                               </span>
-                              <span className="text-sm font-bold text-[var(--dex-text)]">
+                              <button
+                                type="button"
+                                onClick={() => openItem(rec.meta.nameZh)}
+                                title={`点击查看「${rec.meta.nameZh}」效果与获取途径`}
+                                className="cursor-pointer text-sm font-bold text-[var(--dex-text)] underline decoration-[var(--dex-accent)]/40 decoration-dashed underline-offset-2 transition-colors hover:text-[var(--dex-accent)]"
+                              >
                                 {rec.meta.nameZh}
-                              </span>
+                              </button>
                             </div>
                             <span className="mt-0.5 block text-[11px] text-[var(--dex-text-muted)]">
                               {rec.meta.nameEn}
@@ -1712,6 +1719,7 @@ function BallComparisonRow({
   rank: number
   supportsCritical: boolean
 }) {
+  const { openItem } = useItemDialog()
   const normalPct = Math.min(100, Math.max(0, row.normalChance * 100))
   const totalPct = Math.min(100, Math.max(0, row.totalChance * 100))
   const critGainPct = Math.max(0, totalPct - normalPct)
@@ -1727,7 +1735,14 @@ function BallComparisonRow({
         <PokeballIcon meta={row.meta} size={36} className="mt-0.5" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-sm font-bold text-[var(--dex-text)]">{row.meta.nameZh}</span>
+            <button
+              type="button"
+              onClick={() => openItem(row.meta.nameZh)}
+              title={`点击查看「${row.meta.nameZh}」效果与获取途径`}
+              className="cursor-pointer text-sm font-bold text-[var(--dex-text)] underline decoration-[var(--dex-accent)]/40 decoration-dashed underline-offset-2 transition-colors hover:text-[var(--dex-accent)]"
+            >
+              {row.meta.nameZh}
+            </button>
             {isMaster && (
               <span className="rounded-full bg-violet-600 px-1.5 py-0 text-[10px] font-bold text-white">
                 必中

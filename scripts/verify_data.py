@@ -1117,6 +1117,10 @@ def main() -> int:
                     bad_wild_holders.append(f"{nzh}:#{wpid}:{wfk!r}")
                 if not isinstance(wver, str) or not wver.strip() or not isinstance(wch, str) or not re.fullmatch(r"\d+%", wch.strip()):
                     bad_wild_holders.append(f"{nzh}:格式异常={wh!r}")
+                else:
+                    bad_toks = [t.strip() for t in wver.split("/") if t.strip() in {"TM", "PHGSS", "P"}]
+                    if bad_toks:
+                        bad_wild_holders.append(f"{nzh}:脏版本词元={bad_toks}({wver})")
 
         cat_counts_ok = items_data.get("categoryCounts") == actual_item_cat_counts
         _assert(
@@ -1199,6 +1203,16 @@ def main() -> int:
         _assert(
             len(bad_tm_move_fk) == 0 and len(empty_tm_obtain) == 0,
             f"tm-catalog.json 100% 外键命中 moves.json 且无空 obtain (外键异常={len(bad_tm_move_fk)}, 空obtain={len(empty_tm_obtain)}), 样本={(bad_tm_move_fk + empty_tm_obtain)[:5]}",
+        )
+        sv_truncated = [
+            e.get("id") for e in tm_entries
+            if e.get("gen") == 9 and e.get("gameGroup") == "朱/紫"
+            and isinstance(e.get("obtain"), str) and len(e["obtain"]) == 44 and e["obtain"].endswith("…")
+        ]
+        tm_size_kb = tm_path.stat().st_size / 1024
+        _assert(
+            len(sv_truncated) == 0 and tm_size_kb <= 360.0,
+            f"tm-catalog.json 朱/紫 229 条零 44 字暴力截断且体积 ≤360 KB (截断={len(sv_truncated)}, 体积={tm_size_kb:.1f} KB), 样本={sv_truncated[:5]}",
         )
 
     # 9.3 public/data/regional-dexes.json
@@ -1567,6 +1581,168 @@ def main() -> int:
         _assert(
             len(bad_im_urls) == 0 and len(im_placeholder_hits) == 0 and total_im_urls > 0,
             f"item-media-manifest.json 全部 {total_im_urls} 条 URL 均通过 HTTPS 域名白名单且零占位图 (URL异常={len(bad_im_urls)}, 占位图={len(im_placeholder_hits)}), 样本={(bad_im_urls + im_placeholder_hits)[:5]}",
+        )
+
+    # 9.8 public/data/item-acquisitions.json
+    acq_path = DATA_DIR / "item-acquisitions.json"
+    if not acq_path.exists():
+        errors.append("缺少 public/data/item-acquisitions.json")
+        print("  [FAIL] 缺少 public/data/item-acquisitions.json")
+    else:
+        acq_size_kb = acq_path.stat().st_size / 1024
+        acq_data = json.loads(acq_path.read_text(encoding="utf-8"))
+        acq_is_compact = acq_data.get("format") == "compact-v1"
+        acq_items = acq_data.get("items") or {}
+        acq_vgs = acq_data.get("versionGroups") or {}
+        valid_39_vers = {
+            "scarlet", "violet", "legends-za",
+            "legends-arceus", "brilliant-diamond", "shining-pearl", "sword", "shield",
+            "lets-go-pikachu", "lets-go-eevee", "ultra-sun", "ultra-moon", "sun", "moon",
+            "omega-ruby", "alpha-sapphire", "x", "y",
+            "black-2", "white-2", "black", "white",
+            "heartgold", "soulsilver", "platinum", "diamond", "pearl",
+            "firered", "leafgreen", "emerald", "ruby", "sapphire",
+            "crystal", "gold", "silver",
+            "yellow", "red", "green", "blue",
+        }
+        valid_currencies = {"₽", "BP", "LP", "W", "FP", "P", "代币", "矿石", "碎片"}
+        valid_methods = {"shop", "exchange", "battle_facility", "pickup", "npc", "raid", "craft", "minigame", "farm", "other"}
+        valid_dlcs = {"碧之假面", "蓝之圆盘", "铠之孤岛", "冠之雪原", "异次元密阿雷"}
+
+        bad_vg_ids = [
+            f"{vg}:{v}"
+            for vg, vlist in acq_vgs.items()
+            if not isinstance(vlist, list) or not vlist
+            for v in (vlist if isinstance(vlist, list) else [])
+            if v not in valid_39_vers
+        ]
+        acq_key_set = set(acq_items.keys())
+        keys_match = acq_key_set == v13_item_ids
+
+        def _expand_entry(raw_e):
+            if acq_is_compact and isinstance(raw_e, list):
+                g = raw_e[0] if len(raw_e) > 0 else None
+                vg = raw_e[1] if len(raw_e) > 1 else None
+                m = raw_e[2] if len(raw_e) > 2 else None
+                loc = raw_e[4] if len(raw_e) > 4 else ""
+                price = raw_e[6] if len(raw_e) > 6 else None
+                cur = raw_e[7] if len(raw_e) > 7 else None
+                dlc = raw_e[8] if len(raw_e) > 8 else None
+                return g, vg, m, loc, price, cur, dlc
+            return (
+                raw_e.get("gen"), raw_e.get("vg"), raw_e.get("method"),
+                raw_e.get("location", ""), raw_e.get("price"), raw_e.get("currency"),
+                raw_e.get("dlcName"),
+            )
+
+        bad_acq_entries: list[str] = []
+        bad_acq_fk: list[str] = []
+        bad_acq_prices: list[str] = []
+        covered_cnt = 0
+        for iid, rec in acq_items.items():
+            if rec.get("status") == "available":
+                covered_cnt += 1
+            for raw_e in rec.get("entries") or []:
+                g, vg, m, loc, price, cur, dlc = _expand_entry(raw_e)
+                if type(g) is not int or not (1 <= g <= 9) or vg not in acq_vgs or m not in valid_methods or not loc:
+                    bad_acq_entries.append(f"{iid}:entry异常={raw_e!r}")
+                if dlc is not None and dlc not in valid_dlcs:
+                    bad_acq_entries.append(f"{iid}:dlc异常={dlc!r}")
+                if price is not None:
+                    if type(price) is not int or price <= 0 or cur not in valid_currencies:
+                        bad_acq_prices.append(f"{iid}:price={price!r}/{cur!r}")
+            for raw_p in rec.get("prices") or []:
+                if acq_is_compact and isinstance(raw_p, list):
+                    pvg, pbuy, psell, pcur = raw_p[1], raw_p[2], raw_p[3], raw_p[4]
+                else:
+                    pvg, pbuy, psell, pcur = raw_p.get("vg"), raw_p.get("buy"), raw_p.get("sell"), raw_p.get("currency")
+                if pvg not in acq_vgs or pcur not in valid_currencies:
+                    bad_acq_prices.append(f"{iid}:bag_price={raw_p!r}")
+                for pv in (pbuy, psell):
+                    if pv is not None and (type(pv) is not int or pv <= 0):
+                        bad_acq_prices.append(f"{iid}:bag_val={pv!r}")
+            for wh in rec.get("wildHolders") or []:
+                wpid = wh.get("pokemonId")
+                if type(wpid) is not int or wpid not in idx_by_id or wh.get("vg") not in acq_vgs:
+                    bad_acq_fk.append(f"{iid}:wh={wh!r}")
+            for tc in rec.get("timeCapsule") or []:
+                tpid = tc.get("pokemonId")
+                if type(tpid) is not int or tpid not in idx_by_id or tc.get("vg") not in acq_vgs:
+                    bad_acq_fk.append(f"{iid}:tc={tc!r}")
+
+        acq_tpl_hits = scan_regex(acq_data, V13_TEMPLATE_JUNK_RE, "item-acquisitions")
+        acq_trad_hits = scan_regex(acq_data, V13_FORBIDDEN_TRAD_RE, "item-acquisitions")
+        acq_extra_trad = [c for c in ("匯", "韋", "烏") if c in acq_path.read_text(encoding="utf-8")]
+        acq_glue_hits = [
+            p for p in ("团体战机器鹕", "商店特卖商品级别")
+            if p in acq_path.read_text(encoding="utf-8")
+        ]
+
+        # 黄金样本断言（11 项关键道具）
+        golden_errs: list[str] = []
+        mb_entries = [_expand_entry(e) for e in (acq_items.get("master-ball", {}).get("entries") or [])]
+        if any(m == "shop" and price is not None for _g, _vg, m, _loc, price, _c, _d in mb_entries):
+            golden_errs.append("master-ball 误含 shop 价格")
+
+        def _vers_for(iid: str, gen_filter: int | None = None) -> set[str]:
+            out_v: set[str] = set()
+            for e in acq_items.get(iid, {}).get("entries") or []:
+                g, vg, *_ = _expand_entry(e)
+                if gen_filter is None or g == gen_filter:
+                    out_v.update(acq_vgs.get(vg, []))
+            return out_v
+
+        if _vers_for("auspicious-armor", 9) != {"scarlet", "legends-za"}:
+            golden_errs.append(f"auspicious-armor Gen9={_vers_for('auspicious-armor', 9)}")
+        if _vers_for("malicious-armor", 9) != {"violet", "legends-za"}:
+            golden_errs.append(f"malicious-armor Gen9={_vers_for('malicious-armor', 9)}")
+
+        for iid, exp_price in (
+            ("leftovers", 20000),
+            ("choice-scarf", 100000),
+            ("focus-sash", 50000),
+            ("rocky-helmet", 50000),
+        ):
+            sv_shop_prices = {
+                price
+                for g, vg, m, loc, price, cur, _d in [_expand_entry(e) for e in acq_items.get(iid, {}).get("entries") or []]
+                if g == 9 and "scarlet" in acq_vgs.get(vg, []) and m == "shop" and "信使鸟包包" in loc
+            }
+            if exp_price not in sv_shop_prices:
+                golden_errs.append(f"{iid} 朱紫信使鸟包包价={sv_shop_prices} 期望含 {exp_price}")
+
+        for iid in ("ability-patch", "fire-tera-shard", "chimechite"):
+            if acq_items.get(iid, {}).get("status") != "available":
+                golden_errs.append(f"{iid} 未覆盖")
+
+        shiny_gen7_sun = any(
+            g == 7 and "sun" in acq_vgs.get(vg, []) and "moon" not in acq_vgs.get(vg, []) and "马利埃" in loc
+            for g, vg, _m, loc, _p, _c, _d in [_expand_entry(e) for e in acq_items.get("shiny-stone", {}).get("entries") or []]
+        )
+        if not shiny_gen7_sun:
+            golden_errs.append("shiny-stone Gen7 马利埃未精确拆分为仅 sun")
+        if not (acq_items.get("shiny-stone", {}).get("pickupAbility")):
+            golden_errs.append("shiny-stone 缺少拾荒特性表")
+
+        cov_rate = (covered_cnt / len(acq_items) * 100.0) if acq_items else 0.0
+        _assert(
+            acq_data.get("version") == 1
+            and keys_match
+            and len(bad_vg_ids) == 0
+            and len(bad_acq_fk) == 0
+            and len(bad_acq_entries) == 0
+            and len(bad_acq_prices) == 0
+            and acq_size_kb <= 1100.0,
+            f"item-acquisitions.json 外键与结构闭环 (条目={len(acq_items)}, 体积={acq_size_kb:.1f} KB ≤1100 KB, vg数={len(acq_vgs)}), 异常={(bad_vg_ids + bad_acq_fk + bad_acq_entries + bad_acq_prices)[:5]}",
+        )
+        _assert(
+            cov_rate >= 99.0
+            and len(acq_tpl_hits) == 0
+            and len(acq_trad_hits) == 0
+            and len(acq_extra_trad) == 0
+            and len(acq_glue_hits) == 0
+            and len(golden_errs) == 0,
+            f"item-acquisitions.json 覆盖率 {covered_cnt}/{len(acq_items)} ({cov_rate:.2f}% ≥99%)、零脏文本且 11 项黄金样本全通过, 异常={(acq_tpl_hits + acq_trad_hits + acq_extra_trad + acq_glue_hits + golden_errs)[:6]}",
         )
 
     print("=" * 68)

@@ -16,6 +16,7 @@ import {
   Filter,
   Flame,
   GitBranch,
+  Info,
   Leaf,
   Maximize2,
   Sparkles,
@@ -26,9 +27,20 @@ import {
 } from 'lucide-react'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { ItemIcon } from '@/components/ItemIcon'
+import {
+  ItemAcquisitionPanel,
+  type AcquisitionLoadStatus,
+} from '@/components/items/ItemAcquisitionPanel'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
+import type { GameVersionInfo } from '@/data/gameVersions'
 import { loadPokedexIndex } from '@/lib/dataLoader'
+import {
+  formatPrice,
+  getAcquisitionDerivedIndex,
+  resolveItemVersionStatus,
+  type ItemAcquisitionsDataset,
+} from '@/lib/itemAcquisitions'
 import {
   groupItemsByCategory,
   resolveAdjacentPreviewId,
@@ -39,6 +51,7 @@ import {
   type ItemSortKey,
 } from '@/lib/itemListHelpers'
 import {
+  getItemEffectHeading,
   ITEM_CATEGORY_LABELS,
   ITEM_CATEGORY_VISUALS,
   type ItemCategory,
@@ -50,7 +63,7 @@ import { getGenLabel } from '@/lib/typeColors'
 import type { PokemonIndexItem } from '@/types/pokemon'
 
 export interface ItemListPreviewProps {
-  /** 当前列表要展示的道具集合（可为当前页 60 条，或展开全部时的最高 723 条） */
+  /** 当前列表要展示的道具集合（可为当前页 60 条，或展开全部时的全量道具） */
   items: readonly ItemEntry[]
   /** 筛选后的总数量（用于分类分隔条计数与序号展示） */
   totalMatchedCount: number
@@ -68,6 +81,15 @@ export interface ItemListPreviewProps {
   onOpenDetailDialog: (itemId: string) => void
   /** 点击“只看同类”或分类分隔条快捷筛选 */
   onSelectCategory?: (category: ItemCategory) => void
+  /** 获取途径数据集（可选，用于列表微签与右侧/行内速览） */
+  acquisitions?: ItemAcquisitionsDataset | null
+  acqStatus?: AcquisitionLoadStatus
+  currentGameVersion?: GameVersionInfo | null
+  onRetryAcquisitions?: () => void
+  onShopClick?: (shopKey: string) => void
+  /** 搜索词（用于高亮命中的商店/获取地点） */
+  searchQuery?: string
+  matchedHintFn?: (itemId: string) => string | null
 }
 
 interface ResolvedWildHolder {
@@ -186,6 +208,88 @@ function SortColumnHeader({
   )
 }
 
+function getQuickAcqChip(
+  item: ItemEntry,
+  acquisitions: ItemAcquisitionsDataset | null | undefined,
+  currentGameVersion: GameVersionInfo | null | undefined,
+  matchedHint: string | null,
+  prioritizePrice: boolean,
+): { text: string; toneClass: string } | null {
+  if (matchedHint) {
+    return {
+      text: `命中：${matchedHint}`,
+      toneClass: 'text-sky-700 dark:text-sky-300',
+    }
+  }
+  if (!acquisitions) return null
+  const derived = getAcquisitionDerivedIndex(acquisitions)
+  const rec = acquisitions.items[item.id]
+
+  if (currentGameVersion) {
+    const res = resolveItemVersionStatus(item, rec, currentGameVersion, derived)
+    if (res.status === 'buyable') {
+      const priceStr = res.summary?.bestBuyPrice
+        ? formatPrice(res.summary.bestBuyPrice.price, res.summary.bestBuyPrice.currency)
+        : ''
+      if (prioritizePrice && priceStr) {
+        return { text: `《${currentGameVersion.shortName}》${priceStr}`, toneClass: 'text-emerald-700 dark:text-emerald-300' }
+      }
+      const extra =
+        res.summary && res.summary.entryCount > 1 ? ` · +${res.summary.entryCount - 1}处` : ''
+      const loc = res.summary?.bestBuyPrice?.location
+        ? `${res.summary.bestBuyPrice.location} ${priceStr}`
+        : `《${currentGameVersion.shortName}》可重复获取`
+      return {
+        text: `${loc}${extra}`.trim(),
+        toneClass: 'text-emerald-700 dark:text-emerald-300',
+      }
+    }
+    if (res.status === 'limited') {
+      return {
+        text: `《${currentGameVersion.shortName}》限量获取`,
+        toneClass: 'text-amber-700 dark:text-amber-300',
+      }
+    }
+    if (res.status === 'dlc_only') {
+      return {
+        text: `《${currentGameVersion.shortName}》需 DLC`,
+        toneClass: 'text-violet-700 dark:text-violet-300',
+      }
+    }
+    if (res.status === 'counterpart_only') {
+      return {
+        text: res.headline.split(' · ')[0],
+        toneClass: 'text-orange-700 dark:text-orange-300',
+      }
+    }
+    return {
+      text: item.gen && currentGameVersion.gen < item.gen
+        ? `G${item.gen} 新增 · 未登场`
+        : `《${currentGameVersion.shortName}》暂未收录`,
+      toneClass: 'text-[var(--dex-text-muted)]',
+    }
+  }
+
+  const latestPrice = derived.latestPriceByItem.get(item.id)
+  if (prioritizePrice && latestPrice) {
+    return {
+      text: `${formatPrice(latestPrice.price, latestPrice.currency)} · ${latestPrice.location}`,
+      toneClass: 'text-emerald-700 dark:text-emerald-300',
+    }
+  }
+  const latestGen = derived.latestAvailableGenByItem.get(item.id)
+  const wildLen = rec?.wildHolders?.length ?? item.wildHolders?.length ?? 0
+  const parts: string[] = []
+  if (latestPrice) parts.push(`G${latestGen ?? ''} ${formatPrice(latestPrice.price, latestPrice.currency)}`.trim())
+  else if (latestGen) parts.push(`最新 G${latestGen} 有记录`)
+  if (wildLen > 0) parts.push(`野生 ${wildLen}`)
+  if (parts.length === 0) return null
+  return {
+    text: parts.join(' · '),
+    toneClass: 'text-[var(--dex-text-muted)]',
+  }
+}
+
 interface ItemListRowProps {
   item: ItemEntry
   isSelected: boolean
@@ -195,6 +299,13 @@ interface ItemListRowProps {
   onToggleInline: (itemId: string) => void
   onOpenDetailDialog: (itemId: string) => void
   onSelectCategory?: (category: ItemCategory) => void
+  acquisitions?: ItemAcquisitionsDataset | null
+  acqStatus?: AcquisitionLoadStatus
+  currentGameVersion?: GameVersionInfo | null
+  onRetryAcquisitions?: () => void
+  onShopClick?: (shopKey: string) => void
+  matchedHint: string | null
+  prioritizePrice: boolean
 }
 
 const ItemListRow = memo(function ItemListRow({
@@ -206,6 +317,13 @@ const ItemListRow = memo(function ItemListRow({
   onToggleInline,
   onOpenDetailDialog,
   onSelectCategory,
+  acquisitions,
+  acqStatus = 'idle',
+  currentGameVersion,
+  onRetryAcquisitions,
+  onShopClick,
+  matchedHint,
+  prioritizePrice,
 }: ItemListRowProps) {
   const visual = ITEM_CATEGORY_VISUALS[item.category]
   const wildCount = item.wildHolders?.length ?? 0
@@ -213,6 +331,11 @@ const ItemListRow = memo(function ItemListRow({
   const summaryText = item.desc || item.battleEffect || '点击查看道具完整说明与关联信息。'
   const showDistinctBattle = Boolean(
     item.battleEffect && item.battleEffect.trim() && item.battleEffect.trim() !== item.desc?.trim(),
+  )
+  const quickChip = useMemo(
+    () =>
+      getQuickAcqChip(item, acquisitions, currentGameVersion, matchedHint, prioritizePrice),
+    [item, acquisitions, currentGameVersion, matchedHint, prioritizePrice],
   )
 
   const inlineWildHolders = useMemo(() => {
@@ -317,6 +440,16 @@ const ItemListRow = memo(function ItemListRow({
               <p className="mt-1 line-clamp-1 text-[11.5px] text-[var(--dex-text-muted)] md:hidden">
                 {summaryText}
               </p>
+              {/* 固定高度 h-5 获取途径微签（加载完成原地填充，零高度跳动） */}
+              <div className="mt-0.5 flex h-5 items-center">
+                {quickChip ? (
+                  <span className={`lg-num truncate text-[10.5px] font-semibold ${quickChip.toneClass}`}>
+                    {quickChip.text}
+                  </span>
+                ) : acqStatus === 'loading' ? (
+                  <span className="h-3 w-24 animate-pulse rounded bg-black/[0.06] dark:bg-white/[0.08]" />
+                ) : null}
+              </div>
             </div>
           </div>
 
@@ -436,12 +569,18 @@ const ItemListRow = memo(function ItemListRow({
             {/* 完整基础说明 */}
             <p className="leading-relaxed text-[var(--dex-text)]">{summaryText}</p>
 
-            {/* 对战效果详述 */}
+            {/* 具体作用与机制详述（按品类动态命名标题） */}
             {showDistinctBattle && (
               <div className="rounded-2xl border border-sky-300/60 bg-sky-50/75 p-2.5 dark:border-sky-500/30 dark:bg-sky-950/35">
                 <div className="mb-1 flex items-center gap-1 text-[11px] font-bold text-sky-900 dark:text-sky-200">
-                  <Swords className="size-3" />
-                  <span>对战效果</span>
+                  {item.category === 'battle' || item.category === 'berry' ? (
+                    <Swords className="size-3" />
+                  ) : item.category === 'evolution' ? (
+                    <Sparkles className="size-3" />
+                  ) : (
+                    <Info className="size-3" />
+                  )}
+                  <span>{getItemEffectHeading(item.category)}</span>
                 </div>
                 <p className="leading-relaxed text-sky-950/90 dark:text-sky-100/90">
                   {item.battleEffect}
@@ -472,6 +611,18 @@ const ItemListRow = memo(function ItemListRow({
                 ) : null}
               </div>
             )}
+
+            {/* 获取途径紧凑速览 */}
+            <ItemAcquisitionPanel
+              mode="compact"
+              item={item}
+              acquisitions={acquisitions ?? null}
+              acqStatus={acqStatus}
+              onRetryLoad={onRetryAcquisitions}
+              pokedexById={speciesById}
+              onShopClick={onShopClick}
+              onOpenFullDialog={() => onOpenDetailDialog(item.id)}
+            />
 
             {/* 野生携带宝可梦速览 */}
             {inlineWildHolders.length > 0 && (
@@ -555,6 +706,12 @@ export function ItemListPreview({
   onSortChange,
   onOpenDetailDialog,
   onSelectCategory,
+  acquisitions = null,
+  acqStatus = 'idle',
+  currentGameVersion = null,
+  onRetryAcquisitions,
+  onShopClick,
+  matchedHintFn,
 }: ItemListPreviewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(() => items[0]?.id ?? null)
   const [inlineExpandedId, setInlineExpandedId] = useState<string | null>(null)
@@ -786,6 +943,13 @@ export function ItemListPreview({
                     onToggleInline={handleToggleInline}
                     onOpenDetailDialog={onOpenDetailDialog}
                     onSelectCategory={onSelectCategory}
+                    acquisitions={acquisitions}
+                    acqStatus={acqStatus}
+                    currentGameVersion={currentGameVersion}
+                    onRetryAcquisitions={onRetryAcquisitions}
+                    onShopClick={onShopClick}
+                    matchedHint={matchedHintFn ? matchedHintFn(item.id) : null}
+                    prioritizePrice={sortBy === 'price-asc'}
                   />
                 ))}
               </div>
@@ -958,12 +1122,18 @@ export function ItemListPreview({
               </p>
             </div>
 
-            {/* 对战实战效果（与基础说明不同时独立高亮呈现） */}
+            {/* 具体作用与机制（按品类动态命名标题，与基础说明不同时独立高亮呈现） */}
             {activeShowDistinctBattle && (
               <div className="rounded-2xl border border-sky-300/70 bg-sky-50/75 p-3 dark:border-sky-500/35 dark:bg-sky-950/35">
                 <div className="mb-1 flex items-center gap-1.5 text-[11px] font-bold text-sky-900 dark:text-sky-200">
-                  <Swords className="size-3.5" />
-                  <span>对战实战效果</span>
+                  {activeItem.category === 'battle' || activeItem.category === 'berry' ? (
+                    <Swords className="size-3.5" />
+                  ) : activeItem.category === 'evolution' ? (
+                    <Sparkles className="size-3.5" />
+                  ) : (
+                    <Info className="size-3.5" />
+                  )}
+                  <span>{getItemEffectHeading(activeItem.category)}</span>
                 </div>
                 <p className="text-[12.5px] leading-relaxed text-sky-950/90 dark:text-sky-100/90">
                   {activeItem.battleEffect}
@@ -1034,6 +1204,18 @@ export function ItemListPreview({
                   )}
               </div>
             )}
+
+            {/* 获取途径聚焦版本速览 */}
+            <ItemAcquisitionPanel
+              mode="compact"
+              item={activeItem}
+              acquisitions={acquisitions}
+              acqStatus={acqStatus}
+              onRetryLoad={onRetryAcquisitions}
+              pokedexById={speciesById}
+              onShopClick={onShopClick}
+              onOpenFullDialog={() => onOpenDetailDialog(activeItem.id)}
+            />
 
             {/* 野生携带宝可梦速览 */}
             {activeWildHolders.length > 0 && (

@@ -371,6 +371,9 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
 
   const [movesPool, setMovesPool] = useState<MoveEntryDict[]>([])
   const [activeSearchLayer, setActiveSearchLayer] = useState<string | null>(null)
+  const [searchSummonTick, setSearchSummonTick] = useState(0)
+  const [searchHighlight, setSearchHighlight] = useState(false)
+  const searchHighlightTimerRef = useRef<number | null>(null)
   const [draftMoveCount, setDraftMoveCount] = useState<number>(() => getSharedDraftMoveCount())
   const [launcherOpen, setLauncherOpen] = useState(false)
   const [skinGalleryOpen, setSkinGalleryOpen] = useState(false)
@@ -497,27 +500,61 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     return () => window.removeEventListener(OPEN_MEDIA_DIALOG_EVENT, onOpen)
   }, [])
 
-  // 全局 ⌘K / Ctrl+K 快捷键聚焦顶栏搜索框（输入框内不冲突）
+  // 全局 ⌘K / Ctrl+K（任意焦点可用）与单键 /（非输入态可用）唤起顶栏全局搜索
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
-      if (event.altKey || event.shiftKey) return
-      if (!(event.metaKey || event.ctrlKey)) return
-      if (event.key.toLowerCase() !== 'k') return
-
       const container = searchContainerRef.current
       const input = container?.querySelector<HTMLInputElement>('input')
-      if (!input) return
+      if (!container || !input) return
+      // 模态弹窗打开使背景 inert 时不抢占键盘事件
+      if (input.closest('[inert]')) return
 
-      // 焦点已在其他可编辑控件内时不抢占快捷键
-      if (isEditableElement(event.target) && event.target !== input) return
+      const isModK =
+        (event.metaKey || event.ctrlKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        (event.key.toLowerCase() === 'k' || event.code === 'KeyK')
+
+      const isSlash =
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !event.isComposing &&
+        event.key === '/' &&
+        !isEditableElement(event.target) &&
+        !document.querySelector('[role="dialog"][data-state="open"], [aria-modal="true"]')
+
+      if (!isModK && !isSlash) return
 
       event.preventDefault()
+      event.stopPropagation()
       setLauncherOpen(false)
-      input.focus()
-      input.select()
+
+      const rect = container.getBoundingClientRect()
+      if (rect.top < 0 || rect.bottom > window.innerHeight) {
+        container.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      }
+
+      setSearchSummonTick((tick) => tick + 1)
+      setSearchHighlight(true)
+      if (searchHighlightTimerRef.current !== null) {
+        window.clearTimeout(searchHighlightTimerRef.current)
+      }
+      searchHighlightTimerRef.current = window.setTimeout(() => {
+        setSearchHighlight(false)
+        searchHighlightTimerRef.current = null
+      }, 680)
     }
-    window.addEventListener('keydown', onGlobalKeyDown)
-    return () => window.removeEventListener('keydown', onGlobalKeyDown)
+
+    window.addEventListener('keydown', onGlobalKeyDown, { capture: true })
+    return () => {
+      window.removeEventListener('keydown', onGlobalKeyDown, { capture: true })
+      if (searchHighlightTimerRef.current !== null) {
+        window.clearTimeout(searchHighlightTimerRef.current)
+        searchHighlightTimerRef.current = null
+      }
+    }
   }, [])
 
   const handleSearchContainerKeyDown = useCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -1302,20 +1339,27 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             </div>
           </Link>
 
-          {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5 层功能直达 + 第 6 层道具/TM 静默接入 + ⌘K/Ctrl+K） */}
+          {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5 层功能直达 + 第 6 层道具/TM 静默接入 + ⌘K/Ctrl+K 与 / 唤起） */}
           <div
             ref={searchContainerRef}
-            className={`app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center md:order-2 md:max-w-[416px] md:flex-1 md:justify-center xl:max-w-[424px] ${
-              isLightHeader ? 'rounded-full ring-1 ring-slate-900/12' : ''
+            className={`app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center rounded-full transition-shadow duration-300 md:order-2 md:max-w-[416px] md:flex-1 md:justify-center xl:max-w-[424px] ${
+              searchHighlight
+                ? isLightHeader
+                  ? 'ring-2 ring-[var(--dex-accent)]/80 shadow-[0_0_22px_rgba(15,23,42,0.16)]'
+                  : 'ring-2 ring-white/85 shadow-[0_0_24px_rgba(255,255,255,0.45)]'
+                : isLightHeader
+                  ? 'ring-1 ring-slate-900/12'
+                  : ''
             }`}
             onFocusCapture={() => void ensureMovesLoaded()}
             onPointerEnter={() => void ensureMovesLoaded()}
             onKeyDown={handleSearchContainerKeyDown}
           >
             <GlassSearch
-              label={`搜索宝可梦、俗称、拼音、属性、特性、招式、道具、招式机或功能直达（快捷键 ${shortcutHint}）`}
-              placeholder={`搜精灵 / 道具 / TM / 拼音 / 功能 (${shortcutHint})`}
+              label={`搜索宝可梦、招式、特性、属性、道具、招式机、编号、俗称、拼音或功能直达（快捷键 ${shortcutHint} 或 /）`}
+              placeholder={`搜精灵 / 招式 / 特性 / 属性 / 道具 / 招式机 TM / 编号与俗称 / 拼音 / 功能直达 (${shortcutHint})`}
               layers={searchLayers}
+              summonTrigger={searchSummonTick}
               onLayerChange={setActiveSearchLayer}
               empty="没有找到匹配的宝可梦、道具、词条或功能入口"
               limit={28}

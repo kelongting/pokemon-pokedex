@@ -12,17 +12,18 @@ import {
   AlertTriangle,
   Backpack,
   Clock,
+  Coins,
   ExternalLink,
   Flame,
+  GitBranch,
+  Info,
   Leaf,
   RefreshCw,
-  Search,
   Sparkles,
   Sprout,
   Swords,
   Tag,
   Trophy,
-  X,
 } from 'lucide-react'
 import {
   GlassDialog,
@@ -33,22 +34,32 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
 import { ItemIcon } from '@/components/ItemIcon'
-import { MediaImage } from '@/components/MediaImage'
+import {
+  ItemAcquisitionPanel,
+  type AcquisitionLoadStatus,
+} from '@/components/items/ItemAcquisitionPanel'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTheme } from '@/hooks/useTheme'
 import { loadPokedexIndex } from '@/lib/dataLoader'
 import { ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT } from '@/lib/encyclopediaBridge'
 import {
+  formatPrice,
+  getAcquisitionDerivedIndex,
+  getCachedItemAcquisitions,
+  loadItemAcquisitions,
+  type ItemAcquisitionsDataset,
+} from '@/lib/itemAcquisitions'
+import {
   getCachedItemsDataset,
+  getItemEffectHeading,
   ITEM_CATEGORY_LABELS,
   ITEM_CATEGORY_VISUALS,
   loadItemsDataset,
   lookupItem,
   type ItemEntry,
   type ItemsDataset,
-  type ItemWildHolder,
 } from '@/lib/itemsLoader'
-import { buildFormDetailUrl, matchTextNormalized } from '@/lib/pokemonSearch'
+import { buildFormDetailUrl } from '@/lib/pokemonSearch'
 import { getGenLabel } from '@/lib/typeColors'
 import type { PokemonIndexItem } from '@/types/pokemon'
 
@@ -86,20 +97,6 @@ export interface ItemDetailDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-interface ResolvedWildHolder {
-  raw: ItemWildHolder
-  pokemonId: number
-  paddedId: string
-  mediaId: number
-  nameZh: string
-  formKey?: string
-  formName?: string
-  versions: string
-  chance: string
-}
-
-const INITIAL_WILD_HOLDERS_LIMIT = 24
-
 function dispatchItemDialogActive(): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(
@@ -121,9 +118,13 @@ export function ItemDetailDialog({
   const [dataset, setDataset] = useState<ItemsDataset | null>(() => getCachedItemsDataset())
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [acquisitions, setAcquisitions] = useState<ItemAcquisitionsDataset | null>(() =>
+    getCachedItemAcquisitions(),
+  )
+  const [acqStatus, setAcqStatus] = useState<AcquisitionLoadStatus>(() =>
+    getCachedItemAcquisitions() ? 'ready' : 'idle',
+  )
   const [pokedexIndex, setPokedexIndex] = useState<PokemonIndexItem[] | null>(null)
-  const [holderFilter, setHolderFilter] = useState('')
-  const [showAllHolders, setShowAllHolders] = useState(false)
 
   const fetchItems = useCallback(async (force = false) => {
     setLoading(true)
@@ -138,11 +139,20 @@ export function ItemDetailDialog({
     }
   }, [])
 
-  // 打开弹窗时懒加载道具全集与图鉴索引（用于野生携带者头像与名称映射）
+  const fetchAcquisitions = useCallback(async (force = false) => {
+    setAcqStatus('loading')
+    try {
+      const loaded = await loadItemAcquisitions(force)
+      setAcquisitions(loaded)
+      setAcqStatus('ready')
+    } catch {
+      setAcqStatus('error')
+    }
+  }, [])
+
+  // 打开弹窗时并行懒加载道具全集、获取途径与图鉴索引
   useEffect(() => {
     if (!open) return
-    setHolderFilter('')
-    setShowAllHolders(false)
 
     let cancelled = false
     const cached = getCachedItemsDataset()
@@ -165,6 +175,24 @@ export function ItemDetailDialog({
             setError(err instanceof Error ? err.message : '读取道具百科数据失败')
             setLoading(false)
           }
+        })
+    }
+
+    const cachedAcq = getCachedItemAcquisitions()
+    if (cachedAcq) {
+      setAcquisitions(cachedAcq)
+      setAcqStatus('ready')
+    } else {
+      setAcqStatus('loading')
+      void loadItemAcquisitions(false)
+        .then((loaded) => {
+          if (!cancelled) {
+            setAcquisitions(loaded)
+            setAcqStatus('ready')
+          }
+        })
+        .catch(() => {
+          if (!cancelled) setAcqStatus('error')
         })
     }
 
@@ -212,58 +240,40 @@ export function ItemDetailDialog({
     return map
   }, [pokedexIndex])
 
-  const resolvedWildHolders = useMemo<ResolvedWildHolder[]>(() => {
-    const list = entry?.wildHolders ?? []
-    if (list.length === 0) return []
-    return list.map((raw) => {
-      const sp = speciesById.get(raw.pokemonId)
-      const paddedId = sp?.paddedId ?? String(raw.pokemonId).padStart(4, '0')
-      const matchedForm =
-        raw.formKey && raw.formKey !== 'default'
-          ? sp?.forms?.find((f) => f.key === raw.formKey)
-          : undefined
-      return {
-        raw,
-        pokemonId: raw.pokemonId,
-        paddedId,
-        mediaId: matchedForm?.mediaId ?? raw.pokemonId,
-        nameZh: sp?.nameZh ?? `#${paddedId}`,
-        formKey: matchedForm?.key ?? (raw.formKey && raw.formKey !== 'default' ? raw.formKey : undefined),
-        formName: matchedForm?.name,
-        versions: raw.versions,
-        chance: raw.chance,
-      }
-    })
-  }, [entry, speciesById])
+  const treasureSellInfo = useMemo(() => {
+    if (!entry || entry.category !== 'treasure' || !acquisitions) return null
+    const derived = getAcquisitionDerivedIndex(acquisitions)
+    return derived.latestSellByItem.get(entry.id) ?? null
+  }, [entry, acquisitions])
 
-  const filteredWildHolders = useMemo(() => {
-    const q = holderFilter.trim()
-    if (!q) return resolvedWildHolders
-    const qLower = q.toLowerCase()
-    const qDigits = qLower.replace(/^#/, '')
-    return resolvedWildHolders.filter(
-      (h) =>
-        matchTextNormalized(h.nameZh, q) ||
-        matchTextNormalized(h.formName, q) ||
-        h.versions.toLowerCase().includes(qLower) ||
-        h.chance.toLowerCase().includes(qLower) ||
-        (qDigits.length > 0 && h.paddedId.includes(qDigits)),
-    )
-  }, [resolvedWildHolders, holderFilter])
+  const wildCount = useMemo(() => {
+    if (!entry) return 0
+    const acqWild = acquisitions?.items[entry.id]?.wildHolders?.length
+    return typeof acqWild === 'number' ? acqWild : (entry.wildHolders?.length ?? 0)
+  }, [entry, acquisitions])
 
-  const visibleWildHolders = showAllHolders
-    ? filteredWildHolders
-    : filteredWildHolders.slice(0, INITIAL_WILD_HOLDERS_LIMIT)
-
-  const handleNavigatePokemon = (holder: ResolvedWildHolder) => {
+  const handleNavigatePokemon = (holder: { pokemonId: number; formKey?: string }) => {
+    const sp = speciesById.get(holder.pokemonId)
+    const paddedId = sp?.paddedId ?? String(holder.pokemonId).padStart(4, '0')
     onOpenChange(false)
-    navigate(buildFormDetailUrl(holder.paddedId, holder.formKey))
+    navigate(buildFormDetailUrl(paddedId, holder.formKey))
+  }
+
+  const handleShopClick = (shopKey: string) => {
+    onOpenChange(false)
+    navigate(`/items?tab=items&q=${encodeURIComponent(shopKey)}`)
   }
 
   const handleOpenInItemsPage = () => {
     if (!entry) return
     onOpenChange(false)
     navigate(`/items?tab=items&q=${encodeURIComponent(entry.nameZh)}`)
+  }
+
+  const handleOpenInEvolutions = () => {
+    if (!entry) return
+    onOpenChange(false)
+    navigate(`/evolutions?scope=all&q=${encodeURIComponent(entry.nameZh)}`)
   }
 
   const categoryVisual = entry ? ITEM_CATEGORY_VISUALS[entry.category] : null
@@ -278,7 +288,7 @@ export function ItemDetailDialog({
       <GlassDialogContent
         tint={isDark ? 0.86 : 0.94}
         optics={dialogOptics}
-        className={`w-[min(44rem,calc(100%-1.5rem))] ${isDark ? 'text-white' : 'text-neutral-900'}`}
+        className={`w-[min(46rem,calc(100%-1.5rem))] ${isDark ? 'text-white' : 'text-neutral-900'}`}
       >
         <div className="flex items-center gap-3.5">
           <ItemIcon
@@ -321,7 +331,7 @@ export function ItemDetailDialog({
         </div>
 
         {/* 主体滚动区：内部严格仅使用原生轻 DOM，严禁嵌套任何 GlassButton / GlassCard */}
-        <div className="dex-scroll flex min-h-0 max-h-[66vh] flex-col gap-3 overflow-y-auto pr-1">
+        <div className="dex-scroll flex min-h-0 max-h-[68vh] flex-col gap-3 overflow-y-auto pr-1">
           {loading ? (
             <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-4">
               <div className="h-4 w-2/3 animate-pulse rounded bg-black/10 dark:bg-white/10" />
@@ -346,17 +356,32 @@ export function ItemDetailDialog({
                 未在本地道具百科中匹配到“{itemQuery || '未知道具'}”。
               </p>
               <p className="text-xs text-neutral-500 dark:text-slate-400">
-                可前往道具百科使用关键词或拼音检索全量 723 项道具与 1,329 条招式机。
+                可前往道具百科使用关键词或拼音检索全量 {(dataset?.itemCount ?? 771).toLocaleString('en-US')} 项道具与 1,329 条招式机。
               </p>
             </div>
           ) : (
             <>
+              {/* 官方道具效果描述 */}
+              {entry.desc && (
+                <section className="rounded-2xl border border-sky-200/90 bg-sky-50/85 p-3.5 text-sm leading-relaxed text-sky-950 dark:border-sky-500/30 dark:bg-sky-950/40 dark:text-sky-100">
+                  <p className="font-medium">{entry.desc}</p>
+                </section>
+              )}
+
               {/* 别名与关键对战指标条 */}
               {(entry.aliases?.length ||
                 typeof entry.flingPower === 'number' ||
                 (entry.usedByBossCount && entry.usedByBossCount > 0) ||
-                resolvedWildHolders.length > 0) && (
+                wildCount > 0 ||
+                treasureSellInfo) && (
                 <div className="flex flex-wrap items-center gap-1.5">
+                  {treasureSellInfo && (
+                    <span className="lg-num inline-flex items-center gap-1 rounded-full border border-amber-300/90 bg-amber-50 px-2.5 py-1 text-xs font-bold text-amber-900 dark:border-amber-500/45 dark:bg-amber-500/18 dark:text-amber-200">
+                      <Coins className="size-3.5 text-amber-600 dark:text-amber-400" />
+                      常规售价 {formatPrice(treasureSellInfo.price, treasureSellInfo.currency)}
+                    </span>
+                  )}
+
                   {typeof entry.flingPower === 'number' && (
                     <span className="lg-num inline-flex items-center gap-1 rounded-full border border-orange-300/85 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-900 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-200">
                       <Flame className="size-3.5 text-orange-600 dark:text-orange-400" />
@@ -371,10 +396,10 @@ export function ItemDetailDialog({
                     </span>
                   ) : null}
 
-                  {resolvedWildHolders.length > 0 && (
+                  {wildCount > 0 && (
                     <span className="lg-num inline-flex items-center gap-1 rounded-full border border-emerald-300/85 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-200">
                       <Backpack className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                      野生携带 {resolvedWildHolders.length} 条记录
+                      野生携带 {wildCount} 条记录
                     </span>
                   )}
 
@@ -390,25 +415,36 @@ export function ItemDetailDialog({
                 </div>
               )}
 
-              {/* 官方道具效果描述 */}
-              {entry.desc && (
-                <section className="rounded-2xl border border-sky-200/90 bg-sky-50/85 p-3.5 text-sm leading-relaxed text-sky-950 dark:border-sky-500/30 dark:bg-sky-950/40 dark:text-sky-100">
-                  <p className="font-medium">{entry.desc}</p>
-                </section>
-              )}
-
-              {/* 对战 / 使用详述 */}
+              {/* 对战 / 进化 / 使用详述（置顶于获取途径之前，按品类动态命名标题） */}
               {entry.battleEffect && (
                 <section className="flex flex-col gap-1.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                   <h3 className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-neutral-700 dark:text-slate-200">
-                    <Swords className="size-3.5 text-rose-600 dark:text-rose-400" />
-                    对战与实战机制
+                    {entry.category === 'battle' || entry.category === 'berry' ? (
+                      <Swords className="size-3.5 text-rose-600 dark:text-rose-400" />
+                    ) : entry.category === 'evolution' ? (
+                      <Sparkles className="size-3.5 text-violet-600 dark:text-violet-400" />
+                    ) : (
+                      <Info className="size-3.5 text-sky-600 dark:text-sky-400" />
+                    )}
+                    {getItemEffectHeading(entry.category)}
                   </h3>
                   <p className="text-[13px] leading-relaxed text-neutral-800 dark:text-slate-100">
                     {entry.battleEffect}
                   </p>
                 </section>
               )}
+
+              {/* 核心舞台：获取途径面板（已整合野生携带） */}
+              <ItemAcquisitionPanel
+                mode="full"
+                item={entry}
+                acquisitions={acquisitions}
+                acqStatus={acqStatus}
+                onRetryLoad={() => void fetchAcquisitions(true)}
+                pokedexById={speciesById}
+                onNavigatePokemon={handleNavigatePokemon}
+                onShopClick={handleShopClick}
+              />
 
               {/* 树果专属信息面板 */}
               {entry.berryInfo && (
@@ -501,103 +537,19 @@ export function ItemDetailDialog({
                 </section>
               )}
 
-              {/* 野生携带宝可梦反查列表 */}
-              {resolvedWildHolders.length > 0 && (
-                <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-700 dark:text-slate-200">
-                      <Backpack className="size-3.5 text-emerald-600 dark:text-emerald-400" />
-                      野生携带宝可梦反查（{resolvedWildHolders.length}）
-                    </h3>
-
-                    {resolvedWildHolders.length > 8 && (
-                      <div className="relative flex items-center">
-                        <Search className="pointer-events-none absolute left-2.5 size-3.5 text-neutral-400 dark:text-slate-400" />
-                        <input
-                          type="search"
-                          value={holderFilter}
-                          onChange={(e) => {
-                            setHolderFilter(e.target.value)
-                            setShowAllHolders(false)
-                          }}
-                          placeholder="快筛宝可梦 / 版本 / 概率"
-                          aria-label="筛选野生携带宝可梦"
-                          className="h-7 w-44 rounded-full border border-neutral-300 bg-neutral-100 pr-7 pl-7 text-[11px] text-neutral-900 outline-none placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:border-white/15 dark:bg-white/10 dark:text-white dark:placeholder:text-slate-400"
-                        />
-                        {holderFilter && (
-                          <button
-                            type="button"
-                            onClick={() => setHolderFilter('')}
-                            aria-label="清空野生携带筛选"
-                            className="absolute right-2 flex size-4 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:text-neutral-800 dark:text-slate-300 dark:hover:text-white"
-                          >
-                            <X className="size-3" />
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {visibleWildHolders.length === 0 ? (
-                    <p className="text-xs text-neutral-500 dark:text-slate-400">
-                      未找到匹配的野生携带记录。
-                    </p>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                        {visibleWildHolders.map((holder, idx) => (
-                          <button
-                            key={`${holder.paddedId}-${holder.formKey ?? 'default'}-${holder.versions}-${holder.chance}-${idx}`}
-                            type="button"
-                            onClick={() => handleNavigatePokemon(holder)}
-                            className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-neutral-200/90 bg-neutral-50/90 p-2 text-left transition-colors hover:border-sky-400 hover:bg-sky-50/60 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-sky-400/60 dark:hover:bg-white/[0.08]"
-                          >
-                            <MediaImage
-                              id={holder.mediaId}
-                              fallbackId={holder.pokemonId}
-                              variant="artwork"
-                              alt={holder.formName ? `${holder.nameZh}（${holder.formName}）` : holder.nameZh}
-                              className="size-10 shrink-0"
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center justify-between gap-1.5">
-                                <div className="flex min-w-0 items-center gap-1">
-                                  <span className="lg-num shrink-0 font-mono text-[10px] text-neutral-500 dark:text-slate-400">
-                                    #{holder.paddedId}
-                                  </span>
-                                  <span className="truncate text-xs font-bold text-neutral-900 dark:text-white">
-                                    {holder.nameZh}
-                                  </span>
-                                </div>
-                                <span className="lg-num shrink-0 rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 py-0 text-[10px] font-bold text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-500/20 dark:text-emerald-200">
-                                  {holder.chance}
-                                </span>
-                              </div>
-                              {holder.formName && (
-                                <p className="truncate text-[10px] font-medium text-sky-700 dark:text-sky-300">
-                                  {holder.formName}
-                                </p>
-                              )}
-                              <p className="mt-0.5 truncate text-[10px] text-neutral-500 dark:text-slate-400">
-                                {holder.versions}
-                              </p>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-
-                      {filteredWildHolders.length > visibleWildHolders.length && (
-                        <button
-                          type="button"
-                          onClick={() => setShowAllHolders(true)}
-                          className="cursor-pointer self-center rounded-full border border-neutral-300 bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200 dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
-                        >
-                          展开全部（剩余 {filteredWildHolders.length - visibleWildHolders.length} 条）
-                        </button>
-                      )}
-                    </>
-                  )}
-                </section>
+              {/* 进化道具专属快捷跳转 */}
+              {entry.category === 'evolution' && (
+                <button
+                  type="button"
+                  onClick={handleOpenInEvolutions}
+                  className="flex cursor-pointer items-center justify-between gap-2 rounded-2xl border border-violet-300/75 bg-violet-50/75 px-3.5 py-2.5 text-xs font-semibold text-violet-900 transition-colors hover:bg-violet-100/80 dark:border-violet-500/35 dark:bg-violet-950/35 dark:text-violet-200 dark:hover:bg-violet-950/55"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <GitBranch className="size-3.5" />
+                    <span>查看「{entry.nameZh}」关联进化路线</span>
+                  </span>
+                  <ExternalLink className="size-3.5 shrink-0 opacity-75" />
+                </button>
               )}
 
               {/* 数据溯源 */}

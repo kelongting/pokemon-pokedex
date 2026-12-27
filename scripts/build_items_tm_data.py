@@ -637,6 +637,7 @@ def _normalize_version_abbr(raw: str, default_group: str) -> str:
         ("BDSP", "BDSP"),
         ("SVLZA", "SV/ZA"),
         ("LZA", "ZA"),
+        ("PHGSS", "Pearl/HGSS"),
         ("ΩR", "OR"),
         ("αS", "AS"),
     ]
@@ -645,8 +646,24 @@ def _normalize_version_abbr(raw: str, default_group: str) -> str:
         out = out.replace(k, v)
     # 拆开连在一起的常见双代标记
     out = re.sub(r"(RSE|FRLG|DPt|DP|Pt|HGSS|BW|B2W2|XY|ORAS|SM|USUM|SwSh|BDSP|SV|ZA)(?=[A-Z])", r"\1/", out)
-    out = out.replace("//", "/").strip("/")
-    return out or default_group
+    # 清理孤立异常缩写（如 TM=碧之假面 Teal Mask、孤立 P=珍珠 Pearl）
+    tokens: list[str] = []
+    for raw_tok in out.split("/"):
+        tok = raw_tok.strip()
+        if not tok:
+            continue
+        if tok == "TM":
+            tok = "SV(碧之假面)"
+        elif tok == "P":
+            tok = "Pearl"
+        elif tok == "PHGSS":
+            for sub in ("Pearl", "HGSS"):
+                if sub not in tokens:
+                    tokens.append(sub)
+            continue
+        if tok not in tokens:
+            tokens.append(tok)
+    return "/".join(tokens) or default_group
 
 
 def extract_wild_holders(
@@ -730,6 +747,15 @@ def extract_wild_holders(
             col_idx += cs
 
     # 整理为按 pokemonId 升序、概率降序的干净列表
+    # 特殊修正：熔岩增幅器在鸭嘴火兽/鸭嘴宝宝/鸭嘴炎兽 50% 携带记录中为珍珠+白金（原表漏 Pt）
+    if "熔岩增幅器" in agg:
+        for pk_id in (126, 240, 467):
+            k50 = (pk_id, None, "50%")
+            if k50 in agg["熔岩增幅器"]:
+                vers_list = agg["熔岩增幅器"][k50]
+                if "Pt" not in "/".join(vers_list).split("/"):
+                    vers_list.append("Pt")
+
     result: dict[str, list[dict[str, Any]]] = {}
     for item_nm, entries_map in agg.items():
         rows: list[dict[str, Any]] = []
@@ -737,11 +763,20 @@ def extract_wild_holders(
             entries_map.items(),
             key=lambda kv: (kv[0][0], kv[0][1] or "", -int(kv[0][2].rstrip("%") or 0)),
         ):
-            # 去重拆分后的版本子标签
+            # 去重拆分后的版本子标签，并杜绝残留 TM / PHGSS / 孤立 P
             flat_vers: list[str] = []
             for v in vers:
                 for tok in v.split("/"):
                     tok = tok.strip()
+                    if tok == "TM":
+                        tok = "SV(碧之假面)"
+                    elif tok == "P":
+                        tok = "Pearl"
+                    elif tok == "PHGSS":
+                        for sub in ("Pearl", "HGSS"):
+                            if sub not in flat_vers:
+                                flat_vers.append(sub)
+                        continue
                     if tok and tok not in flat_vers:
                         flat_vers.append(tok)
             row: dict[str, Any] = {
@@ -815,18 +850,86 @@ def _extract_fling_from_soup(soup: BeautifulSoup) -> int | None:
     return None
 
 
-def _clean_effect_sentence(raw: str, max_len: int = 120) -> str:
-    s = to_clean_simp(raw)
+_EFFECT_EXTRA_TRAD = str.maketrans({
+    "匯": "汇",
+    "韋": "韦",
+    "烏": "乌",
+    "鑲": "镶",
+})
+
+_EFFECT_SKIP_H2 = (
+    "旁支", "不可思议迷宫", "不可思议的迷宫", "信长", "GO", "Sleep",
+    "UNITE", "Masters", "动画", "漫画", "卡牌", "教学", "效果变更",
+    "名字", "细节", "形象", "参见", "注释", "外部链接", "包包信息", "获得方式",
+)
+
+_EMPTY_EFFECT_PATTERNS = ("不能使用", "无效果", "没有效果", "没有任何效果", "无法使用")
+
+
+def _ascii_to_fullwidth_str(s: str) -> str:
+    return "".join(chr(ord(c) + 0xFEE0) if 0x21 <= ord(c) <= 0x7E else c for c in s)
+
+
+def _node_text_without_sup(node: Tag) -> str:
+    """克隆节点后剥离 <sup>（版本字母/星号注释），提取纯净简体文本。"""
+    frag = BeautifulSoup(str(node), "lxml")
+    for sup in frag.find_all("sup"):
+        next_sib = sup.next_sibling
+        if sup.get_text(strip=True).isdigit() and isinstance(next_sib, str) and next_sib.lstrip().startswith("⁄"):
+            continue
+        sup.decompose()
+    for hat in frag.find_all(class_="hatnote"):
+        hat.decompose()
+    raw = frag.get_text(" ", strip=True)
+    return to_clean_simp(raw).translate(_EFFECT_EXTRA_TRAD)
+
+
+def _clean_effect_sentence(raw: str, max_len: int = 150) -> str:
+    s = to_clean_simp(raw).translate(_EFFECT_EXTRA_TRAD)
     if not s or has_junk(s):
         return ""
+    # 去掉偶发残余的“主页面：...”导语与“变成变成”连字小错
+    s = re.sub(r"^主页面[：:]\s*[^ ]+\s*", "", s)
+    s = s.replace("变成变成", "变成")
     # 去掉版本上标尾注（如 "R S E"、"S M US UM" 等孤立字母串）
-    s = re.sub(r"\b(?:R\s*B|T\s*D\s*S|S\s*M\s*D|R\s*S\s*E|F\s*R\s*L\s*G|D\s*P\s*Pt|H\s*G\s*S\s*S|B\s*W|B\s*2\s*W\s*2|X\s*Y|ΩR\s*αS|S\s*M|U\s*S\s*U\s*M|S\s*W\s*S\s*H|B\s*D\s*S\s*P|L\s*A|S\s*V)\b", "", s)
+    s = re.sub(r"\b(?:R\s*B|T\s*D\s*S|S\s*M\s*D|R\s*S\s*E|F\s*R\s*L\s*G|D\s*P\s*Pt|H\s*G\s*S\s*S|B\s*W|B\s*2\s*W\s*2|X\s*Y|ΩR\s*αS|S\s*M|U\s*S\s*U\s*M|S\s*W\s*S\s*H|B\s*D\s*S\s*P|L\s*A|S\s*V|L\s*P\s*L\s*E)\b", "", s)
+    s = re.sub(r"\s*\*\s*", "", s)
     s = re.sub(r"\s+", " ", s).strip()
     s = re.sub(r"\s+([，。、；：！？）])", r"\1", s)
+    s = re.sub(r"([（《【])\s+", r"\1", s)
+    # 规范中文上下文中的半角逗号为全角逗号（保留英文/数字千分位如 1,000）
+    s = re.sub(r"(?<=[\u4e00-\u9fff])\s*,\s*(?=[\u4e00-\u9fff0-9])", "，", s)
+    s = re.sub(r"(?<=[0-9])\s*,\s*(?=[\u4e00-\u9fff])", "，", s)
+    # 清理中文左括号前与全角冒号后的多余空格
+    s = re.sub(r"(?<=[\u4e00-\u9fff])\s+（", "（", s)
+    s = re.sub(r"：\s+(?=[\u4e00-\u9fff0-9])", "：", s)
     s = re.sub(r"(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])", "", s)
+    # 清洗标点撞车与末尾悬空引文标题
+    s = s.replace("。；", "；").replace("；。", "。").replace("；；", "；").replace("。。", "。").replace("：；", "：")
+    s = re.sub(r"阅读铭文[：:]\s*$", "", s)
+    s = s.strip("；;、， ")
+    if not s:
+        return ""
+    # 过滤纯废话
+    bare = s.rstrip("。.!！")
+    if bare in _EMPTY_EFFECT_PATTERNS:
+        return ""
     if len(s) > max_len:
-        # 优先按句号截断
-        parts = re.split(r"(?<=[。！？])", s)
+        # 按句号/问号/叹号/分号切分，且绝不把《…》书名号内的！/？当作句子结束点
+        parts: list[str] = []
+        buf = ""
+        book_depth = 0
+        for ch in s:
+            buf += ch
+            if ch == "《":
+                book_depth += 1
+            elif ch == "》" and book_depth > 0:
+                book_depth -= 1
+            elif book_depth == 0 and ch in "。！？；":
+                parts.append(buf)
+                buf = ""
+        if buf:
+            parts.append(buf)
         acc = ""
         for p in parts:
             if not p:
@@ -835,46 +938,164 @@ def _clean_effect_sentence(raw: str, max_len: int = 120) -> str:
                 acc += p
             else:
                 break
-        s = acc if len(acc) >= 12 else (s[: max_len - 1].rstrip("，、；：") + "…")
+        if len(acc) >= 12:
+            s = acc.rstrip("； ")
+        else:
+            cut = s[: max_len - 1]
+            if cut.count("《") > cut.count("》"):
+                cut = cut[: cut.rfind("《")]
+            s = cut.rstrip("，、；： ") + "…"
     return s
 
 
-def _extract_effect_from_soup(soup: BeautifulSoup, category: str) -> str:
-    """从道具单页的「效果 / 携带 / 对战中」提取精炼机制摘要。"""
-    target_headings = ("携带", "对战中", "效果") if category in ("berry", "battle", "breeding") else ("效果", "携带")
-    for h_kw in target_headings:
-        for h in soup.find_all(["h2", "h3", "h4"]):
-            ht = to_clean_simp(h.get_text(" ", strip=True))
-            if ht == h_kw:
-                # 排除旁支系列小节中的同名标题
-                prev_h2 = h.find_previous("h2")
-                if prev_h2 and any(
-                    k in to_clean_simp(prev_h2.get_text(" ", strip=True))
-                    for k in ("旁支", "不可思议迷宫", "信长", "GO", "Sleep", "动画", "漫画", "卡牌")
-                ):
+def _collect_block_lines(elements: list[Tag], max_items: int, item_max_len: int) -> list[str]:
+    lines: list[str] = []
+    seen_norm: set[str] = set()
+    for sib in elements:
+        if sib.name == "p":
+            if "hatnote" in (sib.get("class") or []):
+                continue
+            t = _clean_effect_sentence(_node_text_without_sup(sib), item_max_len)
+            if not t or t.startswith("主页面") or any(k in t for k in ("饱腹度", "不可思议迷宫", "不可思议的迷宫", "以物易物", "拉苯博士")):
+                continue
+            nk = normalize_zh_key(t)
+            if nk and nk not in seen_norm:
+                seen_norm.add(nk)
+                lines.append(t)
+        elif sib.name in ("ul", "ol"):
+            raw_lis = sib.find_all("li", recursive=False)
+            if max_items > 0:
+                raw_lis = raw_lis[:max_items]
+            for li in raw_lis:
+                t = _clean_effect_sentence(_node_text_without_sup(li), item_max_len)
+                if not t or any(k in t for k in ("饱腹度", "拉苯博士", "不可思议迷宫", "不可思议的迷宫")):
                     continue
-                collected: list[str] = []
-                sib = h.find_next_sibling()
-                while sib and sib.name not in ("h2", "h3", "h4") and len(collected) < 2:
-                    if sib.name in ("p", "ul", "ol"):
-                        if sib.name == "p":
-                            t = _clean_effect_sentence(sib.get_text(" ", strip=True), 115)
-                            if t and not any(k in t for k in ("饱腹度", "不可思议迷宫", "以物易物", "拉苯博士")):
-                                collected.append(t)
-                        else:
-                            lis = [
-                                _clean_effect_sentence(li.get_text(" ", strip=True), 90)
-                                for li in sib.find_all("li", recursive=False)[:4]
-                            ]
-                            lis = [x for x in lis if x and not any(k in x for k in ("饱腹度", "拉苯博士", "不可思议迷宫"))]
-                            if lis:
-                                collected.append("；".join(lis[:3]))
-                    sib = sib.find_next_sibling()
-                if collected:
-                    joined = " ".join(collected)
-                    if len(joined) > 125:
-                        joined = _clean_effect_sentence(joined, 120)
-                    return joined
+                nk = normalize_zh_key(t)
+                if nk and nk not in seen_norm:
+                    seen_norm.add(nk)
+                    lines.append(t)
+    return lines
+
+
+def _extract_effect_from_soup(soup: BeautifulSoup, category: str) -> str:
+    """
+    从道具单页完整提取主线具体作用说明：
+    - 兼容 效果 / 使用效果 / 携带效果 / 携带 / 对战效果 / 游戏中（《传说 Z-A》超级石）；
+    - 穿透 h2 下的 h3（对战中 / 对战外 / 携带 / 使用效果 / 进化），完整合并双重效果并去重；
+    - 剥离 <sup> 版本字母与脚注星号，跳过旁支/教学/效果变更章节。
+    """
+    max_len = 240 if category == "evolution" else 150
+    max_li = 12 if category == "evolution" else 6
+    item_max_len = 130 if category == "evolution" else 120
+
+    def _is_skipped_h2(heading: Tag) -> bool:
+        prev_h2 = heading.find_previous("h2") if heading.name != "h2" else None
+        if prev_h2 is not None:
+            pht = to_clean_simp(prev_h2.get_text(" ", strip=True))
+            if any(k in pht for k in _EFFECT_SKIP_H2):
+                return True
+        return False
+
+    def _extract_under_heading(heading: Tag) -> str:
+        stop_tags = ("h2",) if heading.name == "h2" else ("h2", "h3")
+        sub_tags = ("h3", "h4") if heading.name == "h2" else ("h4",)
+        top_els: list[Tag] = []
+        sub_sections: list[tuple[str, list[Tag]]] = []
+        cur_sub: str | None = None
+        cur_els: list[Tag] = []
+
+        for sib in heading.find_next_siblings():
+            if not isinstance(sib, Tag):
+                continue
+            if sib.name in stop_tags:
+                break
+            if sib.name in sub_tags:
+                if cur_sub is not None and cur_els:
+                    sub_sections.append((cur_sub, cur_els))
+                cur_sub = to_clean_simp(sib.get_text(" ", strip=True))
+                cur_els = []
+                continue
+            if sib.name in ("p", "ul", "ol"):
+                if cur_sub is None:
+                    top_els.append(sib)
+                else:
+                    cur_els.append(sib)
+        if cur_sub is not None and cur_els:
+            sub_sections.append((cur_sub, cur_els))
+
+        merged_lines: list[str] = []
+        seen_norm: set[str] = set()
+
+        def _append_lines(items: list[str]) -> None:
+            for ln in items:
+                nk = normalize_zh_key(ln)
+                if nk and nk not in seen_norm:
+                    seen_norm.add(nk)
+                    merged_lines.append(ln)
+
+        _append_lines(_collect_block_lines(top_els, max_li, item_max_len))
+
+        # 子标题按实用优先级收集（对战中 → 携带 → 使用效果 → 对战外 → 进化）
+        sub_prio = ("对战中", "携带", "使用效果", "对战外", "进化")
+        ordered_subs = [
+            (name, els)
+            for name, els in sub_sections
+            if any(p == name for p in sub_prio)
+        ]
+        ordered_subs.sort(key=lambda pair: next((i for i, p in enumerate(sub_prio) if p == pair[0]), 99))
+        for _sname, sels in ordered_subs:
+            _append_lines(_collect_block_lines(sels, max_li, item_max_len))
+
+        if not merged_lines:
+            return ""
+        # 优雅拼接：若前一句已以句号结尾则直接连接，否则用分号隔开
+        joined = ""
+        for ln in merged_lines:
+            if not joined:
+                joined = ln
+            elif joined.endswith(("。", "！", "？")):
+                joined += ln
+            else:
+                joined += "；" + ln
+        return _clean_effect_sentence(joined, max_len)
+
+    # 先找主线 h2/h3 标题（优先顺序按分类区分）
+    primary_names = (
+        ("使用效果", "效果", "携带效果", "携带", "游戏中")
+        if category == "evolution"
+        else ("效果", "使用效果", "携带效果", "携带", "对战效果", "游戏中")
+    )
+    for target in primary_names:
+        for h in soup.find_all(["h2", "h3"]):
+            if to_clean_simp(h.get_text(" ", strip=True)) != target:
+                continue
+            if _is_skipped_h2(h):
+                continue
+            res = _extract_under_heading(h)
+            if res:
+                return res
+    return ""
+
+
+def _extract_out_of_battle_evo(soup: BeautifulSoup) -> str:
+    """为命中 competitiveItems 的双重效果道具补充「对战外」进化说明（如金属膜/王者之证/锐利之爪/深海鳞片）。"""
+    for h in soup.find_all(["h3", "h4"]):
+        if to_clean_simp(h.get_text(" ", strip=True)) != "对战外":
+            continue
+        prev_h2 = h.find_previous("h2")
+        if prev_h2 and any(k in to_clean_simp(prev_h2.get_text(" ", strip=True)) for k in _EFFECT_SKIP_H2):
+            continue
+        els: list[Tag] = []
+        for sib in h.find_next_siblings():
+            if not isinstance(sib, Tag):
+                continue
+            if sib.name in ("h2", "h3", "h4"):
+                break
+            if sib.name in ("p", "ul", "ol"):
+                els.append(sib)
+        lines = [ln for ln in _collect_block_lines(els, 6, 100) if "进化" in ln]
+        if lines:
+            return _clean_effect_sentence("".join(lines), 120)
     return ""
 
 
@@ -979,6 +1200,41 @@ _CORE_CANDY_ITEMS = {
     "神奇糖果", "经验糖果XS", "经验糖果S", "经验糖果M", "经验糖果L", "经验糖果XL", "极巨糖果",
 }
 
+# 高价值常驻功能重要物品精选白名单（47 项重要物品 + 1 项掉落物「索财灵的硬币」= 48 项）
+_CORE_KEY_CHARMS = {
+    "闪耀护符", "圆形护符", "防晃护符", "证章护符", "经验护符", "晶耀护符",
+    "红色卡娜莉玩偶", "金色卡娜莉玩偶", "粉红色卡娜莉玩偶", "绿色卡娜莉玩偶", "蓝色卡娜莉玩偶",
+}
+_CORE_KEY_FORM_ITEMS = {
+    "洛托姆型录", "基因之楔", "奈克洛索尔合体器", "奈克洛露奈合体器", "牵绊缰绳",
+    "现形镜", "惩戒之壶", "葛拉西蒂亚花", "基格尔德多面体", "碧草面具",
+}
+_CORE_KEY_EVOLUTION_ITEMS = {
+    "恶之挂轴", "水之挂轴", "索财灵的硬币",
+}
+_CORE_KEY_BATTLE_PLATES = {
+    "净空石板", "传说石板",
+}
+_CORE_KEY_SYSTEM_ITEMS = {
+    "超级环", "Z手环", "Z强力手环", "极巨腕带", "太晶珠",
+}
+_CORE_KEY_EXPLORE_TOOLS = {
+    "学习装置", "离洞绳", "宝可追踪", "对战搜寻器", "探宝器",
+    "破旧钓竿", "好钓竿", "厉害钓竿",
+    "音速自行车", "越野自行车", "自行车", "洛托姆自行车",
+    "球果盒", "树果种植盆", "无限之笛", "同步器", "探险套装",
+}
+_CORE_DROP_ITEMS = {"索财灵的硬币"}
+_CORE_KEY_ITEMS_ALL = (
+    _CORE_KEY_CHARMS
+    | _CORE_KEY_FORM_ITEMS
+    | (_CORE_KEY_EVOLUTION_ITEMS - _CORE_DROP_ITEMS)
+    | _CORE_KEY_BATTLE_PLATES
+    | _CORE_KEY_SYSTEM_ITEMS
+    | _CORE_KEY_EXPLORE_TOOLS
+)
+_CORE_KEY_FEATURED_ALL = _CORE_KEY_ITEMS_ALL | _CORE_DROP_ITEMS
+
 # 可交换道具中归入 breeding / treasure / other 的划分
 _EXCHANGE_BREEDING = {"银色王冠", "金色王冠"}
 _EXCHANGE_TREASURE = {"心之鳞片", "释出之玉", "铠甲矿石", "极矿石", "精通种子", "超级碎片", "谜之碎片S", "谜之碎片L"}
@@ -1014,6 +1270,17 @@ _CURATED_ALIASES: dict[str, list[str]] = {
     "特性膏药": ["梦特膏药"],
     "金色王冠": ["金冠"],
     "银色王冠": ["银冠"],
+    "闪耀护符": ["闪符"],
+    "圆形护符": ["孵蛋护符", "蛋符"],
+    "防晃护符": ["捕获护符", "捕捉护符"],
+    "基因之楔": ["基因楔子", "DNA楔子"],
+    "牵绊缰绳": ["羁绊缰绳", "统一之缰"],
+    "洛托姆型录": ["洛托姆目录"],
+    "基格尔德多面体": ["Z细胞盒", "基格尔德方块"],
+    "宝可追踪": ["连锁雷达", "寻宝雷达"],
+    "学习装置": ["经验分享器"],
+    "恶之挂轴": ["恶挂轴"],
+    "水之挂轴": ["水挂轴"],
 }
 
 # 抗性果（18 种）
@@ -1138,12 +1405,18 @@ def _infer_subcategory(name_zh: str, category: str, section_key: str, comp_cat: 
         if comp_cat == "专属":
             return "专属形态"
         return "对战携带"
+    if name_zh in _CORE_KEY_CHARMS:
+        return "常驻护符"
+    if name_zh in _CORE_KEY_FORM_ITEMS or "花蜜" in name_zh:
+        return "形态转换"
+    if name_zh in _CORE_KEY_SYSTEM_ITEMS:
+        return "对战系统"
+    if name_zh in _CORE_KEY_EXPLORE_TOOLS:
+        return "探索与实用"
     if "球果" in name_zh:
         return "制球球果"
     if "碎片" in name_zh:
         return "交换碎片"
-    if "花蜜" in name_zh:
-        return "形态转换"
     return "探索与实用"
 
 
@@ -1195,8 +1468,8 @@ def build_items_dataset(
             di = next((i for i, h in enumerate(hdr) if "说明" in h), -1)
 
             sec = f"{cur_h2}/{cur_h3}/{cur_h4}"
-            # 跳过非实用/冗余/剧情大表（邮件、野餐食材、重要物品、洛托姆之力、护符、工艺材料、招式学习器、训练家Z纯晶重复表）
-            if cur_h2 in ("重要物品", "野餐", "招式学习器", "工艺制作", "掉落物", "洛托姆之力"):
+            # 跳过非实用/冗余/剧情大表（邮件、野餐食材、洛托姆之力、护符、工艺材料、招式学习器、训练家Z纯晶重复表；重要物品与掉落物仅放行精选白名单）
+            if cur_h2 in ("野餐", "招式学习器", "工艺制作", "洛托姆之力"):
                 continue
             if cur_h3 in ("邮件", "护符", "材料", "训练家使用的Z纯晶"):
                 continue
@@ -1223,6 +1496,12 @@ def build_items_dataset(
                     a = nm_cell.find("a")
                     if a and a.get("title"):
                         wiki_title = a.get("title")
+
+                # 严格限定重要物品与掉落物仅放行精选常驻功能白名单
+                if cur_h2 == "重要物品" and nm not in _CORE_KEY_ITEMS_ALL:
+                    continue
+                if cur_h2 == "掉落物" and nm not in _CORE_DROP_ITEMS:
+                    continue
 
                 # 过滤：非核心区块只在属于 wild_holders / boss / comp 时保留
                 is_forced = (nm in wild_holders_map) or (nm in boss_counts) or (nm in comp_items)
@@ -1274,6 +1553,13 @@ def build_items_dataset(
                         cat = "breeding"
                     elif nm in _EXCHANGE_TREASURE:
                         cat = "treasure"
+                    else:
+                        cat = "other"
+                elif cur_h2 in ("重要物品", "掉落物"):
+                    if nm in _CORE_KEY_EVOLUTION_ITEMS:
+                        cat = "evolution"
+                    elif nm in _CORE_KEY_BATTLE_PLATES:
+                        cat = "battle"
                     else:
                         cat = "other"
 
@@ -1394,23 +1680,37 @@ def build_items_dataset(
             item_id = f"{base_id}-{suffix}"
         used_ids.add(item_id)
 
-        # 读取单页（先尝试 wikiTitle，再尝试 nm（道具） 与 nm）
+        # 读取单页（先尝试 wikiTitle，再尝试 nm（道具）/ nm 及全角字母变体，避开同名招式/总览页）
         page_soup = None
         candidates = []
         if rec.get("wikiTitle"):
             candidates.append(rec["wikiTitle"])
-        if cat == "berry":
-            candidates.extend([f"{nm}（道具）", nm])
-        else:
-            candidates.extend([nm, f"{nm}（道具）"])
+        if nm == "诅咒之符":
+            candidates.extend(["咒术之符（道具）", "咒术之符"])
+        candidates.extend([f"{nm}（道具）", nm])
+        fw = _ascii_to_fullwidth_str(nm)
+        if fw != nm:
+            candidates.extend([f"{fw}（道具）", fw])
+        for src_tok, dst_tok in [("PP", "ＰＰ"), ("XS", "ＸＳ"), ("XL", "ＸＬ"), ("X", "Ｘ"), ("Y", "Ｙ"), ("Z", "Ｚ"), ("S", "Ｓ"), ("M", "Ｍ"), ("L", "Ｌ")]:
+            if src_tok in nm:
+                v = nm.replace(src_tok, dst_tok)
+                candidates.extend([f"{v}（道具）", v])
         seen_cands: set[str] = set()
+        fallback_soup = None
         for cand in candidates:
-            if cand in seen_cands:
+            if not cand or cand in seen_cands:
                 continue
             seen_cands.add(cand)
-            page_soup = read_zim_soup(zim, cand)
-            if page_soup is not None:
-                break
+            s_try = read_zim_soup(zim, cand)
+            if s_try is not None:
+                if fallback_soup is None:
+                    fallback_soup = s_try
+                body_txt = s_try.get_text(" ", strip=True)
+                if "包包信息" in body_txt or "获得方式" in body_txt or "道具" in cand:
+                    page_soup = s_try
+                    break
+        if page_soup is None:
+            page_soup = fallback_soup
 
         # gen 判定
         gen: int | None = None
@@ -1439,7 +1739,8 @@ def build_items_dataset(
         if len(desc) > 130:
             desc = _clean_effect_sentence(desc, 125)
 
-        # battleEffect：优先使用 competitiveItems 精炼短评，其次从单页抽取对战/携带/捕获/进化机制
+        # battleEffect：优先使用 competitiveItems 精炼短评（双重效果道具自动补充进化说明），
+        # 其余全部 9 大分类（含珍宝化石、其他、太晶碎块）统一从单页抽取具体作用与机制
         comp_entry = comp_items.get(nm)
         if comp_entry is None:
             # 检查别名（例如 诅咒之符 <- 咒术之符）
@@ -1450,14 +1751,28 @@ def build_items_dataset(
         battle_effect = ""
         if comp_entry:
             battle_effect = comp_entry["shortDesc"]
-        elif cat in ("battle", "berry", "pokeball", "breeding", "evolution", "medicine", "vitamin"):
-            if cat == "berry" and nm in berry_table_meta and berry_table_meta[nm]["effect"]:
-                if normalize_zh_key(berry_table_meta[nm]["effect"])[:16] != normalize_zh_key(desc)[:16]:
-                    battle_effect = berry_table_meta[nm]["effect"]
-            elif page_soup is not None and "太晶碎块" not in nm:
-                extracted_eff = _extract_effect_from_soup(page_soup, cat)
-                # 仅当与 desc 明显不同且有信息增量时写入，避免重复浪费体积
-                if extracted_eff and normalize_zh_key(extracted_eff)[:18] != normalize_zh_key(desc)[:18]:
+            if page_soup is not None and "进化" not in battle_effect:
+                evo_addon = _extract_out_of_battle_evo(page_soup)
+                if evo_addon:
+                    sep = "" if battle_effect.endswith(("。", "！", "？")) else "。"
+                    battle_effect = f"{battle_effect}{sep}{evo_addon}"
+        elif cat == "berry" and nm in berry_table_meta and berry_table_meta[nm]["effect"]:
+            meta_eff = _clean_effect_sentence(berry_table_meta[nm]["effect"], 150)
+            if not meta_eff and page_soup is not None:
+                meta_eff = _extract_effect_from_soup(page_soup, "berry")
+            norm_desc = normalize_zh_key(desc)
+            norm_eff = normalize_zh_key(meta_eff)
+            if meta_eff and norm_eff != norm_desc and not (norm_eff[:24] == norm_desc[:24] and len(norm_eff) <= len(norm_desc) + 6):
+                battle_effect = meta_eff
+        elif page_soup is not None:
+            extracted_eff = _extract_effect_from_soup(page_soup, cat)
+            if extracted_eff:
+                norm_desc = normalize_zh_key(desc)
+                norm_eff = normalize_zh_key(extracted_eff)
+                is_redundant = norm_eff == norm_desc or (
+                    norm_eff[:24] == norm_desc[:24] and len(norm_eff) <= len(norm_desc) + 6
+                )
+                if not is_redundant:
                     battle_effect = extracted_eff
 
         # flingPower
@@ -1622,7 +1937,7 @@ def _to_fullwidth_digits(num_str: str) -> str:
     return "".join(chr(ord(c) + 0xFEE0) if "0" <= c <= "9" else c for c in num_str)
 
 
-def _clean_obtain_text(raw: str, max_len: int = 44) -> str:
+def _clean_obtain_text(raw: str, max_len: int = 220) -> str:
     s = to_clean_simp(raw)
     s = re.sub(r"\s*\*\s*", "", s)
     s = s.replace(" ， ", "、").replace(" , ", "、").replace(" 、 ", "、").replace("、 ", "、").replace(" 、", "、").replace(" ，", "、").replace("， ", "、")
@@ -1715,7 +2030,7 @@ def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], s
             # 制作材料行（朱/紫）
             joined_row = " ".join(c for c in cells if c)
             if "制作材料" in joined_row and last_group == (9, "朱/紫"):
-                mat = _clean_obtain_text(joined_row, 34)
+                mat = _clean_obtain_text(joined_row, 140)
                 if mat and mat not in grouped_parts[last_group]:
                     grouped_parts[last_group].append(mat)
                 continue
@@ -1749,7 +2064,7 @@ def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], s
                     price_note = f"（{buy.replace(' ', '')}）"
 
             short_ver = _shorten_ver_prefix(ver_raw)
-            loc_clean = _clean_obtain_text(loc_raw, 28)
+            loc_clean = _clean_obtain_text(loc_raw, 120)
             if not loc_clean:
                 continue
             piece = f"{short_ver}：{loc_clean}{price_note}" if short_ver else f"{loc_clean}{price_note}"
@@ -1773,7 +2088,7 @@ def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], s
             if p0_loc == p1_loc:
                 out[grp] = p0_loc
                 continue
-        out[grp] = _clean_obtain_text("；".join(parts), 44)
+        out[grp] = _clean_obtain_text("；".join(parts), 220)
     return out
 
 
@@ -1970,6 +2285,7 @@ def build_tm_catalog_dataset(
 
             ver_suffix = ""
             obt_map = tm_obtains_by_num.get(num, {})
+            obtain_missing = False
             if seen_num_in_table[num] > 1 and gen == 6 and num == 94:
                 if "ΩR" in full_cell or "αS" in full_cell or mv["nameZh"] == "秘密之力":
                     ver_suffix = "-oras"
@@ -1981,12 +2297,13 @@ def build_tm_catalog_dataset(
                 obtain = obt_map.get((gen, gg), "")
                 if not obtain:
                     if gg == "传说 Z-A":
-                        obtain = "密阿雷市获取"
+                        obtain = "归档暂未收录具体地点"
+                        obtain_missing = True
                     else:
                         obtain = f"{gg} 探索/商店"
 
             code = f"TM{str(num).zfill(pad)}"
-            entries_by_group[(gen, gg)].append({
+            tm_rec: dict[str, Any] = {
                 "id": f"{prefix}-tm{str(num).zfill(pad)}{ver_suffix}",
                 "gen": gen,
                 "gameGroup": gg,
@@ -1996,7 +2313,10 @@ def build_tm_catalog_dataset(
                 "moveId": mv["id"],
                 "moveNameZh": mv["nameZh"],
                 "obtain": obtain,
-            })
+            }
+            if obtain_missing:
+                tm_rec["obtainMissing"] = True
+            entries_by_group[(gen, gg)].append(tm_rec)
 
     # 3. 解析「招式记录」（Gen 8 剑/盾 TR00–TR99）
     s_tr = read_zim_soup(zim, "招式记录")
@@ -2119,6 +2439,10 @@ def validate_outputs(
 
     for sd_zh, _sd_en, _sd_als in load_showdown_item_pairs():
         assert sd_zh in name_index or normalize_zh_key(sd_zh) in name_index, f"未覆盖 showdownCodec 道具: {sd_zh}"
+
+    # B2. 校验 48 项高价值常驻功能重要物品精选白名单全部收录
+    missing_featured = sorted(_CORE_KEY_FEATURED_ALL - {it["nameZh"] for it in items})
+    assert not missing_featured, f"精选常驻功能道具缺失 ({len(missing_featured)}): {missing_featured}"
 
     # C. 关键树果完整性检查
     berry_by_zh = {it["nameZh"]: it for it in items if it["category"] == "berry"}

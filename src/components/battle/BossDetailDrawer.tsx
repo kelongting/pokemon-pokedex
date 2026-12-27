@@ -18,6 +18,8 @@ import {
 } from 'lucide-react'
 import { BadgeEmblem, TrainerPortrait } from '@/components/battle/AssetImage'
 import { CounterCardGrid, type CounterCardItem } from '@/components/battle/CounterCardGrid'
+import { useItemDialog } from '@/components/ItemDetailDialog'
+import { ItemIcon } from '@/components/ItemIcon'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { TypeIcon } from '@/components/TypeIcon'
@@ -248,6 +250,7 @@ function BossMemberCard({
   movesMap: Map<string, MoveEntryDict> | null
   isDark: boolean
 }) {
+  const { openItem } = useItemDialog()
   const berryInfo = member.item ? RESIST_BERRY_MAP.get(member.item.trim()) ?? null : null
   const primaryAccent = member.teraType
     ? getTypeStyle(member.teraType)
@@ -346,21 +349,28 @@ function BossMemberCard({
 
         {member.item ? (
           berryInfo ? (
-            <span
-              title={berryInfo.note}
-              className="inline-flex items-center gap-1 rounded-full border border-amber-500/60 bg-amber-500/15 px-2 py-0.5 font-medium text-amber-800 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-200"
+            <button
+              type="button"
+              onClick={() => openItem(member.item!)}
+              title={`${berryInfo.note}（点击查看道具效果与获取途径）`}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-amber-500/60 bg-amber-500/15 px-2 py-0.5 font-medium text-amber-800 transition-colors hover:border-amber-500 hover:bg-amber-500/25 dark:border-amber-400/50 dark:bg-amber-400/15 dark:text-amber-200"
             >
-              <AlertTriangle className="size-3 shrink-0" />
+              <ItemIcon itemName={member.item} size="xs" />
               <span>{member.item}</span>
               <span className="rounded bg-amber-500/20 px-1 text-[10px]">
                 {berryInfo.type}首击减半
               </span>
-            </span>
+            </button>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 px-2 py-0.5 text-[var(--dex-text-muted)]">
-              <span>道具</span>
+            <button
+              type="button"
+              onClick={() => openItem(member.item!)}
+              title={`点击查看道具「${member.item}」效果与获取途径`}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 px-2 py-0.5 text-[var(--dex-text-muted)] transition-colors hover:border-[var(--dex-accent)]/60 hover:text-[var(--dex-accent)]"
+            >
+              <ItemIcon itemName={member.item} size="xs" />
               <span className="font-medium text-[var(--dex-text)]">{member.item}</span>
-            </span>
+            </button>
           )
         ) : null}
       </div>

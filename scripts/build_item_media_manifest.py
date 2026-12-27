@@ -630,7 +630,7 @@ def main() -> int:
     pa_items, pa_dream, ps_set, ps_files = load_remote_indexes(cache_path)
 
     # 3. 为每条道具解析双源候选
-    print("[3/5] 正在拼装 723 项道具的双源高精度 URL ...")
+    print(f"[3/5] 正在拼装 {len(items)} 项道具的双源高精度 URL ...")
     wiki_cands_by_id: dict[str, list[tuple[str, str, bool]]] = {}
     first_round_missing: list[dict[str, Any]] = []
     for it in items:

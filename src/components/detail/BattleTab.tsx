@@ -533,7 +533,15 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
               <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300">
                 <Leaf className="size-3.5 shrink-0" />
                 <span>
-                  对应薄荷：<strong>{activeNature.mintNameZh}</strong>
+                  对应薄荷：
+                  <button
+                    type="button"
+                    onClick={() => openItem(activeNature.mintNameZh)}
+                    title={`点击查看「${activeNature.mintNameZh}」效果与获取途径`}
+                    className="cursor-pointer font-bold underline decoration-emerald-500/55 decoration-dashed underline-offset-2 hover:text-emerald-600 dark:hover:text-emerald-200"
+                  >
+                    {activeNature.mintNameZh}
+                  </button>
                   {activeMint ? `（${activeMint.nameEn}）` : ''}
                   {activeNature.isNeutral ? ' · 5 种中性通用' : ''}
                 </span>
@@ -547,7 +555,20 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
               ) : (
                 <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-300">
                   <AlertTriangle className="size-3.5 shrink-0" />
-                  <span>{berryHint.shortAlert}</span>
+                  <span>
+                    讨厌{berryHint.dislikedFlavor}味 · 吃{' '}
+                    {berryHint.confusedBerry ? (
+                      <button
+                        type="button"
+                        onClick={() => openItem(berryHint.confusedBerry!)}
+                        title={`点击查看「${berryHint.confusedBerry}」效果与获取途径`}
+                        className="cursor-pointer font-bold underline decoration-amber-500/55 decoration-dashed underline-offset-2 hover:text-amber-600 dark:hover:text-amber-200"
+                      >
+                        {berryHint.confusedBerry}
+                      </button>
+                    ) : null}{' '}
+                    会陷入混乱
+                  </span>
                 </span>
               )}
             </div>

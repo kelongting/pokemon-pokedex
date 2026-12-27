@@ -36,9 +36,10 @@ describe('itemListHelpers 列表预览核心逻辑', () => {
     assert.equal(toggleListColumnSort('wild-desc', 'boss'), 'boss-desc')
   })
 
-  it('分类分组头判定与真实 723 项数据切片准确无遗漏', () => {
+  it('分类分组头判定与全量道具数据切片准确无遗漏', () => {
     const all = itemsData.items
-    assert.equal(all.length, 723)
+    assert.ok(all.length >= 770, `道具数量偏少: ${all.length} (期望 >= 770)`)
+    assert.equal(all.length, itemsData.itemCount)
 
     assert.equal(shouldShowCategoryDividers(all, 'default', false), true)
     assert.equal(shouldShowCategoryDividers(all, 'boss-desc', false), false)
@@ -50,7 +51,7 @@ describe('itemListHelpers 列表预览核心逻辑', () => {
     const sections = groupItemsByCategory(all)
     assert.equal(sections.length, 9)
     const totalCount = sections.reduce((sum, sec) => sum + sec.items.length, 0)
-    assert.equal(totalCount, 723)
+    assert.equal(totalCount, itemsData.itemCount)
     assert.equal(sections[0].category, 'pokeball')
     assert.equal(sections[0].startIndex, 0)
     assert.equal(sections[1].startIndex, sections[0].items.length)

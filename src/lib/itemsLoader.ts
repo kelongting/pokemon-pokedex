@@ -75,6 +75,7 @@ export interface TmCatalogEntry {
   moveId: number
   moveNameZh: string
   obtain: string
+  obtainMissing?: boolean
 }
 
 export interface TmCatalogDataset {
@@ -108,6 +109,19 @@ export const ITEM_CATEGORY_LABELS: Readonly<Record<ItemCategory, string>> = {
   medicine: '回复道具',
   treasure: '珍宝化石',
   other: '其他',
+}
+
+/**
+ * 按道具分类返回语义贴切的具体作用区块标题（避免进化石或化石顶着“对战与实战机制”）。
+ */
+export function getItemEffectHeading(category: ItemCategory): string {
+  if (category === 'battle' || category === 'berry') {
+    return '对战与实战机制'
+  }
+  if (category === 'evolution') {
+    return '进化与使用效果'
+  }
+  return '具体作用与机制'
 }
 
 export interface ItemCategoryVisual {
@@ -923,7 +937,12 @@ function toItemPinyinText(text: string): string {
   return out
 }
 
-function scoreSingleItemToken(item: ItemEntry, tokenRaw: string): number {
+function scoreSingleItemToken(
+  item: ItemEntry,
+  tokenRaw: string,
+  extraSearchText?: string,
+  extraNormalized?: string,
+): number {
   const lower = tokenRaw.normalize('NFKC').toLowerCase()
   const norm = normalizeItemKey(tokenRaw)
   let best = 0
@@ -1013,23 +1032,42 @@ function scoreSingleItemToken(item: ItemEntry, tokenRaw: string): number {
     best = Math.max(best, 46)
   }
 
+  // 7. 获取途径商店 / 地点反查（权重低于名称/别名精确命中，高于未命中）
+  if (extraSearchText) {
+    if (extraSearchText.toLowerCase().includes(lower)) {
+      best = Math.max(best, 52)
+    } else if (norm && extraNormalized && extraNormalized.includes(norm)) {
+      best = Math.max(best, 50)
+    }
+  }
+
   return best
 }
 
 /**
- * 计算道具与检索词的综合相关性得分（支持多词空格 AND、中文、别名、繁简、英日、拼音首字母/全拼、效果描述）。
+ * 计算道具与检索词的综合相关性得分（支持多词空格 AND、中文、别名、繁简、英日、拼音首字母/全拼、效果描述、商店与获取地点）。
  * 返回 0 表示不匹配。
  */
-export function scoreItemSearch(item: ItemEntry, rawQuery: string): number {
+export function scoreItemSearch(
+  item: ItemEntry,
+  rawQuery: string,
+  extraSearch?: { raw: string; normalized?: string } | string,
+): number {
   const tokens = rawQuery
     .trim()
     .split(/\s+/)
     .filter(Boolean)
   if (tokens.length === 0) return 1
 
+  const extraRaw = typeof extraSearch === 'string' ? extraSearch : extraSearch?.raw
+  const extraNorm =
+    typeof extraSearch === 'string'
+      ? normalizeItemKey(extraSearch)
+      : extraSearch?.normalized ?? (extraRaw ? normalizeItemKey(extraRaw) : undefined)
+
   let total = 0
   for (const token of tokens) {
-    const score = scoreSingleItemToken(item, token)
+    const score = scoreSingleItemToken(item, token, extraRaw, extraNorm)
     if (score <= 0) return 0
     total += score
   }

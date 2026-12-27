@@ -3,6 +3,7 @@ import type { ItemCategory, ItemEntry } from './itemsLoader.ts'
 export type ItemsViewMode = 'grid' | 'list'
 export type ItemSortKey =
   | 'default'
+  | 'price-asc'
   | 'wild-desc'
   | 'boss-desc'
   | 'fling-desc'

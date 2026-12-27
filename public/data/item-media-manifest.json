@@ -5,7 +5,7 @@
     "cdn.jsdelivr.net",
     "raw.githubusercontent.com"
   ],
-  "itemCount": 719,
+  "itemCount": 767,
   "item": {
     "ability-capsule": {
       "urls": [
@@ -69,6 +69,15 @@
       ],
       "ext": "png"
     },
+    "acro-bike": {
+      "urls": [
+        "https://media.52poke.com/wiki/4/41/Bag_%E8%B6%8A%E9%87%8E%E8%87%AA%E8%A1%8C%E8%BD%A6_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/acro-bike.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/acro-bike.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/acro-bike.png"
+      ],
+      "ext": "png"
+    },
     "adamant-crystal": {
       "urls": [
         "https://media.52poke.com/wiki/d/d0/Bag_%E5%A4%A7%E9%87%91%E5%88%9A%E5%AE%9D%E7%8E%89_SV_Sprite.png",
@@ -82,7 +91,8 @@
       "urls": [
         "https://media.52poke.com/wiki/4/4e/Bag_%E5%9B%BA%E6%89%A7%E8%96%84%E8%8D%B7_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/adamant-mint.png",
-        "https://media.52poke.com/wiki/f/f4/Bag_%E6%80%95%E5%AF%82%E5%AF%9E%E8%96%84%E8%8D%B7_ZA_Sprite.png"
+        "https://media.52poke.com/wiki/f/f4/Bag_%E6%80%95%E5%AF%82%E5%AF%9E%E8%96%84%E8%8D%B7_ZA_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/adamant-mint.png"
       ],
       "ext": "png"
     },
@@ -145,7 +155,7 @@
         "https://media.52poke.com/wiki/2/26/Bag_%E8%83%A1%E5%9C%B0%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/alakazite.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mega-stone/alakazite.png",
-        "https://media.52poke.com/wiki/4/41/Dream_%E8%83%A1%E5%9C%B0%E8%BF%9B%E5%8C%96%E7%9F%B3_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/alakazite.png"
       ],
       "ext": "png"
     },
@@ -163,7 +173,7 @@
         "https://media.52poke.com/wiki/6/6c/Bag_%E4%B8%83%E5%A4%95%E9%9D%92%E9%B8%9F%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/altarianite.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mega-stone/altarianite.png",
-        "https://media.52poke.com/wiki/7/78/Dream_%E4%B8%83%E5%A4%95%E9%9D%92%E9%B8%9F%E8%BF%9B%E5%8C%96%E7%9F%B3_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/altarianite.png"
       ],
       "ext": "png"
     },
@@ -172,7 +182,7 @@
         "https://media.52poke.com/wiki/6/62/Dream_%E8%B6%85%E6%95%88%E8%82%A5_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/amaze-mulch.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mulch/amaze.png",
-        "https://media.52poke.com/wiki/a/a6/Bag_%E8%B6%85%E6%95%88%E8%82%A5_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/amaze-mulch.png"
       ],
       "ext": "png"
     },
@@ -181,7 +191,7 @@
         "https://media.52poke.com/wiki/1/18/Bag_%E7%94%B5%E9%BE%99%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/ampharosite.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mega-stone/ampharosite.png",
-        "https://media.52poke.com/wiki/6/6b/Dream_%E7%94%B5%E9%BE%99%E8%BF%9B%E5%8C%96%E7%9F%B3_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/ampharosite.png"
       ],
       "ext": "png"
     },
@@ -212,6 +222,15 @@
       ],
       "ext": "png"
     },
+    "apricorn-box": {
+      "urls": [
+        "https://media.52poke.com/wiki/8/8a/Bag_%E7%90%83%E6%9E%9C%E7%9B%92_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/apricorn-box.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/apricorn-box.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/apricorn-box.png"
+      ],
+      "ext": "png"
+    },
     "armor-fossil": {
       "urls": [
         "https://media.52poke.com/wiki/9/9d/Dream_%E7%9B%BE%E7%94%B2%E5%8C%96%E7%9F%B3_Sprite.png",
@@ -224,6 +243,7 @@
     "armorite-ore": {
       "urls": [
         "https://media.52poke.com/wiki/f/f3/Bag_%E9%93%A0%E7%94%B2%E7%9F%BF%E7%9F%B3_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/armorite-ore.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/other-item/armorite-ore.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/armorite-ore.png"
       ],
@@ -394,12 +414,30 @@
       ],
       "ext": "png"
     },
+    "berry-pots": {
+      "urls": [
+        "https://media.52poke.com/wiki/3/39/Bag_%E6%A0%91%E6%9E%9C%E7%A7%8D%E6%A4%8D%E7%9B%86_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/berry-pots.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/berry-pots.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/berry-pots.png"
+      ],
+      "ext": "png"
+    },
     "berry-sweet": {
       "urls": [
         "https://media.52poke.com/wiki/7/79/Bag_%E9%87%8E%E8%8E%93%E7%B3%96%E9%A5%B0_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/berry-sweet.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/evo-item/berry-sweet.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/berry-sweet.png"
+      ],
+      "ext": "png"
+    },
+    "bicycle": {
+      "urls": [
+        "https://media.52poke.com/wiki/b/b9/Bag_%E8%87%AA%E8%A1%8C%E8%BD%A6_BDSP_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/bicycle.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/bicycle.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/bicycle.png"
       ],
       "ext": "png"
     },
@@ -416,16 +454,16 @@
         "https://media.52poke.com/wiki/b/bd/Dream_%E5%A4%A7%E9%A9%AC%E6%8B%89%E8%90%A8%E8%BE%BE_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/big-malasada.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/medicine/big-malasada.png",
-        "https://media.52poke.com/wiki/5/53/Bag_%E5%A4%A7%E9%A9%AC%E6%8B%89%E8%90%A8%E8%BE%BE_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/big-malasada.png"
       ],
       "ext": "png"
     },
     "big-mushroom": {
       "urls": [
         "https://media.52poke.com/wiki/e/e2/Bag_%E5%A4%A7%E8%98%91%E8%8F%87_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/big-mushroom.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/big-mushroom.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/valuable-item/big-mushroom.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/big-mushroom.png"
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/valuable-item/big-mushroom.png"
       ],
       "ext": "png"
     },
@@ -525,6 +563,15 @@
       ],
       "ext": "png"
     },
+    "blank-plate": {
+      "urls": [
+        "https://media.52poke.com/wiki/c/c8/Bag_%E5%87%80%E7%A9%BA%E7%9F%B3%E6%9D%BF_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/blank-plate.png",
+        "https://media.52poke.com/wiki/1/14/Bag_%E5%87%80%E7%A9%BA%E7%9F%B3%E6%9D%BF_LA_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/blank-plate.png"
+      ],
+      "ext": "png"
+    },
     "blastoisinite": {
       "urls": [
         "https://media.52poke.com/wiki/1/1a/Bag_%E6%B0%B4%E7%AE%AD%E9%BE%9F%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
@@ -549,6 +596,12 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/blue-apricorn.png",
         "https://media.52poke.com/wiki/0/0c/Bag_%E8%93%9D%E7%90%83%E6%9E%9C_Sprite.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/blue-apricorn.png"
+      ],
+      "ext": "png"
+    },
+    "blue-canari-plush": {
+      "urls": [
+        "https://media.52poke.com/wiki/b/b4/Bag_%E8%93%9D%E8%89%B2%E5%8D%A1%E5%A8%9C%E8%8E%89%E7%8E%A9%E5%81%B6_ZA_Sprite.png"
       ],
       "ext": "png"
     },
@@ -611,7 +664,7 @@
         "https://media.52poke.com/wiki/f/fa/Bag_%E5%A4%A7%E8%83%86%E8%96%84%E8%8D%B7_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/bold-mint.png",
         "https://media.52poke.com/wiki/0/0a/Bag_%E5%A4%A7%E8%83%86%E8%96%84%E8%8D%B7_ZA_Sprite.png",
-        "https://media.52poke.com/wiki/1/1e/Bag_%E5%A4%A7%E8%83%86%E8%96%84%E8%8D%B7_LA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/bold-mint.png"
       ],
       "ext": "png"
     },
@@ -627,7 +680,8 @@
     "booster-energy": {
       "urls": [
         "https://media.52poke.com/wiki/3/36/Bag_%E9%A9%B1%E5%8A%B2%E8%83%BD%E9%87%8F_SV_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/booster-energy.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/booster-energy.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/booster-energy.png"
       ],
       "ext": "png"
     },
@@ -768,6 +822,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/casteliacone.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/casteliacone.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/medicine/casteliacone.png"
+      ],
+      "ext": "png"
+    },
+    "catching-charm": {
+      "urls": [
+        "https://media.52poke.com/wiki/f/f0/Bag_%E9%98%B2%E6%99%83%E6%8A%A4%E7%AC%A6_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/catching-charm.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/catching-charm.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/catching-charm.png"
       ],
       "ext": "png"
     },
@@ -1045,7 +1108,8 @@
     "cornerstone-mask": {
       "urls": [
         "https://media.52poke.com/wiki/6/6e/Bag_%E7%A1%80%E7%9F%B3%E9%9D%A2%E5%85%B7_SV_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/cornerstone-mask.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/cornerstone-mask.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/cornerstone-mask.png"
       ],
       "ext": "png"
     },
@@ -1078,6 +1142,7 @@
     "crabominite": {
       "urls": [
         "https://media.52poke.com/wiki/1/1c/Bag_%E5%A5%BD%E8%83%9C%E6%AF%9B%E8%9F%B9%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/crabominite.png",
         "https://media.52poke.com/wiki/d/d6/Bag_%E5%A5%BD%E8%83%9C%E6%AF%9B%E8%9F%B9%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/crabominite.png"
       ],
@@ -1219,9 +1284,9 @@
     "diancite": {
       "urls": [
         "https://media.52poke.com/wiki/0/0d/Bag_%E8%92%82%E5%AE%89%E5%B8%8C%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/diancite.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mega-stone/diancite.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/diancite.png",
-        "https://media.52poke.com/wiki/e/e4/Dream_%E8%92%82%E5%AE%89%E5%B8%8C%E8%BF%9B%E5%8C%96%E7%9F%B3_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/diancite.png"
       ],
       "ext": "png"
     },
@@ -1243,6 +1308,15 @@
       ],
       "ext": "png"
     },
+    "dna-splicers": {
+      "urls": [
+        "https://media.52poke.com/wiki/0/0b/Bag_%E5%9F%BA%E5%9B%A0%E4%B9%8B%E6%A5%94_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dna-splicers.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/dna-splicers.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/dna-splicers.png"
+      ],
+      "ext": "png"
+    },
     "dome-fossil": {
       "urls": [
         "https://media.52poke.com/wiki/f/f5/Dream_%E7%94%B2%E5%A3%B3%E5%8C%96%E7%9F%B3_Sprite.png",
@@ -1258,6 +1332,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/douse-drive.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/hold-item/douse-drive.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/douse-drive.png"
+      ],
+      "ext": "png"
+    },
+    "dowsing-machine": {
+      "urls": [
+        "https://media.52poke.com/wiki/f/f1/Bag_%E6%8E%A2%E5%AE%9D%E5%99%A8_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dowsing-machine.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/dowsing-machine.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/dowsing-machine.png"
       ],
       "ext": "png"
     },
@@ -1401,6 +1484,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/dusk-stone.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dusk-stone.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/evo-item/dusk-stone.png"
+      ],
+      "ext": "png"
+    },
+    "dynamax-band": {
+      "urls": [
+        "https://media.52poke.com/wiki/3/33/Bag_%E6%9E%81%E5%B7%A8%E8%85%95%E5%B8%A6_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dynamax-band.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/dynamax-band.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/dynamax-band.png"
       ],
       "ext": "png"
     },
@@ -1565,6 +1657,24 @@
       ],
       "ext": "png"
     },
+    "eon-flute": {
+      "urls": [
+        "https://media.52poke.com/wiki/0/0c/Bag_%E6%97%A0%E9%99%90%E4%B9%8B%E7%AC%9B_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/eon-flute.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/eon-flute.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/eon-flute.png"
+      ],
+      "ext": "png"
+    },
+    "escape-rope": {
+      "urls": [
+        "https://media.52poke.com/wiki/0/07/Bag_%E7%A6%BB%E6%B4%9E%E7%BB%B3_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/escape-rope.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/escape-rope.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/other-item/escape-rope.png"
+      ],
+      "ext": "png"
+    },
     "ether": {
       "urls": [
         "https://media.52poke.com/wiki/0/07/Bag_%EF%BC%B0%EF%BC%B0%E5%8D%95%E9%A1%B9%E5%B0%8F%E8%A1%A5%E5%89%82_SV_Sprite.png",
@@ -1596,7 +1706,8 @@
       "urls": [
         "https://media.52poke.com/wiki/5/5a/Bag_%E9%BE%99%E5%A4%B4%E5%9C%B0%E9%BC%A0%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/excadrite.png",
-        "https://media.52poke.com/wiki/4/45/Bag_%E9%BE%99%E5%A4%B4%E5%9C%B0%E9%BC%A0%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png"
+        "https://media.52poke.com/wiki/4/45/Bag_%E9%BE%99%E5%A4%B4%E5%9C%B0%E9%BC%A0%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/excadrite.png"
       ],
       "ext": "png"
     },
@@ -1614,7 +1725,7 @@
         "https://media.52poke.com/wiki/0/09/Bag_%E7%BB%8F%E9%AA%8C%E7%B3%96%E6%9E%9C%EF%BC%AD_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/exp-candy-m.png",
         "https://media.52poke.com/wiki/f/f6/Bag_%E7%BB%8F%E9%AA%8C%E7%B3%96%E6%9E%9C%EF%BC%AD_ZA_Sprite.png",
-        "https://media.52poke.com/wiki/8/8f/Bag_%E7%BB%8F%E9%AA%8C%E7%B3%96%E6%9E%9C%EF%BC%AD_LA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/exp-candy-m.png"
       ],
       "ext": "png"
     },
@@ -1645,12 +1756,39 @@
       ],
       "ext": "png"
     },
+    "exp-charm": {
+      "urls": [
+        "https://media.52poke.com/wiki/d/dc/Bag_%E7%BB%8F%E9%AA%8C%E6%8A%A4%E7%AC%A6_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/exp-charm.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/exp-charm.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/exp-charm.png"
+      ],
+      "ext": "png"
+    },
+    "exp-share": {
+      "urls": [
+        "https://media.52poke.com/wiki/8/87/Bag_%E5%AD%A6%E4%B9%A0%E8%A3%85%E7%BD%AE_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/exp-share.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/exp-share.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/exp-share.png"
+      ],
+      "ext": "png"
+    },
     "expert-belt": {
       "urls": [
         "https://media.52poke.com/wiki/7/7e/Bag_%E8%BE%BE%E4%BA%BA%E5%B8%A6_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/expert-belt.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/expert-belt.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/hold-item/expert-belt.png"
+      ],
+      "ext": "png"
+    },
+    "explorer-kit": {
+      "urls": [
+        "https://media.52poke.com/wiki/c/ca/Dream_%E6%8E%A2%E9%99%A9%E5%A5%97%E8%A3%85_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/explorer-kit.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/explorer-kit.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/explorer-kit.png"
       ],
       "ext": "png"
     },
@@ -1702,7 +1840,8 @@
       "urls": [
         "https://media.52poke.com/wiki/6/62/Bag_%E5%88%97%E9%98%B5%E5%85%B5%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/falinksite.png",
-        "https://media.52poke.com/wiki/0/03/Bag_%E5%88%97%E9%98%B5%E5%85%B5%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png"
+        "https://media.52poke.com/wiki/0/03/Bag_%E5%88%97%E9%98%B5%E5%85%B5%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/falinksite.png"
       ],
       "ext": "png"
     },
@@ -1867,7 +2006,8 @@
       "urls": [
         "https://media.52poke.com/wiki/b/be/Bag_%E8%8A%B1%E5%8F%B6%E8%92%82%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/floettite.png",
-        "https://media.52poke.com/wiki/9/90/Bag_%E8%8A%B1%E5%8F%B6%E8%92%82%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png"
+        "https://media.52poke.com/wiki/9/90/Bag_%E8%8A%B1%E5%8F%B6%E8%92%82%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/floettite.png"
       ],
       "ext": "png"
     },
@@ -1945,7 +2085,8 @@
     "fossilized-bird": {
       "urls": [
         "https://media.52poke.com/wiki/e/ec/Bag_%E5%8C%96%E7%9F%B3%E9%B8%9F_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/fossilized-bird.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/fossilized-bird.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/fossilized-bird.png"
       ],
       "ext": "png"
     },
@@ -1968,7 +2109,8 @@
     "fossilized-fish": {
       "urls": [
         "https://media.52poke.com/wiki/9/98/Bag_%E5%8C%96%E7%9F%B3%E9%B1%BC_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/fossilized-fish.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/fossilized-fish.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/fossilized-fish.png"
       ],
       "ext": "png"
     },
@@ -2002,7 +2144,8 @@
       "urls": [
         "https://media.52poke.com/wiki/2/23/Bag_%E9%9B%AA%E5%A6%96%E5%A5%B3%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/froslassite.png",
-        "https://media.52poke.com/wiki/f/f7/Bag_%E9%9B%AA%E5%A6%96%E5%A5%B3%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png"
+        "https://media.52poke.com/wiki/f/f7/Bag_%E9%9B%AA%E5%A6%96%E5%A5%B3%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/froslassite.png"
       ],
       "ext": "png"
     },
@@ -2117,7 +2260,8 @@
     "genius-mochi": {
       "urls": [
         "https://media.52poke.com/wiki/2/2d/Bag_%E6%99%BA%E5%8A%9B%E7%B2%98%E7%B3%95_SV_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/genius-mochi.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/genius-mochi.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/genius-mochi.png"
       ],
       "ext": "png"
     },
@@ -2179,7 +2323,15 @@
         "https://media.52poke.com/wiki/3/32/Bag_%E5%B7%A8%E9%87%8D%E7%90%83_LA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/lagigaton-ball.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/ball/gigaton.png",
-        "https://media.52poke.com/wiki/5/5e/Dream_%E5%B7%A8%E9%87%8D%E7%90%83_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/lagigaton-ball.png"
+      ],
+      "ext": "png"
+    },
+    "gimmighoul-coin": {
+      "urls": [
+        "https://media.52poke.com/wiki/3/32/Bag_%E7%B4%A2%E8%B4%A2%E7%81%B5%E7%9A%84%E7%A1%AC%E5%B8%81_ZA_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/gimmighoul-coin.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/gimmighoul-coin.png"
       ],
       "ext": "png"
     },
@@ -2189,6 +2341,14 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/glalitite.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mega-stone/glalitite.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/glalitite.png"
+      ],
+      "ext": "png"
+    },
+    "glimmering-charm": {
+      "urls": [
+        "https://media.52poke.com/wiki/7/7e/Bag_%E6%99%B6%E8%80%80%E6%8A%A4%E7%AC%A6_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/glimmering-charm.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/glimmering-charm.png"
       ],
       "ext": "png"
     },
@@ -2216,11 +2376,18 @@
       ],
       "ext": "png"
     },
+    "gold-canari-plush": {
+      "urls": [
+        "https://media.52poke.com/wiki/3/3b/Bag_%E9%87%91%E8%89%B2%E5%8D%A1%E5%A8%9C%E8%8E%89%E7%8E%A9%E5%81%B6_ZA_Sprite.png"
+      ],
+      "ext": "png"
+    },
     "gold-leaf": {
       "urls": [
         "https://media.52poke.com/wiki/1/11/Bag_%E9%87%91%E8%89%B2%E5%8F%B6%E5%AD%90_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/gold-leaf.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/partner-gift/gold-leaf.png"
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/partner-gift/gold-leaf.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/gold-leaf.png"
       ],
       "ext": "png"
     },
@@ -2269,12 +2436,30 @@
       ],
       "ext": "png"
     },
+    "good-rod": {
+      "urls": [
+        "https://media.52poke.com/wiki/7/75/Dream_%E5%A5%BD%E9%92%93%E7%AB%BF_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/good-rod.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/good-rod.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/good-rod.png"
+      ],
+      "ext": "png"
+    },
     "gooey-mulch": {
       "urls": [
         "https://media.52poke.com/wiki/a/ac/Bag_%E7%B2%98%E7%B2%98%E8%82%A5_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/gooey-mulch.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mulch/gooey.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/gooey-mulch.png"
+      ],
+      "ext": "png"
+    },
+    "gracidea": {
+      "urls": [
+        "https://media.52poke.com/wiki/5/5c/Bag_%E8%91%9B%E6%8B%89%E8%A5%BF%E8%92%82%E4%BA%9A%E8%8A%B1_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/gracidea.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/gracidea.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/gracidea.png"
       ],
       "ext": "png"
     },
@@ -2340,6 +2525,12 @@
       ],
       "ext": "png"
     },
+    "green-canari-plush": {
+      "urls": [
+        "https://media.52poke.com/wiki/8/88/Bag_%E7%BB%BF%E8%89%B2%E5%8D%A1%E5%A8%9C%E8%8E%89%E7%8E%A9%E5%81%B6_ZA_Sprite.png"
+      ],
+      "ext": "png"
+    },
     "green-scarf": {
       "urls": [
         "https://media.52poke.com/wiki/3/33/Dream_%E7%BB%BF%E8%89%B2%E5%A4%B4%E5%B7%BE_Sprite.png",
@@ -2388,6 +2579,7 @@
     "griseous-core": {
       "urls": [
         "https://media.52poke.com/wiki/9/9f/Bag_%E5%A4%A7%E7%99%BD%E9%87%91%E5%AE%9D%E7%8E%89_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/griseous-core.png",
         "https://media.52poke.com/wiki/f/ff/Bag_%E5%A4%A7%E7%99%BD%E9%87%91%E5%AE%9D%E7%8E%89_LA_Sprite.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/griseous-core.png"
       ],
@@ -2598,7 +2790,7 @@
         "https://media.52poke.com/wiki/e/e6/Bag_%E6%B2%89%E9%87%8D%E7%90%83_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/heavy-ball.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/ball/heavy.png",
-        "https://media.52poke.com/wiki/5/57/Bag_%E6%B2%89%E9%87%8D%E7%90%83_ZA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/heavy-ball.png"
       ],
       "ext": "png"
     },
@@ -2869,7 +3061,7 @@
         "https://media.52poke.com/wiki/8/84/Bag_%E8%A2%8B%E5%85%BD%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/kangaskhanite.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mega-stone/kangaskhanite.png",
-        "https://media.52poke.com/wiki/e/e6/Dream_%E8%A2%8B%E5%85%BD%E8%BF%9B%E5%8C%96%E7%9F%B3_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/kangaskhanite.png"
       ],
       "ext": "png"
     },
@@ -3022,6 +3214,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/leftovers.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/leftovers.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/hold-item/leftovers.png"
+      ],
+      "ext": "png"
+    },
+    "legend-plate": {
+      "urls": [
+        "https://media.52poke.com/wiki/2/28/Bag_%E4%BC%A0%E8%AF%B4%E7%9F%B3%E6%9D%BF_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/legend-plate.png",
+        "https://media.52poke.com/wiki/3/3d/Bag_%E4%BC%A0%E8%AF%B4%E7%9F%B3%E6%9D%BF_LA_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/legend-plate.png"
       ],
       "ext": "png"
     },
@@ -3217,7 +3418,7 @@
         "https://media.52poke.com/wiki/6/61/Bag_%E5%AF%86%E9%98%BF%E9%9B%B7%E6%A0%BC%E9%9B%B7%E6%B4%BE%E9%A5%BC_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/lumiose-galette.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/medicine/lumiose-galette.png",
-        "https://media.52poke.com/wiki/a/a5/Bag_%E5%AF%86%E9%98%BF%E9%9B%B7%E6%A0%BC%E9%9B%B7%E6%B4%BE%E9%A5%BC_ZA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/lumiose-galette.png"
       ],
       "ext": "png"
     },
@@ -3244,7 +3445,7 @@
         "https://media.52poke.com/wiki/8/87/Bag_%E8%AF%B1%E9%A5%B5%E7%90%83_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/lure-ball.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/ball/lure.png",
-        "https://media.52poke.com/wiki/2/21/Bag_%E8%AF%B1%E9%A5%B5%E7%90%83_ZA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/lure-ball.png"
       ],
       "ext": "png"
     },
@@ -3252,7 +3453,8 @@
       "urls": [
         "https://media.52poke.com/wiki/a/af/Bag_%E5%A4%A7%E7%99%BD%E5%AE%9D%E7%8E%89_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/lustrous-globe.png",
-        "https://media.52poke.com/wiki/c/c7/Bag_%E5%A4%A7%E7%99%BD%E5%AE%9D%E7%8E%89_LA_Sprite.png"
+        "https://media.52poke.com/wiki/c/c7/Bag_%E5%A4%A7%E7%99%BD%E5%AE%9D%E7%8E%89_LA_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/lustrous-globe.png"
       ],
       "ext": "png"
     },
@@ -3283,6 +3485,15 @@
       ],
       "ext": "png"
     },
+    "mach-bike": {
+      "urls": [
+        "https://media.52poke.com/wiki/3/37/Bag_%E9%9F%B3%E9%80%9F%E8%87%AA%E8%A1%8C%E8%BD%A6_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/mach-bike.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/mach-bike.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/mach-bike.png"
+      ],
+      "ext": "png"
+    },
     "macho-brace": {
       "urls": [
         "https://media.52poke.com/wiki/9/90/Dream_%E5%BC%BA%E5%88%B6%E9%94%BB%E7%82%BC%E5%99%A8_Sprite.png",
@@ -3295,7 +3506,8 @@
     "magearnite": {
       "urls": [
         "https://media.52poke.com/wiki/0/0b/Bag_%E7%8E%9B%E6%9C%BA%E9%9B%85%E5%A8%9C%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/magearnite.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/magearnite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/magearnite.png"
       ],
       "ext": "png"
     },
@@ -3367,7 +3579,7 @@
         "https://media.52poke.com/wiki/4/4c/Bag_%E9%A6%99%E7%BD%97%E6%9E%9C_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/maranga-berry.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/berry/maranga.png",
-        "https://media.52poke.com/wiki/7/79/Dream_%E9%A6%99%E7%BD%97%E6%9E%9C_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/maranga-berry.png"
       ],
       "ext": "png"
     },
@@ -3377,6 +3589,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/marble.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/partner-gift/marble.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/marble.png"
+      ],
+      "ext": "png"
+    },
+    "mark-charm": {
+      "urls": [
+        "https://media.52poke.com/wiki/6/66/Bag_%E8%AF%81%E7%AB%A0%E6%8A%A4%E7%AC%A6_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/mark-charm.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/mark-charm.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/mark-charm.png"
       ],
       "ext": "png"
     },
@@ -3472,9 +3693,9 @@
     "max-repel": {
       "urls": [
         "https://media.52poke.com/wiki/b/b1/Bag_%E9%BB%84%E9%87%91%E5%96%B7%E9%9B%BE_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/max-repel.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/max-repel.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/other-item/max-repel.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/max-repel.png"
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/other-item/max-repel.png"
       ],
       "ext": "png"
     },
@@ -3505,6 +3726,15 @@
       ],
       "ext": "png"
     },
+    "mega-ring": {
+      "urls": [
+        "https://media.52poke.com/wiki/5/57/Bag_%E8%B6%85%E7%BA%A7%E7%8E%AF_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/mega-ring.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/mega-ring.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/mega-ring.png"
+      ],
+      "ext": "png"
+    },
     "mega-shard": {
       "urls": [
         "https://media.52poke.com/wiki/b/b1/Bag_%E8%B6%85%E7%BA%A7%E7%A2%8E%E7%89%87_ZA_Sprite.png"
@@ -3515,7 +3745,8 @@
       "urls": [
         "https://media.52poke.com/wiki/4/4b/Bag_%E5%A4%A7%E7%AB%BA%E8%91%B5%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/meganiumite.png",
-        "https://media.52poke.com/wiki/e/e1/Bag_%E5%A4%A7%E7%AB%BA%E8%91%B5%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png"
+        "https://media.52poke.com/wiki/e/e1/Bag_%E5%A4%A7%E7%AB%BA%E8%91%B5%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/meganiumite.png"
       ],
       "ext": "png"
     },
@@ -3602,9 +3833,9 @@
     "mewtwonite-y": {
       "urls": [
         "https://media.52poke.com/wiki/e/ee/Bag_%E8%B6%85%E6%A2%A6%E8%BF%9B%E5%8C%96%E7%9F%B3%EF%BC%B9_ZA_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/mewtwonite-y.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mega-stone/mewtwonite-y.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/mewtwonite-y.png",
-        "https://media.52poke.com/wiki/0/05/Dream_%E8%B6%85%E6%A2%A6%E8%BF%9B%E5%8C%96%E7%9F%B3%EF%BC%B9_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/mewtwonite-y.png"
       ],
       "ext": "png"
     },
@@ -3762,6 +3993,22 @@
       ],
       "ext": "png"
     },
+    "n-lunarizer": {
+      "urls": [
+        "https://media.52poke.com/wiki/1/13/Bag_%E5%A5%88%E5%85%8B%E6%B4%9B%E9%9C%B2%E5%A5%88%E5%90%88%E4%BD%93%E5%99%A8_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/n-lunarizer.png",
+        "https://media.52poke.com/wiki/3/34/Bag_%E5%A5%88%E5%85%8B%E6%B4%9B%E9%9C%B2%E5%A5%88%E5%90%88%E4%BD%93%E5%99%A8_Sprite.png"
+      ],
+      "ext": "png"
+    },
+    "n-solarizer": {
+      "urls": [
+        "https://media.52poke.com/wiki/6/6b/Bag_%E5%A5%88%E5%85%8B%E6%B4%9B%E7%B4%A2%E5%B0%94%E5%90%88%E4%BD%93%E5%99%A8_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/n-solarizer.png",
+        "https://media.52poke.com/wiki/7/7a/Bag_%E5%A5%88%E5%85%8B%E6%B4%9B%E7%B4%A2%E5%B0%94%E5%90%88%E4%BD%93%E5%99%A8_Sprite.png"
+      ],
+      "ext": "png"
+    },
     "naive-mint": {
       "urls": [
         "https://media.52poke.com/wiki/9/97/Bag_%E5%A4%A9%E7%9C%9F%E8%96%84%E8%8D%B7_SV_Sprite.png",
@@ -3847,7 +4094,7 @@
         "https://media.52poke.com/wiki/e/ea/Dream_%E4%B8%80%E8%88%AC%EF%BC%BA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/normalium-z--held.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/z-crystals/normalium-z--held.png",
-        "https://media.52poke.com/wiki/c/c8/Bag_%E4%B8%80%E8%88%AC%EF%BC%BA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/normalium-z--held.png"
       ],
       "ext": "png"
     },
@@ -3905,12 +4152,30 @@
       ],
       "ext": "png"
     },
+    "old-rod": {
+      "urls": [
+        "https://media.52poke.com/wiki/6/67/Dream_%E7%A0%B4%E6%97%A7%E9%92%93%E7%AB%BF_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/old-rod.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/old-rod.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/old-rod.png"
+      ],
+      "ext": "png"
+    },
     "oran-berry": {
       "urls": [
         "https://media.52poke.com/wiki/a/a4/Bag_%E6%A9%99%E6%A9%99%E6%9E%9C_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/oran-berry.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/oran-berry.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/berry/oran.png"
+      ],
+      "ext": "png"
+    },
+    "oval-charm": {
+      "urls": [
+        "https://media.52poke.com/wiki/5/51/Bag_%E5%9C%86%E5%BD%A2%E6%8A%A4%E7%AC%A6_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/oval-charm.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/oval-charm.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/oval-charm.png"
       ],
       "ext": "png"
     },
@@ -4045,7 +4310,7 @@
         "https://media.52poke.com/wiki/2/2d/Bag_%E5%A4%A7%E6%AF%94%E9%B8%9F%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/pidgeotite.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mega-stone/pidgeotite.png",
-        "https://media.52poke.com/wiki/2/25/Dream_%E5%A4%A7%E6%AF%94%E9%B8%9F%E8%BF%9B%E5%8C%96%E7%9F%B3_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/pidgeotite.png"
       ],
       "ext": "png"
     },
@@ -4080,7 +4345,14 @@
       "urls": [
         "https://media.52poke.com/wiki/c/c8/Bag_%E7%B2%89%E7%90%83%E6%9E%9C_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/pink-apricorn.png",
-        "https://media.52poke.com/wiki/4/49/Bag_%E7%B2%89%E7%90%83%E6%9E%9C_Sprite.png"
+        "https://media.52poke.com/wiki/4/49/Bag_%E7%B2%89%E7%90%83%E6%9E%9C_Sprite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/pink-apricorn.png"
+      ],
+      "ext": "png"
+    },
+    "pink-canari-plush": {
+      "urls": [
+        "https://media.52poke.com/wiki/0/09/Bag_%E7%B2%89%E7%BA%A2%E8%89%B2%E5%8D%A1%E5%A8%9C%E8%8E%89%E7%8E%A9%E5%81%B6_ZA_Sprite.png"
       ],
       "ext": "png"
     },
@@ -4169,7 +4441,7 @@
         "https://media.52poke.com/wiki/c/c8/Dream_%E6%AF%92%EF%BC%BA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/poisonium-z--held.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/z-crystals/poisonium-z--held.png",
-        "https://media.52poke.com/wiki/8/8d/Bag_%E6%AF%92%EF%BC%BA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poisonium-z--held.png"
       ],
       "ext": "png"
     },
@@ -4188,6 +4460,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/poke-doll.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/poke-doll.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/other-item/poke-doll.png"
+      ],
+      "ext": "png"
+    },
+    "poke-radar": {
+      "urls": [
+        "https://media.52poke.com/wiki/d/dc/Dream_%E5%AE%9D%E5%8F%AF%E8%BF%BD%E8%B8%AA_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/poke-radar.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/poke-radar.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/poke-radar.png"
       ],
       "ext": "png"
     },
@@ -4327,8 +4608,8 @@
       "urls": [
         "https://media.52poke.com/wiki/4/40/Bag_%E7%BE%8E%E4%B8%BD%E4%B9%8B%E7%BE%BD_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/pretty-wing.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/valuable-item/pretty-wing.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/pretty-wing.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/pretty-wing.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/valuable-item/pretty-wing.png"
       ],
       "ext": "png"
     },
@@ -4347,6 +4628,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/prism-scale.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/prism-scale.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/evo-item/prism-scale.png"
+      ],
+      "ext": "png"
+    },
+    "prison-bottle": {
+      "urls": [
+        "https://media.52poke.com/wiki/a/a7/Bag_%E6%83%A9%E6%88%92%E4%B9%8B%E5%A3%B6_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/prison-bottle.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/prison-bottle.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/prison-bottle.png"
       ],
       "ext": "png"
     },
@@ -4403,7 +4693,7 @@
         "https://media.52poke.com/wiki/9/93/Dream_%E7%B2%BE%E7%A5%9E%E5%AD%98%E5%82%A8%E7%A2%9F_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/psychic-memory.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/memory/psychic.png",
-        "https://media.52poke.com/wiki/8/86/Bag_%E7%B2%BE%E7%A5%9E%E5%AD%98%E5%82%A8%E7%A2%9F_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/psychic-memory.png"
       ],
       "ext": "png"
     },
@@ -4436,7 +4726,8 @@
     "punching-glove": {
       "urls": [
         "https://media.52poke.com/wiki/b/b3/Bag_%E6%8B%B3%E5%87%BB%E6%89%8B%E5%A5%97_SV_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/punching-glove.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/punching-glove.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/punching-glove.png"
       ],
       "ext": "png"
     },
@@ -4629,6 +4920,12 @@
       ],
       "ext": "png"
     },
+    "red-canari-plush": {
+      "urls": [
+        "https://media.52poke.com/wiki/1/1c/Bag_%E7%BA%A2%E8%89%B2%E5%8D%A1%E5%A8%9C%E8%8E%89%E7%8E%A9%E5%81%B6_ZA_Sprite.png"
+      ],
+      "ext": "png"
+    },
     "red-card": {
       "urls": [
         "https://media.52poke.com/wiki/f/f7/Bag_%E7%BA%A2%E7%89%8C_SV_Sprite.png",
@@ -4680,6 +4977,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/red-shard.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/red-shard.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/shard/red.png"
+      ],
+      "ext": "png"
+    },
+    "reins-of-unity": {
+      "urls": [
+        "https://media.52poke.com/wiki/e/e9/Bag_%E7%89%B5%E7%BB%8A%E7%BC%B0%E7%BB%B3_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/reins-of-unity.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/reins-of-unity.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/reins-of-unity.png"
       ],
       "ext": "png"
     },
@@ -4782,7 +5088,8 @@
     "resist-mochi": {
       "urls": [
         "https://media.52poke.com/wiki/a/a6/Bag_%E6%8A%B5%E6%8A%97%E7%B2%98%E7%B3%95_SV_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/resist-mochi.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/resist-mochi.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/resist-mochi.png"
       ],
       "ext": "png"
     },
@@ -4792,6 +5099,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/resist-wing.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/resist-wing.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/medicine/resist-wing.png"
+      ],
+      "ext": "png"
+    },
+    "reveal-glass": {
+      "urls": [
+        "https://media.52poke.com/wiki/d/d6/Bag_%E7%8E%B0%E5%BD%A2%E9%95%9C_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/reveal-glass.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/reveal-glass.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/reveal-glass.png"
       ],
       "ext": "png"
     },
@@ -4938,6 +5254,23 @@
       ],
       "ext": "png"
     },
+    "rotom-bike": {
+      "urls": [
+        "https://media.52poke.com/wiki/0/0a/Bag_%E6%B4%9B%E6%89%98%E5%A7%86%E8%87%AA%E8%A1%8C%E8%BD%A6_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/rotom-bike.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/rotom-bike.png"
+      ],
+      "ext": "png"
+    },
+    "rotom-catalog": {
+      "urls": [
+        "https://media.52poke.com/wiki/1/1d/Bag_%E6%B4%9B%E6%89%98%E5%A7%86%E5%9E%8B%E5%BD%95_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/rotom-catalog.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/rotom-catalog.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/rotom-catalog.png"
+      ],
+      "ext": "png"
+    },
     "rowap-berry": {
       "urls": [
         "https://media.52poke.com/wiki/1/1a/Bag_%E9%9B%BE%E8%8E%B2%E6%9E%9C_SV_Sprite.png",
@@ -4987,8 +5320,8 @@
       "urls": [
         "https://media.52poke.com/wiki/4/42/Dream_%E5%9C%A3%E7%81%B0_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/sacred-ash.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/medicine/sacred-ash.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/sacred-ash.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/sacred-ash.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/medicine/sacred-ash.png"
       ],
       "ext": "png"
     },
@@ -5094,8 +5427,25 @@
     "scraftinite": {
       "urls": [
         "https://media.52poke.com/wiki/a/a2/Bag_%E5%A4%B4%E5%B7%BE%E6%B7%B7%E6%B7%B7%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/scraftinite.png",
         "https://media.52poke.com/wiki/2/25/Bag_%E5%A4%B4%E5%B7%BE%E6%B7%B7%E6%B7%B7%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/scraftinite.png"
+      ],
+      "ext": "png"
+    },
+    "scroll-of-darkness": {
+      "urls": [
+        "https://media.52poke.com/wiki/7/7c/Bag_%E6%81%B6%E4%B9%8B%E6%8C%82%E8%BD%B4_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/scroll-of-darkness.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/scroll-of-darkness.png"
+      ],
+      "ext": "png"
+    },
+    "scroll-of-waters": {
+      "urls": [
+        "https://media.52poke.com/wiki/a/a8/Bag_%E6%B0%B4%E4%B9%8B%E6%8C%82%E8%BD%B4_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/scroll-of-waters.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/scroll-of-waters.png"
       ],
       "ext": "png"
     },
@@ -5147,7 +5497,7 @@
         "https://media.52poke.com/wiki/b/b7/Bag_%E5%B7%A8%E7%89%99%E9%B2%A8%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/sharpedonite.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mega-stone/sharpedonite.png",
-        "https://media.52poke.com/wiki/5/52/Dream_%E5%B7%A8%E7%89%99%E9%B2%A8%E8%BF%9B%E5%8C%96%E7%9F%B3_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/sharpedonite.png"
       ],
       "ext": "png"
     },
@@ -5169,6 +5519,15 @@
       ],
       "ext": "png"
     },
+    "shiny-charm": {
+      "urls": [
+        "https://media.52poke.com/wiki/f/fa/Bag_%E9%97%AA%E8%80%80%E6%8A%A4%E7%AC%A6_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/shiny-charm.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/shiny-charm.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/shiny-charm.png"
+      ],
+      "ext": "png"
+    },
     "shiny-stone": {
       "urls": [
         "https://media.52poke.com/wiki/0/09/Bag_%E5%85%89%E4%B9%8B%E7%9F%B3_SV_Sprite.png",
@@ -5181,9 +5540,9 @@
     "shoal-salt": {
       "urls": [
         "https://media.52poke.com/wiki/f/fb/Dream_%E6%B5%85%E6%BB%A9%E6%B5%B7%E7%9B%90_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/shoal-salt.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/shoal-salt.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/valuable-item/shoal-salt.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/shoal-salt.png"
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/valuable-item/shoal-salt.png"
       ],
       "ext": "png"
     },
@@ -5227,7 +5586,8 @@
       "urls": [
         "https://media.52poke.com/wiki/e/e7/Bag_%E9%93%B6%E8%89%B2%E5%8F%B6%E5%AD%90_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/silver-leaf.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/partner-gift/silver-leaf.png"
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/partner-gift/silver-leaf.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/silver-leaf.png"
       ],
       "ext": "png"
     },
@@ -5377,7 +5737,7 @@
         "https://media.52poke.com/wiki/8/8e/Dream_%E7%B4%A2%E5%B0%94%E8%BF%A6%E9%9B%B7%E6%AC%A7%EF%BC%BA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/solganium-z--held.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/z-crystals/solganium-z--held.png",
-        "https://media.52poke.com/wiki/e/ea/Bag_%E7%B4%A2%E5%B0%94%E8%BF%A6%E9%9B%B7%E6%AC%A7%EF%BC%BA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/solganium-z--held.png"
       ],
       "ext": "png"
     },
@@ -5440,7 +5800,7 @@
         "https://media.52poke.com/wiki/b/bd/Bag_%E7%AB%9E%E8%B5%9B%E7%90%83_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/sport-ball.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/ball/sport.png",
-        "https://media.52poke.com/wiki/f/f3/Bag_%E7%AB%9E%E8%B5%9B%E7%90%83_ZA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/sport-ball.png"
       ],
       "ext": "png"
     },
@@ -5448,7 +5808,8 @@
       "urls": [
         "https://media.52poke.com/wiki/2/2b/Bag_%E4%B9%85%E4%B9%85%E8%82%A5_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/stable-mulch.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mulch/stable.png"
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mulch/stable.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/stable-mulch.png"
       ],
       "ext": "png"
     },
@@ -5600,7 +5961,7 @@
         "https://media.52poke.com/wiki/b/bb/Bag_%E5%A5%87%E5%BC%82%E7%90%83_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/strange-ball.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/ball/strange.png",
-        "https://media.52poke.com/wiki/5/51/Bag_%E5%A5%87%E5%BC%82%E7%90%83_ZA_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/strange-ball.png"
       ],
       "ext": "png"
     },
@@ -5618,7 +5979,7 @@
         "https://media.52poke.com/wiki/e/e2/Bag_%E8%8D%89%E8%8E%93%E7%B3%96%E9%A5%B0_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/strawberry-sweet.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/evo-item/strawberry-sweet.png",
-        "https://media.52poke.com/wiki/6/69/Bag_%E8%8D%89%E8%8E%93%E7%B3%96%E9%A5%B0_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/strawberry-sweet.png"
       ],
       "ext": "png"
     },
@@ -5667,6 +6028,15 @@
       ],
       "ext": "png"
     },
+    "super-rod": {
+      "urls": [
+        "https://media.52poke.com/wiki/0/05/Dream_%E5%8E%89%E5%AE%B3%E9%92%93%E7%AB%BF_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/super-rod.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/super-rod.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/super-rod.png"
+      ],
+      "ext": "png"
+    },
     "superb-remedy": {
       "urls": [
         "https://media.52poke.com/wiki/c/c3/Bag_%E5%8E%89%E5%AE%B3%E4%B8%AD%E8%8D%AF_LA_Sprite.png"
@@ -5678,7 +6048,7 @@
         "https://media.52poke.com/wiki/d/de/Dream_%E5%90%83%E6%83%8A%E8%82%A5_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/surprise-mulch.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/mulch/surprise.png",
-        "https://media.52poke.com/wiki/7/72/Bag_%E5%90%83%E6%83%8A%E8%82%A5_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/surprise-mulch.png"
       ],
       "ext": "png"
     },
@@ -5710,8 +6080,8 @@
       "urls": [
         "https://media.52poke.com/wiki/2/28/Dream_%E5%BF%83%E5%BD%A2%E7%94%9C%E7%82%B9_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/sweet-heart.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/medicine/sweet-heart.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/sweet-heart.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/sweet-heart.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/medicine/sweet-heart.png"
       ],
       "ext": "png"
     },
@@ -5729,6 +6099,12 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/swift-wing.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/swift-wing.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/medicine/swift-wing.png"
+      ],
+      "ext": "png"
+    },
+    "synchro-machine": {
+      "urls": [
+        "https://media.52poke.com/wiki/6/64/Bag_%E5%90%8C%E6%AD%A5%E5%99%A8_SV_Sprite.png"
       ],
       "ext": "png"
     },
@@ -5772,7 +6148,7 @@
         "https://media.52poke.com/wiki/5/52/Bag_%E9%85%B8%E9%85%B8%E8%8B%B9%E6%9E%9C_SV_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/tart-apple.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/evo-item/tart-apple.png",
-        "https://media.52poke.com/wiki/f/f9/Bag_%E9%85%B8%E9%85%B8%E8%8B%B9%E6%9E%9C_Sprite.png"
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/tart-apple.png"
       ],
       "ext": "png"
     },
@@ -5781,6 +6157,22 @@
         "https://media.52poke.com/wiki/9/92/Bag_%E7%B1%B3%E7%AB%8B%E9%BE%99%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/tatsugirinite.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/tatsugirinite.png"
+      ],
+      "ext": "png"
+    },
+    "teal-mask": {
+      "urls": [
+        "https://media.52poke.com/wiki/b/b0/Bag_%E7%A2%A7%E8%8D%89%E9%9D%A2%E5%85%B7_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/teal-mask.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/teal-mask.png"
+      ],
+      "ext": "png"
+    },
+    "tera-orb": {
+      "urls": [
+        "https://media.52poke.com/wiki/e/ea/Bag_%E5%A4%AA%E6%99%B6%E7%8F%A0_SV_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/tera-orb.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/tera-orb.png"
       ],
       "ext": "png"
     },
@@ -5927,7 +6319,8 @@
     "unremarkable-teacup": {
       "urls": [
         "https://media.52poke.com/wiki/c/c5/Bag_%E5%87%A1%E4%BD%9C%E8%8C%B6%E7%A2%97_SV_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/unremarkable-teacup.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/unremarkable-teacup.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/unremarkable-teacup.png"
       ],
       "ext": "png"
     },
@@ -5964,6 +6357,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/victreebelite.png",
         "https://media.52poke.com/wiki/e/ec/Bag_%E5%A4%A7%E9%A3%9F%E8%8A%B1%E8%BF%9B%E5%8C%96%E7%9F%B3_Champions_Sprite.png",
         "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/victreebelite.png"
+      ],
+      "ext": "png"
+    },
+    "vs-seeker": {
+      "urls": [
+        "https://media.52poke.com/wiki/9/98/Dream_%E5%AF%B9%E6%88%98%E6%90%9C%E5%AF%BB%E5%99%A8_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/vs-seeker.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/vs-seeker.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/vs-seeker.png"
       ],
       "ext": "png"
     },
@@ -6085,9 +6487,9 @@
     "white-flute": {
       "urls": [
         "https://media.52poke.com/wiki/4/4b/Dream_%E7%99%BD%E8%89%B2%E7%8E%BB%E7%92%83%E5%93%A8_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/flute/white.png",
-        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/white-flute.png",
-        "https://media.52poke.com/wiki/4/4f/Bag_%E7%99%BD%E8%89%B2%E7%8E%BB%E7%92%83%E5%93%A8_Sprite.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/white-flute.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/white-flute.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/flute/white.png"
       ],
       "ext": "png"
     },
@@ -6253,6 +6655,24 @@
       ],
       "ext": "png"
     },
+    "z-power-ring": {
+      "urls": [
+        "https://media.52poke.com/wiki/b/b3/Bag_%EF%BC%BA%E5%BC%BA%E5%8A%9B%E6%89%8B%E7%8E%AF_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/z-power-ring.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/z-power-ring.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/z-power-ring.png"
+      ],
+      "ext": "png"
+    },
+    "z-ring": {
+      "urls": [
+        "https://media.52poke.com/wiki/2/26/Bag_%EF%BC%BA%E6%89%8B%E7%8E%AF_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/z-ring.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/z-ring.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/z-ring.png"
+      ],
+      "ext": "png"
+    },
     "zap-plate": {
       "urls": [
         "https://media.52poke.com/wiki/0/02/Bag_%E9%9B%B7%E7%94%B5%E7%9F%B3%E6%9D%BF_SV_Sprite.png",
@@ -6265,7 +6685,8 @@
     "zeraorite": {
       "urls": [
         "https://media.52poke.com/wiki/4/43/Bag_%E6%8D%B7%E6%8B%89%E5%A5%A5%E6%8B%89%E8%BF%9B%E5%8C%96%E7%9F%B3_ZA_Sprite.png",
-        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/zeraorite.png"
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/zeraorite.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/zeraorite.png"
       ],
       "ext": "png"
     },
@@ -6284,6 +6705,15 @@
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/dream-world/zoom-lens.png",
         "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/zoom-lens.png",
         "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/hold-item/zoom-lens.png"
+      ],
+      "ext": "png"
+    },
+    "zygarde-cube": {
+      "urls": [
+        "https://media.52poke.com/wiki/8/87/Bag_%E5%9F%BA%E6%A0%BC%E5%B0%94%E5%BE%B7%E5%A4%9A%E9%9D%A2%E4%BD%93_ZA_Sprite.png",
+        "https://cdn.jsdelivr.net/gh/PokeAPI/sprites@master/sprites/items/zygarde-cube.png",
+        "https://cdn.jsdelivr.net/gh/msikma/pokesprite@master/items/key-item/zygarde-cube.png",
+        "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/zygarde-cube.png"
       ],
       "ext": "png"
     },

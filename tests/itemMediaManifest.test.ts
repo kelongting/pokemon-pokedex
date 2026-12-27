@@ -72,8 +72,16 @@ describe('public/data/item-media-manifest.json 结构、覆盖率与 URL 白名�
     assert.equal(manifest.itemCount, keys.length, 'itemCount 必须等于 item 字典条目数')
   })
 
-  it('items.json 全部 723 项 id 均为合法 slug，manifest 100% 闭环外键且覆盖率 >= 99%', () => {
-    assert.equal(itemsDataset.items.length, 723)
+  it('items.json 全部道具 id 均为合法 slug，manifest 100% 闭环外键且覆盖率 >= 99%', () => {
+    assert.ok(
+      itemsDataset.items.length >= 770,
+      `items.json 收录数量偏少: ${itemsDataset.items.length} (期望 >= 770)`,
+    )
+    assert.equal(
+      itemsDataset.itemCount,
+      itemsDataset.items.length,
+      'items.json itemCount 必须等于 items 长度',
+    )
     const itemIdSet = new Set<string>()
     for (const item of itemsDataset.items) {
       assert.match(item.id, SLUG_RE, `items.json 存在非法 slug: ${item.id}`)
@@ -199,6 +207,28 @@ describe('public/data/item-media-manifest.json 结构、覆盖率与 URL 白名�
       'colorful-screw',
       'mysterious-shard-l',
       'wishing-pieces',
+      // 精选高价值常驻功能重要物品与掉落进化物
+      'shiny-charm',
+      'oval-charm',
+      'catching-charm',
+      'mark-charm',
+      'glimmering-charm',
+      'red-canari-plush',
+      'rotom-catalog',
+      'dna-splicers',
+      'reins-of-unity',
+      'reveal-glass',
+      'prison-bottle',
+      'gracidea',
+      'scroll-of-darkness',
+      'scroll-of-waters',
+      'gimmighoul-coin',
+      'blank-plate',
+      'legend-plate',
+      'teal-mask',
+      'exp-share',
+      'escape-rope',
+      'tera-orb',
     ]
 
     for (const slug of mustHaveSlugs) {

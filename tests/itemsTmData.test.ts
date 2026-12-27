@@ -83,6 +83,7 @@ interface TmCatalogEntry {
   moveId: number
   moveNameZh: string
   obtain: string
+  obtainMissing?: boolean
 }
 
 interface TmCatalogDataset {
@@ -134,7 +135,7 @@ const naturesDataset = JSON.parse(
 const TEMPLATE_JUNK_RE = /(\{\{\{|\}\}\}|\[\[|\]\]|#invoke:|UNIQ--|表达式错误|表達式錯誤)/
 // 严格纯繁体字符集（已排除所有简繁同形字），确保全量离线 JSON 零繁体残余
 const FORBIDDEN_TRAD_RE =
-  /[並乾亂亞來個們偉側偽傑傘備傳債傷傾僅僑僕價儀億儉償優儲兌兒內兩冊凍凜凱別刪則剎剛剝創劃劇劉劍劑勁動務勝勞勢勳勵勸區協卻厭參員唸問啞喚喪喬單嗎嘆嘗嘯噴嚇嚴囉國圍園圓圖團執堅報場塊塵墜墮壇壓壘壞壟壯壺壽夠夢夥夾奧奪奮妝娛婦媽嬌嬰孫學宮實寧審寫寬寵寶將專尋對導屆層屬岡峯島峽嵐嶄嶺嶼嶽巖帥師帳帶幣幫幬幹幾庫廁廚廟廠廢廣廳張強彈彌彎彙彥彫後徑從復徵徹恆恥悅悶惡惱愛態慘慚慟慣慮慶憂憑憤憮憲憶懇應懲懶懷懸懼戀戰戲拋捨捲掃採揚換揮損搖搗搶摳撐撥撫撲撿擇擊擋擔據擠擬擰擱擲擴擺擾攏攔攙攜攝攢攤攪攬敗敘敵數斂斃斬斷於昇時晝暈暢暫曆曉曠曬書會朧東條楊楓業極構槍樂樓標樣樹橋機檔檢櫃櫻欄權歐歡歲歷歸殘殺殼毀氈氣氫決沒沖況洩洶涼淨淵淺渦測渾湊湧湯準溝溫溼滄滅滌滯滲滾滿漁漢漬漲漸潑潔潛潤潰澀澆澤澱濁濃濕濟濤濫濱濺濾瀉瀋瀏瀕瀝瀟瀧瀾灑灘灣災為無煉煙煢煥煩熒熱熾燈燒燙營燦燭燴燼燿爍爐爛爭爺爾牆牘牠牽犖犧狀猶獄獅獎獨獰獲獵獸獻現瑣瑤瑩瑪環瓊甦畢畫異當疇疊痺瘋瘡療癒癡癢癱發皚皺盜盡監盤盧盪眞眥眾睜矯砲確碼磚礎礙礦礪礫祕禍禎禦禪禮禱種稱積穩穫窩窮窯窺竄竅竈競筆箏節範築篤篩簡簫簽簾籃籌籠籤籬粵糞糧糰糾紀約紅紋納純紙級紛紡紮細紳紹終組絆結絕絞給統絲綁經綜綠維網綴緊緒線緝緣編緩練緻縛縫縮縱總績織繞繩繪繫繭繼續纏纖纜罰罷羅羈義習翹聖聞聯聰聲聳職聽聾肅脅脈脫脹腎腦腫腳腸膚膠膩膽臉臟臥臨臺與興舉舊艙艦艷莖華萬葉葦蒼蓋薩藍藝藥蘆蘇蘋蘭處虛號虧蝕蝦螞蟲蟻蠅蠍蠑蠟蠱蠻術衛衝裏補裝裡製複褲襖襪襯襲見規視親覺覽觀觸訂計訊討訓託記訟訣訪設許訴診註評詛詞詠詢試詩詭話該詳誇誌認誕誘語誠誤說誰課調談請論諦諸諾謀謁謂謎講謝謠謳謹證識譜譯議護譽讀變讓讚豔豬貓貝負財貢貧貨販貪貫責貯貴貶買貸費貼貽貿賀資賈賊賓賜賞賠賢賣賦質賭賴賺購賽贈贊贏贖趕趙趨跡踐蹤躍軀車軌軍軒軟軸較載輔輕輛輝輩輪輯輸輻轉轟辦辭農迴這連週進遊運過達違遙遜遞遠適遲選遺遼邁還邊邏郵鄉鄰醜醫釀釋釐釘針鈴鈷鉛鉢鉤銀銅銳鋁鋏鋒鋪鋼錄錘錢錦錫錯錳錶鍋鍍鍛鍵鍾鎖鎚鎧鎩鎮鏈鏟鏡鏢鏵鏽鐘鐮鐵鑄鑑鑰鑽鑿長門閃閉開閑閒間閘閣閥閩閱闆闇闊關闡闢陣陰陳陸陽隊階隕際隨險隱隻雖雙雜雞離難雲電霧靈靜韓響頁頂項順須預頑頓頗領頭頸頻顆題額顎顏願顛類顧顯顱風飄飛飢飯飲飼飽飾餃餅養餌餓餘館馬馭馮馳馴駁駐駕駛駝駭駱騎騙騰騷驀驅驕驗驚驛驟驢髒體髮鬆鬚鬥鬧鬱魘魚魯鮑鮮鯉鯊鯛鯨鯰鰭鰻鱗鱷鱸鳥鳳鳴鴉鴨鴻鴿鵑鵝鶴鷹鷺鸚鹹鹼鹽麗麥麵麼黃點黨齊齒龍龐龔龜]/
+  /[並乾亂亞來個們偉側偽傑傘備傳債傷傾僅僑僕價儀億儉償優儲兌兒內兩冊凍凜凱別刪則剎剛剝創劃劇劉劍劑勁動務勝勞勢勳勵勸區協卻厭參員唸問啞喚喪喬單嗎嘆嘗嘯噴嚇嚴囉國圍園圓圖團執堅報場塊塵墜墮壇壓壘壞壟壯壺壽夠夢夥夾奧奪奮妝娛婦媽嬌嬰孫學宮實寧審寫寬寵寶將專尋對導屆層屬岡峯島峽嵐嶄嶺嶼嶽巖帥師帳帶幣幫幬幹幾庫廁廚廟廠廢廣廳張強彈彌彎彙彥彫後徑從復徵徹恆恥悅悶惡惱愛態慘慚慟慣慮慶憂憑憤憮憲憶懇應懲懶懷懸懼戀戰戲拋捨捲掃採揚換揮損搖搗搶摳撐撥撫撲撿擇擊擋擔據擠擬擰擱擲擴擺擾攏攔攙攜攝攢攤攪攬敗敘敵數斂斃斬斷於昇時晝暈暢暫曆曉曠曬書會朧東條楊楓業極構槍樂樓標樣樹橋機檔檢櫃櫻欄權歐歡歲歷歸殘殺殼毀氈氣氫決沒沖況洩洶涼淨淵淺渦測渾湊湧湯準溝溫溼滄滅滌滯滲滾滿漁漢漬漲漸潑潔潛潤潰澀澆澤澱濁濃濕濟濤濫濱濺濾瀉瀋瀏瀕瀝瀟瀧瀾灑灘灣災為無煉煙煢煥煩熒熱熾燈燒燙營燦燭燴燼燿爍爐爛爭爺爾牆牘牠牽犖犧狀猶獄獅獎獨獰獲獵獸獻現瑣瑤瑩瑪環瓊甦畢畫異當疇疊痺瘋瘡療癒癡癢癱發皚皺盜盡監盤盧盪眞眥眾睜矯砲確碼磚礎礙礦礪礫祕禍禎禦禪禮禱種稱積穩穫窩窮窯窺竄竅竈競筆箏節範築篤篩簡簫簽簾籃籌籠籤籬粵糞糧糰糾紀約紅紋納純紙級紛紡紮細紳紹終組絆結絕絞給統絲綁經綜綠維網綴緊緒線緝緣編緩練緻縛縫縮縱總績織繞繩繪繫繭繼續纏纖纜罰罷羅羈義習翹聖聞聯聰聲聳職聽聾肅脅脈脫脹腎腦腫腳腸膚膠膩膽臉臟臥臨臺與興舉舊艙艦艷莖華萬葉葦蒼蓋薩藍藝藥蘆蘇蘋蘭處虛號虧蝕蝦螞蟲蟻蠅蠍蠑蠟蠱蠻術衛衝裏補裝裡製複褲襖襪襯襲見規視親覺覽觀觸訂計訊討訓託記訟訣訪設許訴診註評詛詞詠詢試詩詭話該詳誇誌認誕誘語誠誤說誰課調談請論諦諸諾謀謁謂謎講謝謠謳謹證識譜譯議護譽讀變讓讚豔豬貓貝負財貢貧貨販貪貫責貯貴貶買貸費貼貽貿賀資賈賊賓賜賞賠賢賣賦質賭賴賺購賽贈贊贏贖趕趙趨跡踐蹤躍軀車軌軍軒軟軸較載輔輕輛輝輩輪輯輸輻轉轟辦辭農迴這連週進遊運過達違遙遜遞遠適遲選遺遼邁還邊邏郵鄉鄰醜醫釀釋釐釘針鈴鈷鉛鉢鉤銀銅銳鋁鋏鋒鋪鋼錄錘錢錦錫錯錳錶鍋鍍鍛鍵鍾鎖鎚鎧鎩鎮鏈鏟鏡鏢鏵鏽鐘鐮鐵鑄鑑鑰鑽鑿鑲長門閃閉開閑閒間閘閣閥閩閱闆闇闊關闡闢陣陰陳陸陽隊階隕際隨險隱隻雖雙雜雞離難雲電霧靈靜韓響頁頂項順須預頑頓頗領頭頸頻顆題額顎顏願顛類顧顯顱風飄飛飢飯飲飼飽飾餃餅養餌餓餘館馬馭馮馳馴駁駐駕駛駝駭駱騎騙騰騷驀驅驕驗驚驛驟驢髒體髮鬆鬚鬥鬧鬱魘魚魯鮑鮮鯉鯊鯛鯨鯰鰭鰻鱗鱷鱸鳥鳳鳴鴉鴨鴻鴿鵑鵝鶴鷹鷺鸚鹹鹼鹽麗麥麵麼黃點黨齊齒龍龐龔龜]/
 
 const VALID_CATEGORIES = new Set<ItemCategory>([
   'pokeball',
@@ -169,12 +170,12 @@ function findItem(name: string): ItemEntry | undefined {
 // ---------------------------------------------------------------------------
 
 describe('public/data/items.json 结构、体积与纯净度校验', () => {
-  it('文件体积处于轻量目标区间（250–440 KB）且顶层元数据准确', () => {
+  it('文件体积处于轻量目标区间（250–520 KB）且顶层元数据准确', () => {
     const sizeBytes = Buffer.byteLength(itemsRaw, 'utf8')
     const sizeKb = sizeBytes / 1024
     assert.ok(
-      sizeKb >= 250 && sizeKb <= 440,
-      `items.json 体积超出合理区间: ${sizeKb.toFixed(1)} KB (期望 250–440 KB)`,
+      sizeKb >= 250 && sizeKb <= 520,
+      `items.json 体积超出合理区间: ${sizeKb.toFixed(1)} KB (期望 250–520 KB)`,
     )
     assert.equal(itemsDataset.version, 1)
     assert.equal(itemsDataset.source, '52poke-wiki')
@@ -350,6 +351,7 @@ describe('public/data/items.json 全覆盖与跨数据集外键一致性校验',
       assert.ok(hit && hit.category === 'berry', `抗性果缺失: ${b}`)
       assert.ok(hit.berryInfo?.flavors && hit.berryInfo.flavors.length > 0, `抗性果缺口味: ${b}`)
       assert.ok(hit.berryInfo?.naturalGiftType, `抗性果缺自然之恩属性: ${b}`)
+      assert.ok(Boolean(hit.battleEffect?.trim()), `抗性减伤果缺少 battleEffect: ${b}`)
     }
   })
 
@@ -370,6 +372,11 @@ describe('public/data/items.json 全覆盖与跨数据集外键一致性校验',
           )
         }
         assert.ok(wh.versions.length > 0 && /^\d+%$/.test(wh.chance), `wildHolders 格式异常: ${JSON.stringify(wh)}`)
+        const badToks = wh.versions
+          .split('/')
+          .map((t) => t.trim())
+          .filter((t) => t === 'TM' || t === 'PHGSS' || t === 'P')
+        assert.equal(badToks.length, 0, `wildHolders 含异常版本词元: ${item.nameZh} -> ${wh.versions}`)
       }
     }
     assert.ok(totalHolderRefs >= 500, `野生携带反查条目偏少: ${totalHolderRefs}`)
@@ -390,6 +397,197 @@ describe('public/data/items.json 全覆盖与跨数据集外键一致性校验',
     assert.equal(findItem('吃剩的东西')?.flingPower, 10)
     assert.equal(findItem('力量护腕')?.flingPower, 70)
   })
+
+  it('全库 battleEffect 覆盖率 ≥95%，此前漏抓的谜语人/双重效果/跨分类重点道具全部精准补齐', () => {
+    const byId = new Map(itemsDataset.items.map((i) => [i.id, i]))
+    const withEffect = itemsDataset.items.filter((i) => Boolean(i.battleEffect?.trim()))
+    const coverage = withEffect.length / itemsDataset.items.length
+    assert.ok(
+      coverage >= 0.95,
+      `battleEffect 覆盖率偏低: ${withEffect.length}/${itemsDataset.items.length} (${(coverage * 100).toFixed(2)}%, 期望 >= 95%)`,
+    )
+
+    // 零版本字母尾注残余、零标点撞车、零连字错误
+    const verTailRe = /\b(?:R S E|F R L G|D P Pt|H G S S|B W|B 2 W 2|X Y|ΩR αS|S M|U S U M|S W S H|B D S P|L A|S V)\b/
+    for (const item of withEffect) {
+      const be = item.battleEffect!
+      assert.ok(!be.includes('。；'), `battleEffect 含标点撞车（。；）: ${item.id} -> ${be}`)
+      assert.ok(!be.includes('：；'), `battleEffect 含标点撞车（：；）: ${item.id} -> ${be}`)
+      assert.ok(!be.includes('变成变成'), `battleEffect 含连字错误: ${item.id} -> ${be}`)
+      assert.ok(!verTailRe.test(be), `battleEffect 含版本字母尾注: ${item.id} -> ${be}`)
+      assert.equal(
+        (be.match(/《/g) ?? []).length,
+        (be.match(/》/g) ?? []).length,
+        `battleEffect 含未闭合书名号截断: ${item.id} -> ${be}`,
+      )
+      for (const trad of ['匯', '韋', '烏', '鑲']) {
+        assert.ok(!be.includes(trad), `battleEffect 含繁体漏字(${trad}): ${item.id}`)
+      }
+    }
+
+    // oval-charm 不含半角逗号
+    const ovalEffect = byId.get('oval-charm')?.battleEffect ?? ''
+    assert.ok(ovalEffect.length > 0, '道具缺少 battleEffect: oval-charm')
+    assert.ok(!ovalEffect.includes(','), `oval-charm battleEffect 不应含半角逗号: ${ovalEffect}`)
+
+    // 17 项核心黄金回归断言
+    const mustContain: Array<[string, string[]]> = [
+      ['black-augurite', ['飞天螳螂', '劈斧螳螂']],
+      ['auspicious-armor', ['炭小侍', '红莲铠骑']],
+      ['malicious-armor', ['炭小侍', '苍炎刃鬼']],
+      ['ice-stone', ['冰伊布', '六尾']],
+      ['peat-block', ['圈圈熊', '月月熊']],
+      ['reaper-cloth', ['彷徨夜灵', '黑夜魔灵']],
+      ['deep-sea-tooth', ['特攻', '猎斑鱼']],
+      ['razor-fang', ['畏缩', '天蝎王']],
+      ['metal-coat', ['钢属性', '大钢蛇', '巨钳螳螂']],
+      ['bottle-cap', ['极限特训']],
+      ['adamant-mint', ['攻击', '特攻']],
+      ['fire-tera-shard', ['50', '太晶属性']],
+      ['exp-candy-xl', ['30000']],
+      ['bug-memory', ['银伴战兽']],
+      ['heart-scale', ['回忆招式']],
+      ['armor-fossil', ['盾甲龙']],
+      ['feather-ball', ['捕获率']],
+    ]
+    for (const [id, tokens] of mustContain) {
+      const be = byId.get(id)?.battleEffect ?? ''
+      assert.ok(be.length > 0, `道具缺少 battleEffect: ${id}`)
+      for (const tok of tokens) {
+        assert.ok(be.includes(tok), `${id} 的 battleEffect 缺少「${tok}」: ${be}`)
+      }
+    }
+  })
+
+  it('48 项精选高价值常驻功能重要物品与掉落进化物完整收录、分类精确且语义回归通过', () => {
+    const byName = new Map(itemsDataset.items.map((i) => [i.nameZh, i]))
+
+    const charms = [
+      '闪耀护符',
+      '圆形护符',
+      '防晃护符',
+      '证章护符',
+      '经验护符',
+      '晶耀护符',
+      '红色卡娜莉玩偶',
+      '金色卡娜莉玩偶',
+      '粉红色卡娜莉玩偶',
+      '绿色卡娜莉玩偶',
+      '蓝色卡娜莉玩偶',
+    ]
+    const formItems = [
+      '洛托姆型录',
+      '基因之楔',
+      '奈克洛索尔合体器',
+      '奈克洛露奈合体器',
+      '牵绊缰绳',
+      '现形镜',
+      '惩戒之壶',
+      '葛拉西蒂亚花',
+      '基格尔德多面体',
+      '碧草面具',
+    ]
+    const evolutionItems = ['恶之挂轴', '水之挂轴', '索财灵的硬币']
+    const battlePlates = ['净空石板', '传说石板']
+    const systemItems = ['超级环', 'Z手环', 'Z强力手环', '极巨腕带', '太晶珠']
+    const exploreTools = [
+      '学习装置',
+      '离洞绳',
+      '宝可追踪',
+      '对战搜寻器',
+      '探宝器',
+      '破旧钓竿',
+      '好钓竿',
+      '厉害钓竿',
+      '音速自行车',
+      '越野自行车',
+      '自行车',
+      '洛托姆自行车',
+      '球果盒',
+      '树果种植盆',
+      '无限之笛',
+      '同步器',
+      '探险套装',
+    ]
+
+    assert.equal(charms.length, 11)
+    assert.equal(formItems.length, 10)
+    assert.equal(evolutionItems.length, 3)
+    assert.equal(battlePlates.length, 2)
+    assert.equal(systemItems.length, 5)
+    assert.equal(exploreTools.length, 17)
+
+    const all48 = [
+      ...charms,
+      ...formItems,
+      ...evolutionItems,
+      ...battlePlates,
+      ...systemItems,
+      ...exploreTools,
+    ]
+    assert.equal(new Set(all48).size, 48)
+
+    for (const nm of evolutionItems) {
+      const hit = byName.get(nm)
+      assert.ok(hit, `缺少精选进化类重要物品: ${nm}`)
+      assert.equal(hit.category, 'evolution', `${nm} 应归入 evolution，实得: ${hit.category}`)
+    }
+    for (const nm of battlePlates) {
+      const hit = byName.get(nm)
+      assert.ok(hit, `缺少精选属性石板: ${nm}`)
+      assert.equal(hit.category, 'battle', `${nm} 应归入 battle，实得: ${hit.category}`)
+    }
+    const otherGroups: Array<[string, string[]]> = [
+      ['常驻护符', charms],
+      ['形态转换', formItems],
+      ['对战系统', systemItems],
+      ['探索与实用', exploreTools],
+    ]
+    for (const [expectedSub, list] of otherGroups) {
+      for (const nm of list) {
+        const hit = byName.get(nm)
+        assert.ok(hit, `缺少精选常驻功能物(${expectedSub}): ${nm}`)
+        assert.equal(hit.category, 'other', `${nm} 应归入 other，实得: ${hit.category}`)
+        assert.equal(
+          hit.subCategory,
+          expectedSub,
+          `${nm} 的 subCategory 应为「${expectedSub}」，实得: ${hit.subCategory}`,
+        )
+      }
+    }
+
+    // 关键别称检索命中校验
+    const aliasChecks: Array<[string, string]> = [
+      ['闪符', '闪耀护符'],
+      ['捕获护符', '防晃护符'],
+      ['洛托姆目录', '洛托姆型录'],
+      ['DNA楔子', '基因之楔'],
+      ['羁绊缰绳', '牵绊缰绳'],
+    ]
+    for (const [alias, expectedName] of aliasChecks) {
+      assert.equal(findItem(alias)?.nameZh, expectedName, `别名「${alias}」未命中「${expectedName}」`)
+    }
+
+    // 关键 battleEffect 语义正确性校验
+    const semanticChecks: Array<[string, RegExp[]]> = [
+      ['闪耀护符', [/异色/]],
+      ['圆形护符', [/蛋/]],
+      ['防晃护符', [/捕获|捕捉/]],
+      ['红色卡娜莉玩偶', [/经验/]],
+      ['基因之楔', [/酋雷姆/]],
+      ['恶之挂轴', [/熊徒弟/]],
+      ['索财灵的硬币', [/999/, /进化/]],
+      ['学习装置', [/经验/]],
+      ['离洞绳', [/洞/]],
+    ]
+    for (const [nm, patterns] of semanticChecks) {
+      const be = byName.get(nm)?.battleEffect ?? ''
+      assert.ok(be.length > 0, `${nm} 缺少 battleEffect`)
+      for (const re of patterns) {
+        assert.match(be, re, `${nm} 的 battleEffect 语义不符合预期 (${re}): ${be}`)
+      }
+    }
+  })
 })
 
 // ---------------------------------------------------------------------------
@@ -397,12 +595,12 @@ describe('public/data/items.json 全覆盖与跨数据集外键一致性校验',
 // ---------------------------------------------------------------------------
 
 describe('public/data/tm-catalog.json 全世代招式机完整性与 moves.json 100% 外键一致', () => {
-  it('文件体积处于轻量目标区间（160–265 KB，含传说 Z-A 160 条），世代覆盖 Gen 1–9 且计数汇总准确', () => {
+  it('文件体积处于轻量目标区间（160–360 KB，解除 44 字截断并含传说 Z-A 160 条），世代覆盖 Gen 1–9 且计数汇总准确', () => {
     const sizeBytes = Buffer.byteLength(tmRaw, 'utf8')
     const sizeKb = sizeBytes / 1024
     assert.ok(
-      sizeKb >= 160 && sizeKb <= 265,
-      `tm-catalog.json 体积超出合理区间: ${sizeKb.toFixed(1)} KB (期望 160–265 KB)`,
+      sizeKb >= 160 && sizeKb <= 360,
+      `tm-catalog.json 体积超出合理区间: ${sizeKb.toFixed(1)} KB (期望 160–360 KB)`,
     )
     assert.equal(tmDataset.version, 1)
     assert.equal(tmDataset.source, '52poke-wiki')
@@ -481,11 +679,23 @@ describe('public/data/tm-catalog.json 全世代招式机完整性与 moves.json 
     assert.equal(upperHand.code, 'TM229')
     assert.equal(upperHand.moveNameZh, '快手还击')
 
-    // 朱紫 DLC 招式机应具备真实制作材料而非通用占位
+    // 朱紫 DLC 招式机应具备完整制作材料而非 44 字截断
     const dlcRoar = byId.get('gen9-tm172')
     assert.ok(dlcRoar)
     assert.equal(dlcRoar.moveNameZh, '吼叫')
     assert.ok(dlcRoar.obtain.includes('制作：') && dlcRoar.obtain.includes('LP'))
+    assert.ok(!dlcRoar.obtain.endsWith('…'), `gen9-tm172 不应被截断: ${dlcRoar.obtain}`)
+
+    const svTruncated = tmDataset.entries.filter(
+      (e) => e.gen === 9 && e.gameGroup === '朱/紫' && e.obtain.length === 44 && e.obtain.endsWith('…'),
+    )
+    assert.equal(svTruncated.length, 0, `朱/紫 TM 不应再出现 44 字截断: ${svTruncated.map((e) => e.id).join(',')}`)
+
+    // 传说 Z-A 未收录条目标记 obtainMissing
+    const zaMissing = tmDataset.entries.filter(
+      (e) => e.gen === 9 && e.gameGroup === '传说 Z-A' && e.obtainMissing === true,
+    )
+    assert.equal(zaMissing.length, 160, '传说 Z-A 160 条暂未收录具体地点的 TM 应显式标 obtainMissing')
 
     // 剑盾 TR00 与 TM00
     assert.equal(byId.get('gen8-tr00')?.moveNameZh, '剑舞')

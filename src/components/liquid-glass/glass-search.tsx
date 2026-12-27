@@ -87,6 +87,8 @@ export type GlassSearchProps = {
   layersAfter?: number
   /** Play the field's arrival when it mounts: it comes in a little large, out of a blur. For a field that is summoned. Default `false`. */
   arrive?: boolean
+  /** Increment to programmatically summon the field (focus, select text, reopen collapsed results, or reveal droplets immediately). */
+  summonTrigger?: number
   /** Shown when nothing matches. */
   empty?: ReactNode
   /** The most results listed at once. Default 50. */
@@ -153,16 +155,17 @@ export const SEARCH = {
   iconTo: 0.99,
   iconScale: 0.4,
   iconBlur: 7,
-  /** A placeholder too long for the field flows through it at this speed (px a second), its two copies this far apart (px). */
+  /** A placeholder too long for the field flows through it at this speed (px a second), its two copies this far apart (px), pausing this long (ms) at rest between cycles. */
   flowSpeed: 44,
-  flowGap: 40,
+  flowGap: 48,
+  flowPauseMs: 3600,
   /** With `arrive`: the field comes in over this long (ms), from this much larger (×). */
   arriveMs: 149,
   arriveScale: 1.1,
 }
 
-// A flowing placeholder fades out at both ends of its room instead of being cut.
-const FLOW_FADE = 'linear-gradient(to right,transparent,#000 14px,#000 calc(100% - 14px),transparent)'
+// A flowing placeholder fades out softly at its edges; left fade is 6px so the padded resting first character stays crisp.
+const FLOW_FADE = 'linear-gradient(to right,transparent,#000 6px,#000 calc(100% - 16px),transparent)'
 const FLOW_MASK: CSSProperties = { maskImage: FLOW_FADE, WebkitMaskImage: FLOW_FADE }
 
 const ARRIVE_CSS = `
@@ -212,6 +215,13 @@ const Lens = () => (
   </svg>
 )
 
+const ClearIcon = () => (
+  <svg {...svg} className="size-3.5 shrink-0">
+    <path d="M18 6 6 18" />
+    <path d="m6 6 12 12" />
+  </svg>
+)
+
 // Letters compare without case or accents (ç = c, İ = i), so "sik" finds "Şikâyet".
 const fold = (text: string) =>
   text
@@ -254,6 +264,7 @@ export function GlassSearch({
   onLayerChange,
   layersAfter = 2000,
   arrive = false,
+  summonTrigger = 0,
   empty = 'No results',
   limit = 50,
   material = 'clear',
@@ -271,6 +282,7 @@ export function GlassSearch({
   const [controller] = useState(createCommandController)
   const [query, setQuery] = useState('')
   const [layer, setLayer] = useState<string | null>(defaultLayer)
+  const [collapsed, setCollapsed] = useState(false)
   const chosen = layers.find((l) => l.value === layer) ?? null
   // Looking: something is typed, or one layer is chosen (it lists what it has).
   const active = query !== '' || chosen !== null
@@ -278,11 +290,13 @@ export function GlassSearch({
   const pick = (next: string | null) => {
     setLayer(next)
     onLayerChange?.(next)
+    setCollapsed(false)
     controller.focus()
   }
   const type = (next: string) => {
     setQuery(next)
     onQueryChange?.(next)
+    setCollapsed(false)
   }
 
   // Layers that answer later. What one sent last stays listed until its next answer arrives.
@@ -344,7 +358,7 @@ export function GlassSearch({
   const completion = top && query && query.length < 32 && top.item.label.length > query.length && fold(top.item.label.slice(0, query.length)) === fold(query) ? top.item.label.slice(query.length) : ''
 
   const loading = waiting > 0
-  const open = active && (rows.length > 0 || !loading)
+  const open = active && !collapsed && (rows.length > 0 || !loading)
   // Closing, the results stay in the glass until it has shut over them: the edge cuts them, they do not fade.
   const [was, setWas] = useState(open)
   const [leaving, setLeaving] = useState(false)
@@ -377,13 +391,20 @@ export function GlassSearch({
   const [focused, setFocused] = useState(false)
   const [hovered, setHovered] = useState(false)
   const [rested, setRested] = useState(false)
+  const immediateRevealRef = useRef(false)
   // As many droplets as leave the field room to type in; fewer than two are none (the chips still name every layer).
   const fit = Math.min(DROPLETS, Math.floor((width - BODY_MIN) / (HEIGHT + GAP)))
   const droplets = layers.length > 1 && fit > 1 ? layers.slice(0, fit) : []
   const waitable = (focused || hovered) && !active && droplets.length > 0
   useEffect(() => {
     if (!waitable) {
+      immediateRevealRef.current = false
       setRested(false)
+      return
+    }
+    if (immediateRevealRef.current) {
+      immediateRevealRef.current = false
+      setRested(true)
       return
     }
     const id = setTimeout(() => setRested(true), Math.max(0, layersAfter))
@@ -471,22 +492,125 @@ export function GlassSearch({
   // flow through it: measured against the room the text has, which narrows as the droplets come out.
   const room2 = useRef<HTMLDivElement>(null)
   const sizer = useRef<HTMLSpanElement>(null)
+  const marqueeRef = useRef<HTMLSpanElement>(null)
   const [flow, setFlow] = useState(0)
   useEffect(() => {
     const box = room2.current
     const text = sizer.current
     if (!box || !text) return
     const measure = () => setFlow(text.offsetWidth > box.clientWidth + 0.5 ? text.offsetWidth : 0)
+    measure()
     const ro = new ResizeObserver(measure)
     ro.observe(box)
     ro.observe(text)
     return () => ro.disconnect()
-  }, [])
+  }, [placeholder])
+
+  // 跑马灯采用「静止停留 → 轻柔缓起 → 匀速滑行 → 轻柔停稳」节奏，跑完一轮后静停数秒再续播
+  useEffect(() => {
+    const el = marqueeRef.current
+    if (!el || !flow || query) return
+    if (typeof el.animate !== 'function') return
+    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    const distance = flow + SEARCH.flowGap
+    const rollMs = (distance / Math.max(1, SEARCH.flowSpeed)) * 1000
+    const pauseMs = Math.max(0, SEARCH.flowPauseMs)
+    const totalMs = pauseMs + rollMs
+    if (totalMs <= 0) return
+
+    const t0 = pauseMs / totalMs
+    const rollShare = 1 - t0
+    const ramp = Math.min(450 / totalMs, rollShare * 0.14)
+    const d1 = 50 * ((ramp * 0.5) / Math.max(1e-6, rollShare - ramp))
+    const d2 = 50 - d1
+
+    const keyframes: Keyframe[] =
+      t0 > 0
+        ? [
+            { offset: 0, transform: 'translate3d(0, 0, 0)', easing: 'linear' },
+            { offset: t0, transform: 'translate3d(0, 0, 0)', easing: 'cubic-bezier(0.3333, 0, 0.6667, 0.3333)' },
+            { offset: t0 + ramp, transform: `translate3d(-${d1.toFixed(4)}%, 0, 0)`, easing: 'linear' },
+            { offset: 1 - ramp, transform: `translate3d(-${d2.toFixed(4)}%, 0, 0)`, easing: 'cubic-bezier(0.3333, 0.6667, 0.6667, 1)' },
+            { offset: 1, transform: 'translate3d(-50%, 0, 0)' },
+          ]
+        : [
+            { offset: 0, transform: 'translate3d(0, 0, 0)' },
+            { offset: 1, transform: 'translate3d(-50%, 0, 0)' },
+          ]
+
+    const anim = el.animate(keyframes, {
+      duration: totalMs,
+      iterations: Infinity,
+      easing: 'linear',
+    })
+    return () => anim.cancel()
+  }, [flow, query, placeholder])
+
+  // 点外部自动收起结果面板，保留输入内容与单层筛选状态
+  useEffect(() => {
+    if (!active || collapsed) return
+    const onOutsidePointerDown = (event: globalThis.PointerEvent) => {
+      const target = event.target
+      if (target instanceof Node && host.current?.contains(target)) return
+      setCollapsed(true)
+      setFocused(false)
+      setRested(false)
+      const activeEl = document.activeElement
+      if (activeEl instanceof HTMLElement && host.current?.contains(activeEl)) {
+        activeEl.blur()
+      }
+    }
+    document.addEventListener('pointerdown', onOutsidePointerDown, { capture: true })
+    return () => document.removeEventListener('pointerdown', onOutsidePointerDown, { capture: true })
+  }, [active, collapsed])
+
+  // 外部快捷键唤起：聚焦全选，有留词立刻展开结果，空框立刻绽放分类液滴
+  const lastSummonRef = useRef(summonTrigger)
+  const activeRef = useRef(active)
+  activeRef.current = active
+  const hasDropletsRef = useRef(droplets.length > 0)
+  hasDropletsRef.current = droplets.length > 0
+  useEffect(() => {
+    if (summonTrigger <= 0 || summonTrigger === lastSummonRef.current) return
+    lastSummonRef.current = summonTrigger
+    setCollapsed(false)
+    setFocused(true)
+    if (!activeRef.current && hasDropletsRef.current) {
+      immediateRevealRef.current = true
+      setRested(true)
+    }
+    const input = host.current?.querySelector<HTMLInputElement>('input')
+    if (input) {
+      input.focus({ preventScroll: true })
+      if (input.value) input.select()
+    }
+  }, [summonTrigger])
+
+  const clearAll = (blurAfter = false) => {
+    if (query) {
+      setQuery('')
+      onQueryChange?.('')
+    }
+    if (layer !== null) {
+      setLayer(null)
+      onLayerChange?.(null)
+    }
+    setCollapsed(false)
+    setRested(false)
+    if (blurAfter) {
+      setFocused(false)
+      const activeEl = document.activeElement
+      if (activeEl instanceof HTMLElement && host.current?.contains(activeEl)) {
+        activeEl.blur()
+      }
+    }
+  }
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const input = e.currentTarget
     const atEnd = input.selectionStart === query.length && input.selectionEnd === query.length
-    if (completion && top && ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'ArrowRight' && atEnd))) {
+    if (completion && !collapsed && top && ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'ArrowRight' && atEnd))) {
       e.preventDefault()
       type(top.item.label)
     } else if (e.key === 'Backspace' && !query && chosen) {
@@ -494,14 +618,15 @@ export function GlassSearch({
       pick(null)
     } else if (e.key === 'Escape' && (query || chosen)) {
       e.preventDefault()
-      if (query) type('')
-      else pick(null)
+      clearAll(false)
     }
   }
 
   // A press on the field's own glass (not on a button or a result) goes to the text.
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.target instanceof Element && e.target.closest('button, input, [role="option"]')) return
+    if (e.target instanceof Element && e.target.closest('button, [role="option"]')) return
+    setCollapsed(false)
+    if (e.target instanceof Element && e.target.closest('input')) return
     e.preventDefault()
     controller.focus()
   }
@@ -535,13 +660,22 @@ export function GlassSearch({
         const result = onAction?.(row.item, row.layer)
         // The result is found: the field empties once its action has settled (a failed one keeps the text).
         Promise.resolve(result).then(
-          () => type(''),
+          () => clearAll(true),
           () => {},
         )
         return result
       }}
-      onFocus={() => setFocused(true)}
-      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setFocused(false)}
+      onFocus={() => {
+        setFocused(true)
+        setCollapsed(false)
+      }}
+      onBlur={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget)) return
+        setFocused(false)
+        if (e.relatedTarget !== null) {
+          setCollapsed(true)
+        }
+      }}
       onPointerEnter={(e) => e.pointerType === 'mouse' && setHovered(true)}
       onPointerLeave={() => setHovered(false)}
       data-glass-arrive={arrive ? '' : undefined}
@@ -590,14 +724,20 @@ export function GlassSearch({
                 enterKeyHint="search"
                 className="relative h-full w-full bg-transparent font-medium outline-none placeholder:text-transparent"
               />
-              {/* The placeholder, drawn here: still while it fits, flowing without end (two copies, sliding by one) while it does not. */}
+              {/* The placeholder, drawn here: still while it fits, or flows with a calm rest pause between cycles when it overflows. */}
               {placeholder && (
-                <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre opacity-55" style={flow && !query ? FLOW_MASK : undefined}>
+                <span
+                  aria-hidden
+                  className={`pointer-events-none absolute inset-y-0 right-0 flex items-center overflow-hidden whitespace-pre opacity-55 ${
+                    flow && !query ? '-left-1.5 pl-1.5' : 'left-0'
+                  }`}
+                  style={flow && !query ? FLOW_MASK : undefined}
+                >
                   <span ref={sizer} className="invisible absolute">
                     {placeholder}
                   </span>
                   {query ? null : flow ? (
-                    <span data-glass-marquee="" className="flex w-max" style={{ '--glass-marquee-duration': `${((flow + SEARCH.flowGap) / Math.max(1, SEARCH.flowSpeed)).toFixed(2)}s` } as CSSProperties}>
+                    <span ref={marqueeRef} className="flex w-max will-change-transform">
                       {[0, 1].map((half) => (
                         <span key={half} style={{ paddingRight: SEARCH.flowGap }}>
                           {placeholder}
@@ -609,7 +749,7 @@ export function GlassSearch({
                   )}
                 </span>
               )}
-              {completion && (
+              {completion && !collapsed && (
                 <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center overflow-hidden font-medium whitespace-pre">
                   <span className="invisible">{query}</span>
                   <span className="rounded-[5px] bg-current/15">{completion}</span>
@@ -617,11 +757,24 @@ export function GlassSearch({
                 </span>
               )}
             </div>
-            {/* The best match's icon, at the field's end once the field has it back. */}
-            {open && top && !melting && (
-              <span key={top.key} aria-hidden className="grid size-6 shrink-0 place-items-center [&_svg]:size-5">
-                {top.item.icon ?? top.layer.icon}
-              </span>
+            {/* 有输入或锁定分类时提供右侧一键清空按钮 */}
+            {active && !melting && (
+              <button
+                type="button"
+                aria-label="清空搜索内容"
+                title="清空搜索内容 (Esc)"
+                onPointerDown={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                }}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  clearAll(true)
+                }}
+                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-full bg-current/10 opacity-75 transition-[background-color,opacity,transform] duration-150 outline-none hover:bg-current/18 hover:opacity-100 active:scale-92 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+              >
+                <ClearIcon />
+              </button>
             )}
           </div>
           <div ref={body}>
