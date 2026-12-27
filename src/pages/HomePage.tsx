@@ -38,6 +38,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { MediaImage } from '@/components/MediaImage'
 import { OPEN_MEDIA_DIALOG_EVENT } from '@/components/PokedexFrame'
+import { PokeballCatchBadge, type PokeballToastMeta } from '@/components/PokeballCatchBadge'
 import { QuickPageScrubber } from '@/components/QuickPageScrubber'
 import { TypeBadge } from '@/components/TypeBadge'
 import {
@@ -72,8 +73,13 @@ import {
   type AbilityMatchScope,
   type PokemonFormEntry,
 } from '@/lib/pokemonSearch'
-import { setScanningState } from '@/lib/speech'
-import { buildCollectionKey } from '@/lib/storage'
+import {
+  buildScanCatchFeedback,
+  buildScanEncounter,
+  SCAN_ENCOUNTER_CRY_VOLUME,
+} from '@/lib/scanEncounter'
+import { playPokemonCry, setScanningState } from '@/lib/speech'
+import { buildCollectionKey, getProgressSnapshot, restoreProgress } from '@/lib/storage'
 import {
   ALL_TYPES,
   GENERATIONS,
@@ -850,9 +856,103 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     try {
       const target = pool[Math.floor(Math.random() * pool.length)]
       await loadPokemonDetail(target.paddedId)
+      const prevSnap = getProgressSnapshot()
+      const wasSeen = prevSnap.seen.includes(target.id)
+      const wasCaught = prevSnap.caught.includes(target.id)
       markSeen(target.id)
-      toast.success(`扫描锁定：${target.dexNumber} ${target.displayName}`, {
-        description: `${target.originRegion} · ${target.types.join(' / ')}`,
+      const encounter = buildScanEncounter(target, { wasSeen, wasCaught })
+      void playPokemonCry(target.id, target.slug, 'latest', {
+        trigger: 'auto',
+        volume: SCAN_ENCOUNTER_CRY_VOLUME,
+      }).catch(() => {})
+      const showEncounterToast =
+        encounter.tone === 'warning'
+          ? toast.warning
+          : encounter.tone === 'info'
+            ? toast.info
+            : toast.success
+      let encounterToastId = ''
+      let catching = false
+      let dismissed = false
+      let catchTimer: number | null = null
+
+      encounterToastId = showEncounterToast(encounter.title, {
+        description: encounter.description,
+        duration: encounter.duration,
+        onDismiss: () => {
+          dismissed = true
+          if (catchTimer !== null) {
+            window.clearTimeout(catchTimer)
+            catchTimer = null
+          }
+        },
+        action: encounter.canQuickCatch
+          ? {
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <PokeballCatchBadge phase="idle" size={16} />
+                  <span>{encounter.catchActionLabel}</span>
+                </span>
+              ),
+              dismiss: false,
+              onAction: () => {
+                if (catching) return
+                const currentSnap = getProgressSnapshot()
+                if (currentSnap.caught.includes(target.id)) {
+                  toast.update(encounterToastId, {
+                    type: 'info',
+                    title: `「${target.displayName}」已经在收服图鉴里啦`,
+                    description: '这只宝可梦已盖上收服印章，无需重复收服。',
+                    duration: 3600,
+                    data: { kind: 'pokeball-catch', phase: 'caught' } satisfies PokeballToastMeta,
+                    action: undefined,
+                  })
+                  return
+                }
+                catching = true
+                toast.update(encounterToastId, {
+                  type: 'info',
+                  title: `正在收服「${target.displayName}」…`,
+                  description: '精灵球晃动起来…… 1、2、3！',
+                  duration: Infinity,
+                  data: { kind: 'pokeball-catch', phase: 'shaking' } satisfies PokeballToastMeta,
+                  action: {
+                    label: (
+                      <span className="inline-flex items-center gap-1.5">
+                        <PokeballCatchBadge phase="shaking" size={16} />
+                        <span>摇晃中…</span>
+                      </span>
+                    ),
+                    dismiss: false,
+                    onAction: () => {},
+                  },
+                })
+                const prefersReduced =
+                  typeof window !== 'undefined' &&
+                  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+                const shakeMs = prefersReduced ? 260 : 1480
+                catchTimer = window.setTimeout(() => {
+                  catchTimer = null
+                  if (dismissed) return
+                  if (!getProgressSnapshot().caught.includes(target.id)) {
+                    toggleCaught(target.id)
+                  }
+                  const caughtMsg = buildScanCatchFeedback(target.displayName, encounter.tier)
+                  toast.update(encounterToastId, {
+                    type: 'success',
+                    title: caughtMsg.title,
+                    description: caughtMsg.description,
+                    duration: 5500,
+                    data: { kind: 'pokeball-catch', phase: 'caught' } satisfies PokeballToastMeta,
+                    action: {
+                      label: '撤销',
+                      onAction: () => restoreProgress(currentSnap),
+                    },
+                  })
+                }, shakeMs)
+              },
+            }
+          : undefined,
       })
       setTimeout(() => {
         navigate(buildFormDetailUrl(target.paddedId, target.formKey))
@@ -998,7 +1098,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
             resetKey={scanResetKey}
             size="lg"
             material="tinted"
-            className="bg-[#dc2626] text-white"
+            className="bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]"
             icon={<ScanSearch />}
             pendingLabel="扫描中…"
             successLabel="已锁定"
@@ -1106,7 +1206,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
             }}
             className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium ${
               selectedGen === 0
-                ? 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500'
+                ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                 : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-red-400'
             }`}
           >
@@ -1124,7 +1224,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                 }}
                 className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium ${
                   active
-                    ? 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500'
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-red-400'
                 }`}
               >
@@ -1522,7 +1622,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
           <GlassButton
             size="lg"
             material="tinted"
-            className="bg-red-600 text-white"
+            className="bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]"
             icon={<RefreshCw />}
             iconPosition="start"
             onClick={() => void onReload(true)}
@@ -1828,7 +1928,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                       type="button"
                       onClick={() => handleSort('id')}
                       className={`inline-flex cursor-pointer items-center gap-1 hover:text-[var(--dex-text)] ${
-                        sortKey === 'id' ? 'text-red-600 dark:text-red-400' : ''
+                        sortKey === 'id' ? 'text-[var(--dex-accent-text)]' : ''
                       }`}
                     >
                       编号 <ArrowUpDown className="size-3" />
@@ -1853,7 +1953,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                         type="button"
                         onClick={() => handleSort(key)}
                         className={`inline-flex cursor-pointer items-center gap-0.5 hover:text-[var(--dex-text)] ${
-                          sortKey === key ? 'text-red-600 dark:text-red-400' : ''
+                          sortKey === key ? 'text-[var(--dex-accent-text)]' : ''
                         }`}
                       >
                         {label}
@@ -2073,7 +2173,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                       }}
                       className={`lg-num h-8 cursor-pointer rounded-xl text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
                         active
-                          ? 'bg-red-600 text-white shadow-sm dark:bg-red-500'
+                          ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-sm'
                           : 'text-[var(--dex-text)] hover:bg-black/6 dark:hover:bg-white/10'
                       }`}
                     >

@@ -802,7 +802,7 @@ export function ComparePage({ items }: ComparePageProps) {
               <div>
                 <Link
                   to={detailUrl}
-                  className="text-2xl font-bold hover:text-red-600 dark:hover:text-red-400"
+                  className="text-2xl font-bold hover:text-[var(--dex-accent-text)]"
                 >
                   {side.displayName}
                 </Link>

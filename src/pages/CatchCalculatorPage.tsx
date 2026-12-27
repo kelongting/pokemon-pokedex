@@ -1129,7 +1129,7 @@ export function CatchCalculatorPage({ items: propItems }: CatchCalculatorPagePro
                         aria-pressed={active}
                         className={`cursor-pointer rounded-xl border px-1.5 py-2 text-[11px] font-semibold transition-colors ${
                           active
-                            ? 'border-red-500 bg-red-500 text-white shadow-xs dark:border-red-400 dark:bg-red-500'
+                            ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
                             : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 text-[var(--dex-text)] hover:border-red-400/70'
                         }`}
                       >

@@ -8,14 +8,41 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('pokedex-theme');
-          var theme = saved === 'dark' || saved === 'light'
-            ? saved
-            : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+          // 同步映射表：SkinId -> [polarity, glassSurfaceHex, pageBackdropHex, chassisDeepHex]
+          var skins = {
+            'kanto-heritage': ['light', '#f7f4f1', '#f5f1ec', '#941120'],
+            'obsidian-night': ['dark', '#14171f', '#10151f', '#0d111a'],
+            'premier-porcelain': ['light', '#f4f6f9', '#eef1f6', '#dce2eb'],
+            'hisui-washi': ['light', '#f8f5ee', '#f3efe6', '#162928'],
+            'terastal-prism': ['dark', '#0f131d', '#0b0e17', '#090b14'],
+            'luxury-obsidian': ['dark', '#141312', '#0d0c0b', '#0a0908']
+          };
+          var savedSkin = localStorage.getItem('pokedex-skin');
+          var skinId = savedSkin && Object.prototype.hasOwnProperty.call(skins, savedSkin) ? savedSkin : null;
+          if (!skinId) {
+            var savedTheme = localStorage.getItem('pokedex-theme');
+            var fallbackPolarity = savedTheme === 'dark' || savedTheme === 'light'
+              ? savedTheme
+              : (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+            var lastKey = fallbackPolarity === 'dark' ? 'pokedex-last-dark-skin' : 'pokedex-last-light-skin';
+            var lastSkin = localStorage.getItem(lastKey);
+            if (lastSkin && Object.prototype.hasOwnProperty.call(skins, lastSkin) && skins[lastSkin][0] === fallbackPolarity) {
+              skinId = lastSkin;
+            } else {
+              skinId = fallbackPolarity === 'dark' ? 'obsidian-night' : 'kanto-heritage';
+            }
+          }
+          var meta = skins[skinId];
           var root = document.documentElement;
-          root.dataset.theme = theme;
-          root.classList.toggle('dark', theme === 'dark');
-          root.style.setProperty('--glass-surface', theme === 'dark' ? '#14171f' : '#f7f4f1');
+          root.dataset.theme = meta[0];
+          root.dataset.skin = skinId;
+          root.classList.toggle('dark', meta[0] === 'dark');
+          root.classList.add('skin-' + skinId);
+          root.style.setProperty('--glass-surface', meta[1]);
+          root.style.setProperty('--dex-page-backdrop', meta[2]);
+          root.style.setProperty('--dex-chassis-deep', meta[3]);
+          var ambient = localStorage.getItem('pokedex-detail-ambient');
+          root.dataset.detailAmbient = ambient === 'off' ? 'off' : 'soft';
         } catch (e) {}
       })();
     </script>

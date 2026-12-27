@@ -1311,7 +1311,7 @@ export function MoveComboFinder({
                     onClick={() => onDraftChange((prev) => ({ ...prev, gen: g.gen }))}
                     className={`shrink-0 cursor-pointer rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                       active
-                        ? 'border-red-500 bg-red-600 text-white shadow-xs dark:border-red-400 dark:bg-red-500'
+                        ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
                         : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:border-red-300 hover:text-[var(--dex-text)]'
                     }`}
                   >

@@ -6,7 +6,6 @@ import {
   GlassAccordionItem,
   GlassAccordionTrigger,
 } from '@/components/liquid-glass/glass-accordion'
-import { useTheme } from '@/hooks/useTheme'
 import { getTypeStyle } from '@/lib/typeColors'
 import type { PokemonDetail } from '@/types/pokemon'
 
@@ -15,7 +14,6 @@ interface LoreTabProps {
 }
 
 export function LoreTab({ detail }: LoreTabProps) {
-  const { isDark } = useTheme()
   const lore = detail.lore ?? { anime: [], spinOff: [], names: [], origin: [], trivia: [] }
   const anime = lore.anime ?? []
   const spinOff = lore.spinOff ?? []
@@ -49,14 +47,13 @@ export function LoreTab({ detail }: LoreTabProps) {
       <div
         className="rounded-3xl border border-[var(--dex-border)] p-3 sm:p-4"
         style={{
-          backgroundColor: isDark ? '#151a24' : '#f1ebe4',
+          backgroundColor: 'var(--dex-stage-bg)',
           backgroundImage: [
             `radial-gradient(circle at 12% 15%, ${primaryStyle.softGlow} 0%, transparent 50%)`,
             `radial-gradient(circle at 88% 85%, ${secondaryStyle.softGlow} 0%, transparent 50%)`,
-            `linear-gradient(to right, ${isDark ? 'rgba(255,255,255,0.05)' : 'rgba(28,25,23,0.05)'} 1px, transparent 1px)`,
-            `linear-gradient(to bottom, ${isDark ? 'rgba(255,255,255,0.05)' : 'rgba(28,25,23,0.05)'} 1px, transparent 1px)`,
+            'var(--dex-pattern-image)',
           ].join(', '),
-          backgroundSize: '100% 100%, 100% 100%, 28px 28px, 28px 28px',
+          backgroundSize: '100% 100%, 100% 100%, var(--dex-pattern-size)',
         }}
       >
         <GlassAccordion variant="tiles" multiple defaultValue={defaultOpen}>

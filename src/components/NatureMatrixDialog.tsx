@@ -100,7 +100,7 @@ export function NatureMatrixDialog({
   selectedNature,
   onSelectNature,
 }: NatureMatrixDialogProps) {
-  const { isDark } = useTheme()
+  const { isDark, dialogOptics } = useTheme()
   const [dataset, setDataset] = useState<NaturesDataset>(
     () => getCachedNaturesDataset() ?? getFallbackNaturesDataset(),
   )
@@ -110,13 +110,6 @@ export function NatureMatrixDialog({
     selectedNature || DEFAULT_NATURE_NAME,
   )
   const [hoveredNatureName, setHoveredNatureName] = useState<string | null>(null)
-
-  const dialogOptics = useMemo(
-    () => ({
-      tintColor: isDark ? '#1a202c' : '#ffffff',
-    }),
-    [isDark],
-  )
 
   // 打开弹窗时同步初始性格并后台加载权威 /data/natures.json
   useEffect(() => {
@@ -304,7 +297,7 @@ export function NatureMatrixDialog({
           {viewMode === 'matrix' ? (
             <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
               {/* 左侧：5×5 反查矩阵 */}
-              <div className="dex-scroll overflow-x-auto rounded-2xl border border-neutral-200/90 bg-white/85 p-3 dark:border-white/12 dark:bg-white/[0.05]">
+              <div className="dex-scroll overflow-x-auto rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3">
                 <div
                   className="grid min-w-[430px] grid-cols-[4.5rem_repeat(5,minmax(0,1fr))] gap-1.5"
                   onMouseLeave={() => setHoveredNatureName(null)}
@@ -466,7 +459,7 @@ export function NatureMatrixDialog({
               </div>
 
               {/* 右侧：当前性格实时联动详情卡 */}
-              <div className="flex flex-col gap-3 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+              <div className="flex flex-col gap-3 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                 {/* 性格名称与三语 */}
                 <div className="flex flex-wrap items-start justify-between gap-2 border-b border-neutral-200/80 pb-2.5 dark:border-white/10">
                   <div className="flex flex-col gap-0.5">

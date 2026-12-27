@@ -58,7 +58,7 @@ const EMPTY_HISTORY: EncyclopediaHistoryItem[] = []
 
 export function AbilityDialogProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
-  const { isDark } = useTheme()
+  const { isDark, dialogOptics } = useTheme()
   const history = useSyncExternalStore(
     subscribeEncyclopediaHistory,
     getEncyclopediaHistorySnapshot,
@@ -73,13 +73,6 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [showAllHolders, setShowAllHolders] = useState(false)
   const [holderFilter, setHolderFilter] = useState('')
-
-  const dialogOptics = useMemo(
-    () => ({
-      tintColor: isDark ? '#1a202c' : '#ffffff',
-    }),
-    [isDark],
-  )
 
   const loadAbility = useCallback(async (nameZh: string) => {
     setLoading(true)
@@ -246,7 +239,7 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
 
           <div className="dex-scroll flex min-h-0 max-h-[68vh] flex-col gap-3 overflow-y-auto pr-1">
             {loading ? (
-              <div className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-4 dark:border-white/12 dark:bg-white/[0.06]">
+              <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-4">
                 <div className="h-4 w-2/3 animate-pulse rounded bg-black/10 dark:bg-white/10" />
                 <div className="h-3.5 w-full animate-pulse rounded bg-black/5 dark:bg-white/5" />
                 <div className="h-3.5 w-5/6 animate-pulse rounded bg-black/5 dark:bg-white/5" />
@@ -306,7 +299,7 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
 
                 {/* 可作用招式 */}
                 {entry.affectedMoves?.length > 0 && (
-                  <section className="flex flex-col gap-2 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                  <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                     <h3 className="text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
                       可作用招式（{entry.affectedMoves.length}）
                     </h3>
@@ -327,7 +320,7 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
 
                 {/* 历代变更 */}
                 {entry.changes?.length > 0 && (
-                  <section className="flex flex-col gap-2 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                  <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                     <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
                       <History className="size-3.5 text-amber-600 dark:text-amber-400" />
                       历代变更
@@ -346,7 +339,7 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
                 )}
 
                 {/* 拥有该特性的宝可梦清单 */}
-                <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
                       拥有该特性的宝可梦（{entry.holders?.length ?? 0}）

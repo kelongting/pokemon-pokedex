@@ -114,7 +114,7 @@ export function ItemDetailDialog({
   itemQuery,
   onOpenChange,
 }: ItemDetailDialogProps) {
-  const { isDark } = useTheme()
+  const { isDark, dialogOptics } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -124,13 +124,6 @@ export function ItemDetailDialog({
   const [pokedexIndex, setPokedexIndex] = useState<PokemonIndexItem[] | null>(null)
   const [holderFilter, setHolderFilter] = useState('')
   const [showAllHolders, setShowAllHolders] = useState(false)
-
-  const dialogOptics = useMemo(
-    () => ({
-      tintColor: isDark ? '#1a202c' : '#ffffff',
-    }),
-    [isDark],
-  )
 
   const fetchItems = useCallback(async (force = false) => {
     setLoading(true)
@@ -330,7 +323,7 @@ export function ItemDetailDialog({
         {/* 主体滚动区：内部严格仅使用原生轻 DOM，严禁嵌套任何 GlassButton / GlassCard */}
         <div className="dex-scroll flex min-h-0 max-h-[66vh] flex-col gap-3 overflow-y-auto pr-1">
           {loading ? (
-            <div className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-4 dark:border-white/12 dark:bg-white/[0.06]">
+            <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-4">
               <div className="h-4 w-2/3 animate-pulse rounded bg-black/10 dark:bg-white/10" />
               <div className="h-3.5 w-full animate-pulse rounded bg-black/5 dark:bg-white/5" />
               <div className="h-3.5 w-5/6 animate-pulse rounded bg-black/5 dark:bg-white/5" />
@@ -406,7 +399,7 @@ export function ItemDetailDialog({
 
               {/* 对战 / 使用详述 */}
               {entry.battleEffect && (
-                <section className="flex flex-col gap-1.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                <section className="flex flex-col gap-1.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                   <h3 className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-neutral-700 dark:text-slate-200">
                     <Swords className="size-3.5 text-rose-600 dark:text-rose-400" />
                     对战与实战机制
@@ -510,7 +503,7 @@ export function ItemDetailDialog({
 
               {/* 野生携带宝可梦反查列表 */}
               {resolvedWildHolders.length > 0 && (
-                <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="inline-flex items-center gap-1.5 text-xs font-bold text-neutral-700 dark:text-slate-200">
                       <Backpack className="size-3.5 text-emerald-600 dark:text-emerald-400" />

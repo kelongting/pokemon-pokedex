@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, shell } from 'electron'
 import {
   clearImportedPack,
   computeImportedPackStats,
@@ -57,6 +57,40 @@ function openExternalSafely(rawUrl) {
 
 function getCacheDir() {
   return path.join(app.getPath('userData'), 'media-cache')
+}
+
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/
+
+function getAppearanceFilePath() {
+  return path.join(app.getPath('userData'), 'window-appearance.json')
+}
+
+function readSavedAppearance() {
+  try {
+    const filePath = getAppearanceFilePath()
+    if (!fs.existsSync(filePath)) {
+      return { windowBgHex: '#10151f', polarity: 'dark' }
+    }
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'))
+    const windowBgHex =
+      typeof parsed?.windowBgHex === 'string' && HEX_COLOR_RE.test(parsed.windowBgHex)
+        ? parsed.windowBgHex
+        : '#10151f'
+    const polarity = parsed?.polarity === 'light' ? 'light' : 'dark'
+    return { windowBgHex, polarity }
+  } catch {
+    return { windowBgHex: '#10151f', polarity: 'dark' }
+  }
+}
+
+function saveAppearance(payload) {
+  try {
+    const filePath = getAppearanceFilePath()
+    fs.mkdirSync(path.dirname(filePath), { recursive: true })
+    fs.writeFileSync(filePath, JSON.stringify(payload), 'utf8')
+  } catch {
+    // 忽略受限目录写入错误
+  }
 }
 
 function getImportedDir() {
@@ -155,6 +189,24 @@ function registerIpcHandlers() {
     }
   })
 
+  ipcMain.on('appearance:sync', (event, payload) => {
+    if (!payload || typeof payload !== 'object') return
+    const { windowBgHex, polarity } = payload
+    if (
+      typeof windowBgHex !== 'string' ||
+      !HEX_COLOR_RE.test(windowBgHex) ||
+      (polarity !== 'light' && polarity !== 'dark')
+    ) {
+      return
+    }
+    const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow
+    if (win && !win.isDestroyed()) {
+      win.setBackgroundColor(windowBgHex)
+    }
+    nativeTheme.themeSource = polarity
+    saveAppearance({ windowBgHex, polarity })
+  })
+
   ipcMain.on('window:control', (event, action) => {
     const win = BrowserWindow.fromWebContents(event.sender)
     if (!win) return
@@ -219,6 +271,8 @@ async function createMainWindow() {
 
   const isMac = process.platform === 'darwin'
   const appIcon = loadAppIcon()
+  const savedAppearance = readSavedAppearance()
+  nativeTheme.themeSource = savedAppearance.polarity
   const win = new BrowserWindow({
     title: APP_TITLE,
     width: 1360,
@@ -226,7 +280,7 @@ async function createMainWindow() {
     minWidth: 960,
     minHeight: 680,
     show: false,
-    backgroundColor: '#10151f',
+    backgroundColor: savedAppearance.windowBgHex,
     ...(appIcon ? { icon: appIcon } : {}),
     ...(isMac
       ? {

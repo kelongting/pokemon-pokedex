@@ -4,9 +4,11 @@ import {
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { RangeSlider } from '@/components/liquid-glass-safe-controls'
+import { useTheme } from '@/hooks/useTheme'
 
 export interface QuickPageScrubberProps {
   page: number
@@ -27,6 +29,7 @@ export function QuickPageScrubber({
   onPreviewPageChange,
   onPageChange,
 }: QuickPageScrubberProps) {
+  const { skin } = useTheme()
   const [scrubPage, setScrubPage] = useState<number | null>(null)
   const [isDragging, setIsDragging] = useState(false)
 
@@ -151,7 +154,8 @@ export function QuickPageScrubber({
     <div
       role="group"
       aria-label="快速跳转页数"
-      className="relative inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--dex-border)]/80 bg-[#faf8f5] py-0.5 pr-2.5 pl-2.5 [--glass-surface:#faf8f5] dark:bg-[#232a38] dark:[--glass-surface:#232a38]"
+      style={{ '--glass-surface': skin.scrubberSurfaceHex } as CSSProperties}
+      className="relative inline-flex max-w-full items-center gap-2 rounded-full border border-[var(--dex-border)]/80 bg-[var(--dex-scrubber-bg)] py-0.5 pr-2.5 pl-2.5"
     >
       <div
         onPointerDownCapture={handlePointerDown}
@@ -175,7 +179,7 @@ export function QuickPageScrubber({
           step={1}
           value={displayPage}
           onChange={handleSliderChange}
-          color="#dc2626"
+          color={skin.accentHex}
           showValue={false}
         />
       </div>
@@ -190,7 +194,7 @@ export function QuickPageScrubber({
             title={`第 ${displayPage} 页${rangeTitlePrefix} ${rangeLabel}`}
             className={`lg-num shrink-0 font-mono text-[11px] font-semibold tracking-tight transition-colors ${
               isDragging
-                ? 'text-red-600 dark:text-red-400'
+                ? 'text-[var(--dex-accent-text)]'
                 : 'text-[var(--dex-text-muted)]'
             }`}
           >

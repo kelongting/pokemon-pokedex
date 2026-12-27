@@ -15,8 +15,9 @@ import {
 } from 'lucide-react'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
+import { TypeIcon } from '@/components/TypeIcon'
 import { GlassButton, GlassCard, GlassCounter } from '@/components/liquid-glass'
-import { getEffectivenessStyle, getTypeStyle } from '@/lib/typeColors'
+import { getEffectivenessStyle } from '@/lib/typeColors'
 import type { BattleRosterEntry } from '@/types/battle'
 import type { PokemonTypeZh } from '@/types/pokemon'
 import type {
@@ -304,7 +305,6 @@ export function TeamHealthDashboard({
           >
             {health.defense.summaries.map((sum) => {
               const isActive = selectedDefType === sum.type
-              const typeColor = getTypeStyle(sum.type).hex
               const answerCount = sum.resistCount + sum.immuneCount
               return (
                 <button
@@ -318,10 +318,7 @@ export function TeamHealthDashboard({
                   }`}
                 >
                   <span className="inline-flex items-center gap-1 text-[10.5px] font-bold">
-                    <span
-                      className="size-2 rounded-full"
-                      style={{ backgroundColor: typeColor }}
-                    />
+                    <TypeIcon type={sum.type} className="size-3" />
                     {sum.type.slice(0, 2)}
                   </span>
                   <span className="lg-num text-[9.5px] leading-tight opacity-85">

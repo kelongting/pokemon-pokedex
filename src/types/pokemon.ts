@@ -497,6 +497,7 @@ export interface ElectronAPI {
   clearMediaPack?: () => Promise<MediaPackStats & { cleared?: boolean; deletedFiles?: number; deletedBytes?: number }>
   pickAndImportMediaPack?: () => Promise<MediaPackImportResult>
   onMediaPackProgress?: (listener: (progress: MediaPackImportProgress) => void) => () => void
+  syncAppearance?: (payload: { windowBgHex: string; polarity: 'light' | 'dark' }) => void
   windowControl?: (action: 'minimize' | 'maximize' | 'close') => void
 }
 

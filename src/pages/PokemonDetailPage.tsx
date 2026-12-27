@@ -44,6 +44,8 @@ import {
   type ResumeDialogState,
 } from '@/lib/encyclopediaBridge'
 import { getProgressSnapshot } from '@/lib/storage'
+import { setDetailAmbientColors } from '@/lib/theme'
+import { getTypeStyle } from '@/lib/typeColors'
 import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 const MIN_DEX_ID = 1
@@ -212,6 +214,29 @@ export default function PokemonDetailPage() {
     return forms[0]
   }, [forms, formParam])
 
+  // 详情页主副属性氛围联动：进入/切换形态时注入柔和边角光场，离开页面自动清理
+  useEffect(() => {
+    const activeTypes = activeForm?.types ?? detail?.types ?? []
+    if (activeTypes.length === 0) {
+      setDetailAmbientColors(null)
+      return
+    }
+    const primary = getTypeStyle(activeTypes[0])
+    const secondary = getTypeStyle(activeTypes[1] ?? activeTypes[0])
+    setDetailAmbientColors({
+      primaryHex: primary.hex,
+      secondaryHex: secondary.hex,
+      primaryGlow: primary.softGlow,
+      secondaryGlow: secondary.softGlow,
+    })
+  }, [activeForm, detail])
+
+  useEffect(() => {
+    return () => {
+      setDetailAmbientColors(null)
+    }
+  }, [])
+
   const setActiveTab = (next: DetailTabKey) => {
     const params = new URLSearchParams(searchParams)
     if (next === 'profile') params.delete('tab')
@@ -232,6 +257,7 @@ export default function PokemonDetailPage() {
 
   const prevId = dexId !== null && dexId > MIN_DEX_ID ? dexId - 1 : null
   const nextId = dexId !== null && dexId < MAX_DEX_ID ? dexId + 1 : null
+  const neighborTabQuery = activeTab === 'profile' ? '' : `?tab=${activeTab}`
 
   const neighborMap = useMemo(() => {
     const map = new Map<number, string>()
@@ -265,20 +291,20 @@ export default function PokemonDetailPage() {
         }
       }
       if (event.key === 'ArrowLeft' && prevId !== null) {
-        navigate(`/pokemon/${padPokemonId(prevId)}`, { state: preservedState })
+        navigate(`/pokemon/${padPokemonId(prevId)}${neighborTabQuery}`, { state: preservedState })
       } else if (event.key === 'ArrowRight' && nextId !== null) {
-        navigate(`/pokemon/${padPokemonId(nextId)}`, { state: preservedState })
+        navigate(`/pokemon/${padPokemonId(nextId)}${neighborTabQuery}`, { state: preservedState })
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [navigate, prevId, nextId, preservedState])
+  }, [navigate, prevId, nextId, neighborTabQuery, preservedState])
 
   // 边界非法编号处理
   if (dexId === null) {
     return (
       <div className="flex min-h-[52vh] flex-col items-center justify-center gap-4 rounded-[26px] border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-8 text-center">
-        <div className="text-5xl font-black tracking-tight text-red-600/80 dark:text-red-400">
+        <div className="text-5xl font-black tracking-tight text-[var(--dex-accent-text)]">
           404
         </div>
         <h1 className="text-xl font-bold text-[var(--dex-text)]">
@@ -288,7 +314,7 @@ export default function PokemonDetailPage() {
           当前全国图鉴收录范围为 #0001（妙蛙种子）至 #1025（桃歹郎）。输入的编号「{id ?? ''}」超出范围或格式无效。
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <GlassButton asChild size="md" material="tinted" className="bg-red-600 text-white">
+          <GlassButton asChild size="md" material="tinted" className="bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]">
             <Link to={backTo}>{backTo === '/' ? '返回图鉴大厅' : backLabel}</Link>
           </GlassButton>
           <GlassButton asChild size="md">
@@ -435,7 +461,9 @@ export default function PokemonDetailPage() {
                   : '已是第一只宝可梦'
               }
               onClick={() => {
-                if (prevId !== null) navigate(`/pokemon/${padPokemonId(prevId)}`, { state: preservedState })
+                if (prevId !== null) {
+                  navigate(`/pokemon/${padPokemonId(prevId)}${neighborTabQuery}`, { state: preservedState })
+                }
               }}
             >
               <ChevronLeft />
@@ -456,7 +484,9 @@ export default function PokemonDetailPage() {
                   : '已是最后一只宝可梦'
               }
               onClick={() => {
-                if (nextId !== null) navigate(`/pokemon/${padPokemonId(nextId)}`, { state: preservedState })
+                if (nextId !== null) {
+                  navigate(`/pokemon/${padPokemonId(nextId)}${neighborTabQuery}`, { state: preservedState })
+                }
               }}
             >
               <span className="hidden sm:inline">
@@ -515,7 +545,7 @@ export default function PokemonDetailPage() {
           <GlassButton
             size="md"
             material={isCompared ? 'tinted' : 'clear'}
-            className={isCompared ? 'bg-red-600 text-white' : ''}
+            className={isCompared ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]' : ''}
             icon={<GitCompareArrows />}
             iconPosition="start"
             onClick={handleToggleCompare}
@@ -547,7 +577,7 @@ export default function PokemonDetailPage() {
             <GlassButton
               size="md"
               material="tinted"
-              className="bg-red-600 text-white"
+              className="bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]"
               icon={<RefreshCw />}
               iconPosition="start"
               onClick={() => void reload(true)}

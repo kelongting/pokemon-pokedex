@@ -238,7 +238,7 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
               onClick={() => setSelectedGen(g.gen)}
               className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
                 active
-                  ? 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500'
+                  ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                   : count > 0
                     ? 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-red-400'
                     : 'border-dashed border-[var(--dex-border)] bg-transparent text-[var(--dex-text-muted)] opacity-60 hover:opacity-100'

@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -9,6 +8,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from 'react'
+import { flushSync } from 'react-dom'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArchiveRestore,
@@ -31,6 +31,7 @@ import {
   LayoutGrid,
   Map as MapIcon,
   Moon,
+  Palette,
   Search,
   Shield,
   SlidersHorizontal,
@@ -72,14 +73,19 @@ import {
   GlassPopoverTrigger,
 } from '@/components/liquid-glass/glass-popover'
 import { GlassSearch, type GlassSearchLayer } from '@/components/liquid-glass/glass-search'
-import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
+import { sweepFrom, sweepPage } from '@/components/liquid-glass/glass-sweep'
+import { GlassToast, GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
+import { isPokeballToastMeta, PokeballCatchBadge } from '@/components/PokeballCatchBadge'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { useAudioActivity } from '@/components/AudioControls'
 import { BackupRestoreDialog } from '@/components/BackupRestoreDialog'
 import { useItemDialog } from '@/components/ItemDetailDialog'
 import { ItemIcon } from '@/components/ItemIcon'
+import { SkinGalleryDialog } from '@/components/SkinGalleryDialog'
+import { SkinPokeballBadge } from '@/components/SkinPokeballBadge'
 import { TypeIcon } from '@/components/TypeIcon'
 import { useNatureDialog } from '@/components/NatureMatrixDialog'
+import { getSkinDefinition, type SkinDefinition } from '@/lib/skins'
 import {
   NAV_COMMAND_ITEMS,
   NAV_ENTRIES,
@@ -259,6 +265,8 @@ function renderNavIcon(icon: NavIconKey, className = 'size-4'): ReactNode {
       return <Box className={className} />
     case 'calculator':
       return <Calculator className={className} />
+    case 'palette':
+      return <Palette className={className} />
   }
 }
 
@@ -295,83 +303,6 @@ function getNavIconTint(icon: NavIconKey, isDark: boolean): string {
     default:
       return isDark ? 'bg-white/15 text-white' : 'bg-neutral-500/15 text-neutral-700'
   }
-}
-
-function Gen1PokeballBadge({ active }: { active: boolean }) {
-  const uid = useId().replace(/:/g, '')
-  const clipId = `dex-pb-clip-${uid}`
-  const redGradId = `dex-pb-red-${uid}`
-  const whiteGradId = `dex-pb-white-${uid}`
-  const ringGradId = `dex-pb-ring-${uid}`
-
-  return (
-    <span
-      aria-hidden
-      className={`relative grid size-9 shrink-0 place-items-center rounded-full transition-transform duration-200 group-hover:scale-105 sm:size-11 ${
-        active ? 'dex-pokeball-active' : 'dex-pokeball-idle'
-      }`}
-    >
-      <svg viewBox="0 0 64 64" className="size-full overflow-visible" aria-hidden="true">
-        <defs>
-          <clipPath id={clipId}>
-            <circle cx="32" cy="32" r="29" />
-          </clipPath>
-          <radialGradient id={redGradId} cx="35%" cy="28%" r="72%">
-            <stop offset="0%" stopColor="#ff6b6b" />
-            <stop offset="48%" stopColor="#ee2722" />
-            <stop offset="100%" stopColor="#b91c1c" />
-          </radialGradient>
-          <radialGradient id={whiteGradId} cx="42%" cy="56%" r="65%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="68%" stopColor="#f4f6f9" />
-            <stop offset="100%" stopColor="#e2e8f0" />
-          </radialGradient>
-          <radialGradient id={ringGradId} cx="40%" cy="35%" r="70%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="100%" stopColor="#e2e8f0" />
-          </radialGradient>
-        </defs>
-
-        <g clipPath={`url(#${clipId})`}>
-          <rect x="0" y="0" width="64" height="32" fill={`url(#${redGradId})`} />
-          <rect x="0" y="32" width="64" height="32" fill={`url(#${whiteGradId})`} />
-          <ellipse
-            cx="22.5"
-            cy="17.5"
-            rx="7.6"
-            ry="3.8"
-            transform="rotate(-28 22.5 17.5)"
-            fill="#ffffff"
-            fillOpacity="0.54"
-          />
-          <ellipse
-            cx="21.6"
-            cy="16.9"
-            rx="4.2"
-            ry="1.8"
-            transform="rotate(-28 21.6 16.9)"
-            fill="#ffffff"
-            fillOpacity="0.58"
-          />
-          <circle cx="14.2" cy="24.2" r="1.9" fill="#ffffff" fillOpacity="0.46" />
-          <rect x="0" y="28.5" width="64" height="7" fill="#1c1f26" />
-        </g>
-
-        <circle cx="32" cy="32" r="29" fill="none" stroke="#1c1f26" strokeWidth="3.2" />
-        <circle cx="32" cy="32" r="10.2" fill="#1c1f26" />
-        <circle cx="32" cy="32" r="6.8" fill={`url(#${ringGradId})`} />
-        <circle
-          cx="32"
-          cy="32"
-          r="4.1"
-          fill={active ? '#ef4444' : '#f8fafc'}
-          stroke={active ? '#fecaca' : '#94a3b8'}
-          strokeWidth="1"
-          className={active ? 'dex-pokeball-core-active' : undefined}
-        />
-      </svg>
-    </span>
-  )
 }
 
 function getPhaseLabel(phase: MediaPackImportProgress['phase']): string {
@@ -411,7 +342,14 @@ function isEditableElement(target: EventTarget | null): boolean {
 export function PokedexFrame({ indexItems, isLoadingData = false, children }: PokedexFrameProps) {
   const location = useLocation()
   const navigate = useNavigate()
-  const { isDark, toggleTheme } = useTheme()
+  const {
+    isDark,
+    skin,
+    setSkin,
+    getPreferredSkinForPolarity,
+    dialogOptics,
+    searchOptics,
+  } = useTheme()
   const { compareIds } = useTrainerProgress()
   const { openAbility } = useAbilityDialog()
   const { openItem } = useItemDialog()
@@ -427,6 +365,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
   const isLauncherActive = routeLoc.isLauncherPage
 
   const searchContainerRef = useRef<HTMLDivElement>(null)
+  const headerRightControlsRef = useRef<HTMLDivElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const movesCacheRef = useRef<MoveEntryDict[] | null>(null)
 
@@ -434,6 +373,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
   const [activeSearchLayer, setActiveSearchLayer] = useState<string | null>(null)
   const [draftMoveCount, setDraftMoveCount] = useState<number>(() => getSharedDraftMoveCount())
   const [launcherOpen, setLauncherOpen] = useState(false)
+  const [skinGalleryOpen, setSkinGalleryOpen] = useState(false)
   const [backupOpen, setBackupOpen] = useState(false)
   const [cacheOpen, setCacheOpen] = useState(false)
   const [cacheStats, setCacheStats] = useState<CacheStats | null>(null)
@@ -458,18 +398,57 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     audioActivity.speaking ||
     audioActivity.playingCryId !== null
 
-  const searchOptics = useMemo(
-    () => ({
-      tintColor: isDark ? '#2b364d' : '#ffffff',
-    }),
-    [isDark],
+  const isLightHeader = skin.headerInk === 'dark'
+  const nextPolarityTarget = getSkinDefinition(
+    getPreferredSkinForPolarity(isDark ? 'light' : 'dark'),
   )
 
-  const dialogOptics = useMemo(
-    () => ({
-      tintColor: isDark ? '#1a202c' : '#ffffff',
-    }),
-    [isDark],
+  const runSkinSweep = useCallback(
+    (targetSkin: SkinDefinition, triggerEl: Element | null, change: () => void) => {
+      if (!triggerEl) {
+        change()
+        return
+      }
+      const started = sweepPage({
+        ...sweepFrom(triggerEl, 'center'),
+        under: null,
+        from: 'center',
+        colors: targetSkin.sweepColors,
+        work: Promise.resolve(),
+        change: () => {
+          flushSync(change)
+        },
+      })
+      if (!started) {
+        change()
+      }
+    },
+    [],
+  )
+
+  const handleQuickPolarityToggle = useCallback(
+    (triggerEl?: Element | null) => {
+      const targetSkin = getSkinDefinition(
+        getPreferredSkinForPolarity(isDark ? 'light' : 'dark'),
+      )
+      runSkinSweep(
+        targetSkin,
+        triggerEl ?? headerRightControlsRef.current,
+        () => {
+          setSkin(targetSkin.id)
+        },
+      )
+    },
+    [getPreferredSkinForPolarity, isDark, runSkinSweep, setSkin],
+  )
+
+  const handleConfirmSkinFromGallery = useCallback(
+    (appliedSkin: SkinDefinition) => {
+      runSkinSweep(appliedSkin, headerRightControlsRef.current, () => {
+        setSkinGalleryOpen(false)
+      })
+    },
+    [runSkinSweep],
   )
 
   const triggerNavAction = useCallback(
@@ -484,6 +463,9 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           break
         case 'open-media-cache':
           setCacheOpen(true)
+          break
+        case 'open-skin-gallery':
+          setSkinGalleryOpen(true)
           break
       }
     },
@@ -1249,22 +1231,34 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
       <div className="mx-auto flex min-h-[calc(100dvh-1rem)] max-w-[1440px] flex-col rounded-[28px] border-2 border-[var(--dex-chassis-edge)] bg-[var(--dex-chassis-bg)] shadow-[0_18px_48px_rgba(0,0,0,0.28)] sm:min-h-[calc(100dvh-1.5rem)] lg:min-h-[calc(100dvh-2rem)]">
         {/* 顶栏（方案 A：左侧品牌锚点 + 中间全能搜索 + 右侧永久 3 块 48px 液态玻璃；空白区充裕承担 Electron 无边框拖拽） */}
         <header
-          className={`app-region-drag relative z-30 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--dex-chassis-edge)] px-2.5 py-3 sm:px-5 md:flex-nowrap md:gap-3 lg:gap-4 ${
+          className={`dex-header-surface app-region-drag relative z-30 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[var(--dex-chassis-edge)] px-2.5 py-3 sm:px-5 md:flex-nowrap md:gap-3 lg:gap-4 ${
             isMacElectron ? 'pl-[76px] md:pl-[84px]' : ''
           }`}
           style={{
-            backgroundImage: isDark
-              ? 'linear-gradient(135deg, #242d40 0%, #1b2230 52%, #131824 100%)'
-              : 'linear-gradient(135deg, #e11d36 0%, #c81e2d 55%, #a11422 100%)',
+            backgroundColor: 'var(--dex-header-surface)',
+            backgroundImage: 'var(--dex-header-bg)',
           }}
         >
-          {/* 顶栏左侧：初代精灵球徽章、标题与动态位置副标题 */}
+          {/* 顶栏 2px 精工工艺装饰腰线 */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px]"
+            style={{ backgroundColor: 'var(--dex-header-trim)' }}
+          />
+
+          {/* 顶栏左侧：专属矢量球标徽章、标题与动态位置副标题 */}
           <Link
             to="/"
-            className="app-region-no-drag order-1 group flex min-w-0 shrink-0 items-center gap-1.5 rounded-full py-0.5 pr-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:gap-3 sm:pr-2"
+            className={`app-region-no-drag order-1 group flex min-w-0 shrink-0 items-center gap-1.5 rounded-full py-0.5 pr-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 sm:gap-3 sm:pr-2 ${
+              isLightHeader ? 'focus-visible:outline-slate-900' : 'focus-visible:outline-white'
+            }`}
             aria-label="返回宝可梦图鉴首页"
           >
-            <Gen1PokeballBadge active={isLensActive} />
+            <SkinPokeballBadge
+              variant={skin.badgeVariant}
+              active={isLensActive}
+              headerInk={skin.headerInk}
+            />
 
             <div className="flex min-w-0 flex-col">
               <div className="flex items-center gap-1.5">
@@ -1273,22 +1267,34 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   className="hidden items-center gap-1 xl:inline-flex"
                   title={isLensActive ? '精灵球扫描/播报中' : '图鉴待机'}
                 >
-                  <span className="size-2 rounded-full border border-black/30 bg-rose-400" />
-                  <span className="size-2 rounded-full border border-black/30 bg-amber-300" />
-                  <span className="size-2 rounded-full border border-black/30 bg-emerald-400" />
+                  <span
+                    className={`size-2 rounded-full border bg-rose-400 ${
+                      isLightHeader ? 'border-slate-900/20' : 'border-black/30'
+                    }`}
+                  />
+                  <span
+                    className={`size-2 rounded-full border bg-amber-300 ${
+                      isLightHeader ? 'border-slate-900/20' : 'border-black/30'
+                    }`}
+                  />
+                  <span
+                    className={`size-2 rounded-full border bg-emerald-400 ${
+                      isLightHeader ? 'border-slate-900/20' : 'border-black/30'
+                    }`}
+                  />
                 </span>
-                <span className="truncate text-sm font-bold tracking-tight text-white sm:text-base lg:text-lg">
+                <span className="truncate text-sm font-bold tracking-tight text-[var(--dex-header-text)] sm:text-base lg:text-lg">
                   <span className="sm:hidden">图鉴</span>
                   <span className="hidden sm:inline">宝可梦全国图鉴</span>
                 </span>
               </div>
               {routeLoc.isHome ? (
-                <span className="hidden truncate text-[11px] font-medium text-white/80 lg:block">
+                <span className="hidden truncate text-[11px] font-medium text-[var(--dex-header-text-muted)] lg:block">
                   第 1～9 世代 · {indexItems.length > 0 ? indexItems.length : 1025} 只离线档案
                 </span>
               ) : (
                 routeLoc.subtitleText && (
-                  <span className="hidden max-w-[190px] truncate text-[11px] font-semibold text-amber-100/95 sm:block dark:text-sky-200/95">
+                  <span className="hidden max-w-[190px] truncate text-[11px] font-semibold text-[var(--dex-header-subtitle)] sm:block">
                     {routeLoc.subtitleText}
                   </span>
                 )
@@ -1299,7 +1305,9 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5 层功能直达 + 第 6 层道具/TM 静默接入 + ⌘K/Ctrl+K） */}
           <div
             ref={searchContainerRef}
-            className="app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center md:order-2 md:max-w-[416px] md:flex-1 md:justify-center xl:max-w-[424px]"
+            className={`app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center md:order-2 md:max-w-[416px] md:flex-1 md:justify-center xl:max-w-[424px] ${
+              isLightHeader ? 'rounded-full ring-1 ring-slate-900/12' : ''
+            }`}
             onFocusCapture={() => void ensureMovesLoaded()}
             onPointerEnter={() => void ensureMovesLoaded()}
             onKeyDown={handleSearchContainerKeyDown}
@@ -1352,14 +1360,21 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           </div>
 
           {/* 顶栏右侧：永久锁定 3 块 48px 液态玻璃（零嵌套 WebGL2 宿主，保持 >=8px 防粘连间距且 390px 首行不折行） */}
-          <div className="app-region-no-drag order-2 flex shrink-0 items-center gap-2 md:order-3">
+          <div
+            ref={headerRightControlsRef}
+            className="app-region-no-drag order-2 flex shrink-0 items-center gap-2 md:order-3"
+          >
             {/* 玻璃块 1：核心高频工坊共享双键胶囊 [ 对战 | 招式 ]（严禁 reveal 与 asChild 混用） */}
             <GlassButtonGroup
               size="lg"
               material="clear"
-              tint={0.24}
+              tint={isLightHeader ? 0.42 : 0.24}
               aria-label="核心工坊快捷导航"
-              className="border-white/20 bg-white/15 text-white data-[glass-tone=dark]:text-white"
+              className={
+                isLightHeader
+                  ? 'border-slate-900/14 bg-white/75 text-slate-900 data-[glass-tone=light]:text-slate-900'
+                  : 'border-white/20 bg-white/15 text-white data-[glass-tone=dark]:text-white'
+              }
             >
               <GlassButtonGroupItem
                 reveal="对战"
@@ -1369,10 +1384,14 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 onClick={() => navigate('/battle')}
                 className={`!min-w-8 sm:!min-w-10 xl:[--glass-open:1] ${
                   isBattleActive
-                    ? isDark
-                      ? 'bg-sky-400/35 text-white ring-1 ring-sky-300/80 shadow-xs'
-                      : 'bg-amber-50/92 text-neutral-950 shadow-xs'
-                    : 'text-white hover:bg-white/12'
+                    ? isLightHeader
+                      ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                      : isDark
+                        ? 'bg-[var(--dex-accent-soft)] text-white ring-1 ring-[var(--dex-accent-border)] shadow-xs'
+                        : 'bg-amber-50/92 text-neutral-950 shadow-xs'
+                    : isLightHeader
+                      ? 'text-slate-900 hover:bg-slate-900/6'
+                      : 'text-white hover:bg-white/12'
                 }`}
               >
                 <Shield />
@@ -1396,10 +1415,14 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 onClick={() => navigate('/moves')}
                 className={`!min-w-8 sm:!min-w-10 xl:[--glass-open:1] ${
                   isMovesActive
-                    ? isDark
-                      ? 'bg-sky-400/35 text-white ring-1 ring-sky-300/80 shadow-xs'
-                      : 'bg-amber-50/92 text-neutral-950 shadow-xs'
-                    : 'text-white hover:bg-white/12'
+                    ? isLightHeader
+                      ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                      : isDark
+                        ? 'bg-[var(--dex-accent-soft)] text-white ring-1 ring-[var(--dex-accent-border)] shadow-xs'
+                        : 'bg-amber-50/92 text-neutral-950 shadow-xs'
+                    : isLightHeader
+                      ? 'text-slate-900 hover:bg-slate-900/6'
+                      : 'text-white hover:bg-white/12'
                 }`}
               >
                 <span className="relative inline-flex items-center justify-center">
@@ -1420,9 +1443,11 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             <div
               className={`rounded-full transition-shadow duration-200 ${
                 isLauncherActive
-                  ? isDark
-                    ? 'ring-2 ring-sky-300/85 shadow-[0_0_18px_rgba(56,189,248,0.42)]'
-                    : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
+                  ? isLightHeader
+                    ? 'ring-2 ring-[var(--dex-accent)]/75 shadow-sm'
+                    : isDark
+                      ? 'ring-2 ring-[var(--dex-accent-border)] shadow-[0_0_18px_rgba(56,189,248,0.28)]'
+                      : 'ring-2 ring-amber-200/95 shadow-[0_0_16px_rgba(254,240,138,0.48)]'
                   : ''
               }`}
             >
@@ -1439,12 +1464,18 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                       : '打开「探索」全站功能宫格'
                   }
                   title="探索全部百科与工具"
-                  className={`!gap-1 border-white/20 bg-white/15 !px-2.5 text-white sm:!gap-2 sm:!px-4 data-[glass-tone=dark]:text-white ${
-                    isLauncherActive
-                      ? isDark
-                        ? 'text-sky-100 data-[glass-tone=dark]:text-sky-100'
-                        : 'text-amber-50 data-[glass-tone=dark]:text-amber-50'
-                      : ''
+                  className={`!gap-1 !px-2.5 sm:!gap-2 sm:!px-4 ${
+                    isLightHeader
+                      ? `border-slate-900/14 bg-white/75 text-slate-900 data-[glass-tone=light]:text-slate-900 ${
+                          isLauncherActive ? 'text-[var(--dex-accent-text)]' : ''
+                        }`
+                      : `border-white/20 bg-white/15 text-white data-[glass-tone=dark]:text-white ${
+                          isLauncherActive
+                            ? isDark
+                              ? 'text-[var(--dex-accent-text)]'
+                              : 'text-amber-50 data-[glass-tone=dark]:text-amber-50'
+                            : ''
+                        }`
                   }`}
                 >
                   <LayoutGrid className="size-4 sm:size-[17px]" />
@@ -1455,7 +1486,11 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                       <span
                         aria-hidden
                         className={`size-1.5 rounded-full sm:hidden ${
-                          isDark ? 'bg-sky-300' : 'bg-amber-200'
+                          isLightHeader
+                            ? 'bg-[var(--dex-accent)]'
+                            : isDark
+                              ? 'bg-[var(--dex-accent)]'
+                              : 'bg-amber-200'
                         }`}
                       />
                     )}
@@ -1468,17 +1503,18 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   align="end"
                   className={`w-[min(560px,calc(100vw-1rem))] p-0 shadow-2xl ${
                     isDark
-                      ? '!text-white data-[glass-tone=light]:!text-white'
-                      : '!text-neutral-900 data-[glass-tone=dark]:!text-neutral-900'
+                      ? '!text-[var(--dex-dialog-text)] data-[glass-tone=light]:!text-[var(--dex-dialog-text)]'
+                      : '!text-[var(--dex-dialog-text)] data-[glass-tone=dark]:!text-[var(--dex-dialog-text)]'
                   }`}
                 >
-                  {/* 内层承担高对比底板与纵向滚动：防止浅色模式因贴近深红顶栏被玻璃自动翻为白字，同时保护外层 GlassPopup overflow:visible 红线与 0 玻璃嵌套 */}
+                  {/* 内层承担高对比底板与纵向滚动：防止浅色模式因贴近深顶栏被玻璃自动翻为白字，同时保护外层 GlassPopup overflow:visible 红线与 0 玻璃嵌套 */}
                   <div
-                    className={`dex-scroll flex max-h-[min(82vh,700px)] flex-col gap-3 overflow-y-auto rounded-[26px] border p-3.5 sm:p-4 ${
-                      isDark
-                        ? 'border-white/15 bg-slate-900/92 text-white'
-                        : 'border-black/10 bg-white/94 text-neutral-900'
-                    }`}
+                    className="dex-scroll flex max-h-[min(82vh,700px)] flex-col gap-3 overflow-y-auto rounded-[26px] border p-3.5 sm:p-4"
+                    style={{
+                      backgroundColor: 'var(--dex-dialog-surface)',
+                      borderColor: 'var(--dex-dialog-border)',
+                      color: 'var(--dex-dialog-text)',
+                    }}
                   >
                     <div className="flex items-center justify-between gap-2 px-0.5">
                       <div>
@@ -1551,20 +1587,12 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                               }
 
                               const cardSurfaceClass = active
-                                ? isDark
-                                  ? 'border-sky-300/70 bg-sky-400/20 text-white ring-1 ring-sky-300/35'
-                                  : 'border-red-500/55 bg-red-50/95 text-neutral-950 ring-1 ring-red-500/25'
-                                : isDark
-                                  ? 'border-white/12 bg-white/[0.07] text-white hover:border-white/25 hover:bg-white/[0.13]'
-                                  : 'border-black/[0.09] bg-neutral-50/95 text-neutral-900 hover:border-black/20 hover:bg-neutral-100'
+                                ? 'border-[var(--dex-accent-border)] bg-[var(--dex-accent-soft)] text-[var(--dex-dialog-text)] ring-1 ring-[var(--dex-accent-border)]'
+                                : 'border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] text-[var(--dex-dialog-text)] hover:border-[var(--dex-accent-border)]'
 
                               const badgeClass = active
-                                ? isDark
-                                  ? 'bg-sky-300/25 text-sky-100'
-                                  : 'bg-red-600/15 text-red-900'
-                                : isDark
-                                  ? 'bg-white/14 text-slate-100'
-                                  : 'bg-black/[0.07] text-neutral-700'
+                                ? 'bg-[var(--dex-accent-soft)] text-[var(--dex-accent-text)]'
+                                : 'bg-[var(--dex-dialog-subtle-bg)] text-[var(--dex-dialog-text-muted)]'
 
                               const descClass = isDark
                                 ? 'text-[11px] leading-snug text-slate-300'
@@ -1630,9 +1658,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                                             onClick={() => handleLauncherNavigate(sub.to)}
                                             className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] ${
                                               subActive
-                                                ? isDark
-                                                  ? 'border-sky-300/80 bg-sky-400/30 text-white'
-                                                  : 'border-red-500/60 bg-red-600 text-white'
+                                                ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                                                 : isDark
                                                   ? 'border-white/14 bg-white/10 text-slate-100 hover:bg-white/18'
                                                   : 'border-black/10 bg-white text-neutral-800 hover:bg-neutral-200/80'
@@ -1703,15 +1729,23 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
               <GlassButtonGroup
                 size="lg"
                 material="clear"
-                tint={0.24}
+                tint={isLightHeader ? 0.42 : 0.24}
                 aria-label="系统菜单与主题外观"
-                className="border-white/20 bg-white/15 text-white data-[glass-tone=dark]:text-white"
+                className={
+                  isLightHeader
+                    ? 'border-slate-900/14 bg-white/75 text-slate-900 data-[glass-tone=light]:text-slate-900'
+                    : 'border-white/20 bg-white/15 text-white data-[glass-tone=dark]:text-white'
+                }
               >
                 <GlassMenuTrigger asChild>
                   <GlassButtonGroupItem
-                    aria-label="打开系统菜单（离线图包与存档备份）"
-                    title="系统菜单：离线图包与缓存 / 存档备份"
-                    className="!w-8 !min-w-8 !px-0 text-white hover:bg-white/12 sm:!w-10 sm:!min-w-10"
+                    aria-label="打开系统菜单（外观与皮肤工坊、离线图包与存档备份）"
+                    title="系统菜单：外观与皮肤 / 离线图包 / 存档备份"
+                    className={`!w-8 !min-w-8 !px-0 sm:!w-10 sm:!min-w-10 ${
+                      isLightHeader
+                        ? 'text-slate-900 hover:bg-slate-900/6'
+                        : 'text-white hover:bg-white/12'
+                    }`}
                   >
                     <SlidersHorizontal />
                   </GlassButtonGroupItem>
@@ -1720,16 +1754,37 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 <GlassButtonGroupSeparator />
 
                 <GlassButtonGroupItem
-                  aria-label={isDark ? '切换到浅色经典红白机身' : '切换到夜间黑曜石机身'}
-                  title={isDark ? '切换到浅色经典红白机身' : '切换到夜间黑曜石机身'}
-                  className="!w-8 !min-w-8 !px-0 text-white hover:bg-white/12 sm:!w-10 sm:!min-w-10"
-                  onClick={() => toggleTheme()}
+                  aria-label={`切换到「${nextPolarityTarget.name}」（右键打开外观与皮肤工坊）`}
+                  title={`切换到「${nextPolarityTarget.name}」（右键打开外观与皮肤工坊）`}
+                  className={`!w-8 !min-w-8 !px-0 sm:!w-10 sm:!min-w-10 ${
+                    isLightHeader
+                      ? 'text-slate-900 hover:bg-slate-900/6'
+                      : 'text-white hover:bg-white/12'
+                  }`}
+                  onClick={(event) => handleQuickPolarityToggle(event.currentTarget)}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    setSkinGalleryOpen(true)
+                  }}
                 >
                   {isDark ? <Sun /> : <Moon />}
                 </GlassButtonGroupItem>
               </GlassButtonGroup>
 
-              <GlassMenuContent align="end" side="bottom" className="min-w-56">
+              <GlassMenuContent align="end" side="bottom" className="min-w-60">
+                <GlassMenuGroup>
+                  <GlassMenuLabel>外观与体验</GlassMenuLabel>
+                  <GlassMenuItem onSelect={() => setSkinGalleryOpen(true)}>
+                    <Palette />
+                    <span className="flex flex-1 items-center justify-between gap-2">
+                      <span>外观与皮肤工坊</span>
+                      <span className="rounded-full border border-current/20 bg-current/10 px-1.5 py-0.5 text-[10px] font-semibold">
+                        {skin.name}
+                      </span>
+                    </span>
+                  </GlassMenuItem>
+                </GlassMenuGroup>
+                <GlassMenuSeparator />
                 <GlassMenuGroup>
                   <GlassMenuLabel>系统与本地存储</GlassMenuLabel>
                   <GlassMenuItem onSelect={() => setCacheOpen(true)}>
@@ -1741,20 +1796,17 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                     <span>全站存档备份与恢复</span>
                   </GlassMenuItem>
                 </GlassMenuGroup>
-                <GlassMenuSeparator />
-                <GlassMenuItem onSelect={() => openNatureMatrix()}>
-                  <Grid3x3 />
-                  <span>性格与薄荷 5×5 矩阵</span>
-                </GlassMenuItem>
               </GlassMenuContent>
             </GlassMenu>
           </div>
         </header>
 
-        {/* 数据主屏幕：真实 DOM 细线网格底纹，供透明玻璃折射 */}
+        {/* 数据主屏幕：真实 DOM 细线网格底纹 + 详情页属性氛围柔焦层，供透明玻璃折射 */}
         <main className="dex-grid-surface relative flex flex-1 flex-col rounded-b-[26px] text-[var(--dex-text)]">
+          <div aria-hidden className="dex-detail-ambient-layer" />
+
           {/* 顶部装饰细凹槽线条（纯 DOM 色条，无伪元素/阴影依赖） */}
-          <div aria-hidden className="flex items-center justify-between px-4 pt-2 sm:px-6">
+          <div aria-hidden className="relative z-10 flex items-center justify-between px-4 pt-2 sm:px-6">
             <span className="h-1 w-16 rounded-full bg-black/10 dark:bg-white/10" />
             <span className="text-[10px] font-semibold tracking-[0.2em] text-[var(--dex-text-muted)] uppercase">
               NATIONAL POKÉDEX · GEN 1–9
@@ -1762,11 +1814,11 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             <span className="h-1 w-16 rounded-full bg-black/10 dark:bg-white/10" />
           </div>
 
-          <div className="mx-auto w-full max-w-[1380px] flex-1 px-3 py-4 sm:px-5 sm:py-5 lg:px-6">
+          <div className="relative z-10 mx-auto w-full max-w-[1380px] flex-1 px-3 py-4 sm:px-5 sm:py-5 lg:px-6">
             {children}
           </div>
 
-          <footer className="mt-auto border-t border-[var(--dex-border)] px-4 py-3 text-center text-xs text-[var(--dex-text-muted)] sm:px-6">
+          <footer className="relative z-10 mt-auto border-t border-[var(--dex-border)] px-4 py-3 text-center text-xs text-[var(--dex-text-muted)] sm:px-6">
             数据源自本地神奇宝贝百科离线归档（2026-09-27）· 支持离线图片包导入与在线按需缓存
           </footer>
         </main>
@@ -1798,7 +1850,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
 
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto py-1">
             {/* 区块 1：离线图片导入包 */}
-            <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
+            <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5 text-sm text-[var(--dex-dialog-text)]">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold">
                   <FolderArchive className="size-4 text-sky-600 dark:text-sky-400" />
@@ -1980,7 +2032,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             </section>
 
             {/* 区块 2：在线按需缓存 */}
-            <section className="flex flex-col gap-2 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
+            <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5 text-sm text-[var(--dex-dialog-text)]">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">在线按需缓存</span>
                 <span className="text-[11px] text-neutral-600 dark:text-slate-300">
@@ -2034,12 +2086,33 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
       {/* 全站存档一键备份与恢复受控弹窗 */}
       <BackupRestoreDialog open={backupOpen} onOpenChange={setBackupOpen} />
 
-      {/* 全应用唯一通知挂载点 */}
+      {/* 外观与皮肤工坊受控弹窗 */}
+      <SkinGalleryDialog
+        open={skinGalleryOpen}
+        onOpenChange={setSkinGalleryOpen}
+        onConfirmApplied={handleConfirmSkinFromGallery}
+      />
+
+      {/* 全应用唯一通知挂载点（支持精灵球收服动效自定义左侧图标） */}
       <GlassToaster
         title="图鉴通知"
         aria-label="图鉴通知"
+        optics={dialogOptics}
         labels={{ less: '收起', clear: '清空' }}
-      />
+      >
+        {(item) => {
+          const pokeballMeta = isPokeballToastMeta(item.data) ? item.data : null
+          return (
+            <GlassToast
+              icon={
+                pokeballMeta ? (
+                  <PokeballCatchBadge phase={pokeballMeta.phase} size={26} />
+                ) : undefined
+              }
+            />
+          )
+        }}
+      </GlassToaster>
     </div>
   )
 }

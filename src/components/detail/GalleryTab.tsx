@@ -12,7 +12,6 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAudioActivity } from '@/components/AudioControls'
 import { MediaImage } from '@/components/MediaImage'
-import { useTheme } from '@/hooks/useTheme'
 import { playPokemonCry, stopPokemonCry } from '@/lib/speech'
 import { getTypeStyle } from '@/lib/typeColors'
 import type { ImageVariant, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
@@ -50,7 +49,6 @@ const GALLERY_SLIDES: GallerySlide[] = [
 ]
 
 export function GalleryTab({ detail, activeForm }: GalleryTabProps) {
-  const { isDark } = useTheme()
   const activity = useAudioActivity()
 
   const activeTypes = activeForm.types?.length ? activeForm.types : detail.types ?? ['一般']
@@ -100,14 +98,13 @@ export function GalleryTab({ detail, activeForm }: GalleryTabProps) {
         <div
           className="rounded-3xl border border-[var(--dex-border)] px-2 py-5 sm:px-4"
           style={{
-            backgroundColor: isDark ? '#141923' : '#efeae4',
+            backgroundColor: 'var(--dex-stage-bg)',
             backgroundImage: [
               `radial-gradient(circle at 18% 24%, ${primaryStyle.softGlow} 0%, transparent 55%)`,
               `radial-gradient(circle at 82% 76%, ${secondaryStyle.softGlow} 0%, transparent 58%)`,
-              `linear-gradient(to right, ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(28,25,23,0.06)'} 1px, transparent 1px)`,
-              `linear-gradient(to bottom, ${isDark ? 'rgba(255,255,255,0.06)' : 'rgba(28,25,23,0.06)'} 1px, transparent 1px)`,
+              'var(--dex-pattern-image)',
             ].join(', '),
-            backgroundSize: '100% 100%, 100% 100%, 24px 24px, 24px 24px',
+            backgroundSize: '100% 100%, 100% 100%, var(--dex-pattern-size)',
           }}
         >
           <GlassCarousel

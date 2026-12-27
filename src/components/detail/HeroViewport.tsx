@@ -92,14 +92,13 @@ export function HeroViewport({
       aria-label="宝可梦主观测视窗"
       className="relative isolate flex flex-col gap-4 rounded-[26px] border border-[var(--dex-border)] p-4 sm:p-5"
       style={{
-        backgroundColor: isDark ? '#171c26' : '#f4efe9',
+        backgroundColor: 'var(--dex-stage-bg)',
         backgroundImage: [
           `radial-gradient(circle at 22% 18%, ${primaryStyle.softGlow} 0%, transparent 56%)`,
           `radial-gradient(circle at 82% 72%, ${secondaryStyle.softGlow} 0%, transparent 58%)`,
-          `linear-gradient(to right, ${isDark ? 'rgba(255,255,255,0.065)' : 'rgba(28,25,23,0.065)'} 1px, transparent 1px)`,
-          `linear-gradient(to bottom, ${isDark ? 'rgba(255,255,255,0.065)' : 'rgba(28,25,23,0.065)'} 1px, transparent 1px)`,
+          'var(--dex-pattern-image)',
         ].join(', '),
-        backgroundSize: '100% 100%, 100% 100%, 24px 24px, 24px 24px',
+        backgroundSize: '100% 100%, 100% 100%, var(--dex-pattern-size)',
       }}
     >
       {/* 顶部光学标记与显示模式切换 */}

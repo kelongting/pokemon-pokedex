@@ -2,38 +2,7 @@
 @source "./components/liquid-glass";
 @source "./components/liquid-glass-safe-controls.tsx";
 @import "./components/liquid-glass-base.css";
-
-:root {
-  --glass-surface: #f7f4f1;
-  --dex-chassis-bg: #c81e2d;
-  --dex-chassis-deep: #941120;
-  --dex-chassis-edge: #6f0b17;
-  --dex-screen-bg: #f7f4f1;
-  --dex-panel-bg: #ffffff;
-  --dex-panel-subtle: #efeae4;
-  --dex-border: #d9cfc4;
-  --dex-text: #1c1917;
-  --dex-text-muted: #57534e;
-  --dex-grid-line: rgba(28, 25, 23, 0.065);
-  --dex-accent: #dc2626;
-}
-
-:root.dark,
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --glass-surface: #14171f;
-  --dex-chassis-bg: #1b2230;
-  --dex-chassis-deep: #10151f;
-  --dex-chassis-edge: #0a0d14;
-  --dex-screen-bg: #14171f;
-  --dex-panel-bg: #1c212c;
-  --dex-panel-subtle: #232a38;
-  --dex-border: #2f384a;
-  --dex-text: #f3f4f6;
-  --dex-text-muted: #a8b0bf;
-  --dex-grid-line: rgba(243, 244, 246, 0.065);
-  --dex-accent: #ef4444;
-}
+@import "./styles/skins.css";
 
 html,
 body,
@@ -43,10 +12,15 @@ body,
 
 body {
   margin: 0;
-  background-color: var(--dex-chassis-deep);
+  background-color: var(--dex-page-backdrop, var(--dex-screen-bg));
   color: var(--dex-text);
   font-family: var(--font-sans);
   overflow-x: clip;
+}
+
+::selection {
+  background-color: var(--dex-selection-bg);
+  color: var(--dex-selection-text);
 }
 
 /* Electron 无边框标题栏拖拽区与防劫持 */
@@ -125,13 +99,11 @@ body {
   }
 }
 
-/* 图鉴数据屏真实细线网格（供 WebGL2 透明玻璃折射采样） */
+/* 图鉴数据屏真实微肌理与低频光学光场（供 WebGL2 透明玻璃折射采样，周期 >=36px） */
 .dex-grid-surface {
   background-color: var(--dex-screen-bg);
-  background-image:
-    linear-gradient(to right, var(--dex-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--dex-grid-line) 1px, transparent 1px);
-  background-size: 32px 32px;
+  background-image: var(--dex-screen-ambient, none), var(--dex-pattern-image);
+  background-size: var(--dex-screen-ambient-size, 100% 100%), var(--dex-pattern-size, 36px 36px);
 }
 
 .dex-table-scroll {
@@ -150,12 +122,12 @@ body {
 }
 
 .dex-scroll::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.35);
+  background: var(--dex-scrollbar-thumb, rgba(100, 116, 139, 0.35));
   border-radius: 9999px;
 }
 
 .dex-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.55);
+  background: var(--dex-scrollbar-thumb-hover, rgba(100, 116, 139, 0.55));
 }
 
 /* 防止 Chromium 切换浅/深色主题时 color-mix(currentcolor) 缓存导致玻璃搜索框占位文案与底色融合 */
@@ -285,17 +257,15 @@ body {
   overflow: hidden;
   background-image:
     radial-gradient(circle at 50% 48%, rgba(251, 191, 36, 0.14) 0%, rgba(245, 158, 11, 0.04) 44%, transparent 72%),
-    linear-gradient(to right, var(--dex-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--dex-grid-line) 1px, transparent 1px);
-  background-size: 100% 100%, 24px 24px, 24px 24px;
+    var(--dex-pattern-image);
+  background-size: 100% 100%, var(--dex-pattern-size, 36px 36px);
 }
 
 :root.dark .quiz-silhouette-stage,
 :root[data-theme='dark'] .quiz-silhouette-stage {
   background-image:
     radial-gradient(circle at 50% 48%, rgba(56, 189, 248, 0.14) 0%, rgba(14, 165, 233, 0.05) 46%, transparent 74%),
-    linear-gradient(to right, var(--dex-grid-line) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--dex-grid-line) 1px, transparent 1px);
+    var(--dex-pattern-image);
 }
 
 .quiz-silhouette-backlight {
@@ -334,16 +304,16 @@ body {
 .quiz-sonar-ring {
   pointer-events: none;
   border-radius: 9999px;
-  border: 2px solid rgba(220, 38, 38, 0.44);
-  box-shadow: 0 0 16px rgba(220, 38, 38, 0.18);
+  border: 2px solid color-mix(in srgb, var(--dex-accent) 48%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--dex-accent) 20%, transparent);
   animation: quiz-sonar-expand 1.95s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   will-change: scale, opacity;
 }
 
 :root.dark .quiz-sonar-ring,
 :root[data-theme='dark'] .quiz-sonar-ring {
-  border-color: rgba(56, 189, 248, 0.54);
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.24);
+  border-color: color-mix(in srgb, var(--dex-accent) 56%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--dex-accent) 26%, transparent);
 }
 
 .quiz-sonar-ring:nth-child(2) {
@@ -484,7 +454,239 @@ body {
   animation: quiz-shiny-sheen 2.8s ease-in-out infinite;
 }
 
+/* 6. 随机扫描：经典红白精灵球抖动-咔哒锁定-三星绽放收服动画 */
+@keyframes dex-pb-wobble {
+  0% {
+    transform: translateY(-2.5px) scale(0.92) rotate(0deg);
+  }
+  8% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  15% {
+    transform: translateX(-2.5px) rotate(-26deg);
+  }
+  23% {
+    transform: translateX(-1.5px) rotate(-18deg);
+  }
+  31% {
+    transform: translateX(0) rotate(0deg);
+  }
+  38% {
+    transform: translateX(0) rotate(0deg);
+  }
+  45% {
+    transform: translateX(2.5px) rotate(26deg);
+  }
+  53% {
+    transform: translateX(1.5px) rotate(18deg);
+  }
+  61% {
+    transform: translateX(0) rotate(0deg);
+  }
+  68% {
+    transform: translateX(0) rotate(0deg);
+  }
+  75% {
+    transform: translateX(-2.1px) rotate(-22deg);
+  }
+  83% {
+    transform: translateX(0) rotate(0deg);
+  }
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+}
+
+@keyframes dex-pb-led {
+  0%,
+  12%,
+  31%,
+  39%,
+  61%,
+  68%,
+  85%,
+  100% {
+    fill: #e2e8f0;
+    filter: none;
+  }
+  18%,
+  24%,
+  47%,
+  54%,
+  75%,
+  80% {
+    fill: #ff3b30;
+    filter: drop-shadow(0 0 3px rgba(255, 59, 48, 0.95));
+  }
+}
+
+@keyframes dex-pb-click {
+  0% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  28% {
+    transform: scale(0.84);
+    filter: brightness(0.76);
+  }
+  66% {
+    transform: scale(1.1);
+    filter: brightness(1.14) drop-shadow(0 0 5px rgba(251, 191, 36, 0.55));
+  }
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes dex-pb-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.65);
+  }
+}
+
+@keyframes dex-pb-sparkle-left {
+  0% {
+    opacity: 0;
+    transform: translate(0, 2px) scale(0.2) rotate(-20deg);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(-9px, -7px) scale(1.05) rotate(18deg);
+  }
+  75% {
+    opacity: 0.95;
+    transform: translate(-11px, -10px) scale(0.92) rotate(35deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-12px, -12px) scale(0.4) rotate(50deg);
+  }
+}
+
+@keyframes dex-pb-sparkle-mid {
+  0% {
+    opacity: 0;
+    transform: translate(0, 2px) scale(0.2) rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(0, -10px) scale(1.18) rotate(22deg);
+  }
+  74% {
+    opacity: 0.95;
+    transform: translate(0, -12px) scale(0.96) rotate(42deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(0, -14px) scale(0.45) rotate(60deg);
+  }
+}
+
+@keyframes dex-pb-sparkle-right {
+  0% {
+    opacity: 0;
+    transform: translate(0, 2px) scale(0.2) rotate(20deg);
+  }
+  32% {
+    opacity: 1;
+    transform: translate(9px, -7px) scale(1.05) rotate(-18deg);
+  }
+  76% {
+    opacity: 0.95;
+    transform: translate(11px, -10px) scale(0.92) rotate(-35deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(12px, -12px) scale(0.4) rotate(-50deg);
+  }
+}
+
+.dex-pb-catch-ball {
+  display: block;
+  transform-origin: 50% 86%;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:hover .dex-pb-catch-ball--idle,
+[data-slot='toast-action']:hover .dex-pb-catch-ball--idle {
+  transform: rotate(-16deg) scale(1.08);
+}
+
+.dex-pb-catch-ball--shaking {
+  animation: dex-pb-wobble 1.45s cubic-bezier(0.36, 0.07, 0.19, 0.97) forwards;
+  will-change: transform;
+}
+
+.dex-pb-catch-core--shaking {
+  animation: dex-pb-led 1.45s ease-in-out forwards;
+}
+
+.dex-pb-catch-ball--caught {
+  animation: dex-pb-click 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dex-pb-catch-core--caught {
+  filter: drop-shadow(0 0 2.5px rgba(251, 191, 36, 0.85));
+}
+
+.dex-pb-catch-ring {
+  pointer-events: none;
+  position: absolute;
+  inset: -1px;
+  border-radius: 9999px;
+  border: 2px solid rgba(251, 191, 36, 0.85);
+  animation: dex-pb-ring 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.dex-pb-sparkle {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
+  opacity: 0;
+  filter: drop-shadow(0 0 3px rgba(251, 191, 36, 0.85));
+}
+
+.dex-pb-sparkle-1 {
+  animation: dex-pb-sparkle-left 0.82s cubic-bezier(0.22, 1, 0.36, 1) 0.05s forwards;
+}
+
+.dex-pb-sparkle-2 {
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  margin-top: -5px;
+  animation: dex-pb-sparkle-mid 0.84s cubic-bezier(0.22, 1, 0.36, 1) 0s forwards;
+}
+
+.dex-pb-sparkle-3 {
+  animation: dex-pb-sparkle-right 0.82s cubic-bezier(0.22, 1, 0.36, 1) 0.1s forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .dex-pb-catch-ball--shaking,
+  .dex-pb-catch-core--shaking,
+  .dex-pb-catch-ball--caught,
+  .dex-pb-catch-ring,
+  .dex-pb-sparkle-1,
+  .dex-pb-sparkle-2,
+  .dex-pb-sparkle-3 {
+    animation: none;
+  }
+
+  .dex-pb-sparkle {
+    opacity: 0;
+  }
+
   .quiz-silhouette-backlight {
     animation: none;
     scale: 1;

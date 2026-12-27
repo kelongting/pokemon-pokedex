@@ -239,7 +239,7 @@ function resolveDefaultGen(
 
 export function MoveDialogProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
-  const { isDark } = useTheme()
+  const { isDark, dialogOptics } = useTheme()
   const { versionInfo } = useGameContext()
   const history = useSyncExternalStore(
     subscribeEncyclopediaHistory,
@@ -283,13 +283,6 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
 
   const pendingOptsRef = useRef<OpenMoveOptions | undefined>(undefined)
   const loadSeqRef = useRef(0)
-
-  const dialogOptics = useMemo(
-    () => ({
-      tintColor: isDark ? '#1a202c' : '#ffffff',
-    }),
-    [isDark],
-  )
 
   const ensureLearnsetsLoaded = useCallback(async () => {
     if (learnsetsData && indexMap) return { learnsets: learnsetsData, map: indexMap }
@@ -796,7 +789,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
           {/* 独立内部滚动区 */}
           <div className="dex-scroll flex min-h-0 max-h-[70vh] flex-col gap-3 overflow-y-auto pr-1">
             {loading ? (
-              <div className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-4 dark:border-white/12 dark:bg-white/[0.06]">
+              <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-4">
                 <div className="h-4 w-2/3 animate-pulse rounded bg-black/10 dark:bg-white/10" />
                 <div className="h-3.5 w-full animate-pulse rounded bg-black/5 dark:bg-white/5" />
                 <div className="h-3.5 w-5/6 animate-pulse rounded bg-black/5 dark:bg-white/5" />
@@ -818,7 +811,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
             ) : entry ? (
               <>
                 {/* 战斗硬参数仪表盘 */}
-                <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <TypeBadge type={String(entry.type || '一般')} size="md" />
                     <span
@@ -900,7 +893,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
 
                 {/* 打击面速览条（仅物理 / 特殊） */}
                 {attackMatchups && (
-                  <section className="flex flex-col gap-2 rounded-2xl border border-neutral-200/90 bg-white/85 px-3.5 py-2.5 dark:border-white/12 dark:bg-white/[0.06]">
+                  <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] px-3.5 py-2.5">
                     {attackMatchups.superEffective.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="lg-num w-14 shrink-0 text-[11px] font-bold text-orange-700 dark:text-orange-300">
@@ -965,7 +958,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
 
                 {/* 联动特性胶囊 */}
                 {entry.relatedAbilities?.length > 0 && (
-                  <section className="flex flex-col gap-2 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                  <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                     <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
                       <Sparkles className="size-3.5 text-sky-600 dark:text-sky-400" />
                       联动特性（{entry.relatedAbilities.length}）
@@ -987,7 +980,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
 
                 {/* 历代招式机 */}
                 {tmSectionModel.items.length > 0 && (
-                  <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                  <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
@@ -1092,7 +1085,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
 
                 {/* 历代变更 */}
                 {entry.changes?.length > 0 && (
-                  <section className="flex flex-col gap-2 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                  <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                     <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
                       <History className="size-3.5 text-amber-600 dark:text-amber-400" />
                       历代变更
@@ -1111,7 +1104,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
                 )}
 
                 {/* 深度决策版：全量习得名单 */}
-                <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
                       全量习得名单（
@@ -1183,7 +1176,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
                           }}
                           className={`cursor-pointer rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                             selectedGen === 'all'
-                              ? 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500'
+                              ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                               : 'border-neutral-300/90 bg-neutral-50 text-neutral-700 hover:border-red-400 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
                           }`}
                         >
@@ -1199,7 +1192,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
                             }}
                             className={`lg-num cursor-pointer rounded-full border px-2 py-0.5 text-[11px] font-medium ${
                               selectedGen === g
-                                ? 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500'
+                                ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                                 : 'border-neutral-300/90 bg-neutral-50 text-neutral-700 hover:border-red-400 dark:border-white/15 dark:bg-white/[0.06] dark:text-slate-200'
                             }`}
                           >

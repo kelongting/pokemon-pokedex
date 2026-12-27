@@ -501,7 +501,7 @@ export function EvolutionTab({
 
                         const cardClass = `group flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition-colors ${
                           isCurrent
-                            ? 'border-red-500 bg-red-50/70 dark:border-red-400 dark:bg-red-950/35'
+                            ? 'border-[var(--dex-accent)] bg-[var(--dex-accent-soft)]'
                             : padded || canSwitchLocalForm
                               ? 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] hover:border-sky-500'
                               : 'border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80'
@@ -592,7 +592,7 @@ export function EvolutionTab({
                                   {node.name}
                                 </span>
                                 {isCurrent && (
-                                  <span className="rounded-full bg-red-600 px-1.5 py-0 text-[10px] font-semibold text-white">
+                                  <span className="rounded-full bg-[var(--dex-accent)] px-1.5 py-0 text-[10px] font-semibold text-[var(--dex-accent-contrast)]">
                                     当前
                                   </span>
                                 )}
@@ -631,7 +631,10 @@ export function EvolutionTab({
                               </button>
                             ) : padded && !isCurrentSpecies ? (
                               <Link
-                                to={buildFormDetailUrl(padded, nodeForm.formKey)}
+                                to={(() => {
+                                  const baseUrl = buildFormDetailUrl(padded, nodeForm.formKey)
+                                  return `${baseUrl}${baseUrl.includes('?') ? '&' : '?'}tab=evolution`
+                                })()}
                                 state={location.state}
                                 className="flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
                               >

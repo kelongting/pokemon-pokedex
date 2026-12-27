@@ -35,7 +35,7 @@ export function QuizStatsDialog({
   initialMode,
   onClearStats,
 }: QuizStatsDialogProps) {
-  const { isDark } = useTheme()
+  const { isDark, dialogOptics } = useTheme()
   const [activeMode, setActiveMode] = useState<QuizMode>(initialMode)
   const [confirmClear, setConfirmClear] = useState(false)
 
@@ -45,13 +45,6 @@ export function QuizStatsDialog({
       setConfirmClear(false)
     }
   }, [open, initialMode])
-
-  const dialogOptics = useMemo(
-    () => ({
-      tintColor: isDark ? '#1a202c' : '#ffffff',
-    }),
-    [isDark],
-  )
 
   // 全模式聚合统计汇总
   const overview = useMemo(() => {
@@ -112,7 +105,7 @@ export function QuizStatsDialog({
         <div className="dex-scroll flex min-h-0 max-h-[66vh] flex-col gap-4 overflow-y-auto pr-1">
           {/* 顶部总览汇总 4 卡 */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            <div className="rounded-2xl border border-neutral-200/90 bg-white/85 p-3 dark:border-white/12 dark:bg-white/[0.06]">
+            <div className="rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3">
               <span className="text-[11px] font-medium text-neutral-500 dark:text-slate-400">
                 累计答题
               </span>
@@ -124,7 +117,7 @@ export function QuizStatsDialog({
               </span>
             </div>
 
-            <div className="rounded-2xl border border-neutral-200/90 bg-white/85 p-3 dark:border-white/12 dark:bg-white/[0.06]">
+            <div className="rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3">
               <span className="text-[11px] font-medium text-neutral-500 dark:text-slate-400">
                 总正确率
               </span>
@@ -136,7 +129,7 @@ export function QuizStatsDialog({
               </span>
             </div>
 
-            <div className="rounded-2xl border border-neutral-200/90 bg-white/85 p-3 dark:border-white/12 dark:bg-white/[0.06]">
+            <div className="rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3">
               <span className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-500 dark:text-slate-400">
                 <Award className="size-3 text-sky-500" />
                 一发入魂率
@@ -190,7 +183,7 @@ export function QuizStatsDialog({
             ].map((item) => (
               <div
                 key={item.key}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-neutral-200/90 bg-white/85 px-4 py-3 dark:border-white/12 dark:bg-white/[0.06]"
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] px-4 py-3"
               >
                 <div>
                   <div className="text-sm font-bold text-neutral-900 dark:text-white">

@@ -5,12 +5,14 @@ import {
   ArrowDown,
   ArrowUp,
   Backpack,
+  Check,
   Crosshair,
   Grid3x3,
   Leaf,
   Shield,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Swords,
   Trophy,
 } from 'lucide-react'
@@ -25,6 +27,7 @@ import {
   useNatureDialog,
 } from '@/components/NatureMatrixDialog'
 import { TypeBadge } from '@/components/TypeBadge'
+import { useTheme } from '@/hooks/useTheme'
 import {
   COMMON_NATURE_PRESETS,
   DEFAULT_NATURE_NAME,
@@ -41,6 +44,7 @@ import {
   loadNaturesDataset,
   type NaturesDataset,
 } from '@/lib/natures'
+import { recommendNaturesForDetail } from '@/lib/natureRecommender'
 import { ALL_TYPES, getEffectivenessStyle } from '@/lib/typeColors'
 import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
@@ -158,6 +162,7 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
     effSets,
   ])
 
+  const { skin } = useTheme()
   const { openNatureMatrix } = useNatureDialog()
   const { openItem } = useItemDialog()
   const hasNatureProvider = useHasNatureDialogProvider()
@@ -206,14 +211,32 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
     [activeNature, naturesDataset],
   )
 
-  const natureSelectOptions = useMemo(
-    () =>
-      naturesDataset.natures.map((n) => ({
-        value: n.nameZh,
-        label: `${n.nameZh}（${formatNatureShortTag(n)}）`,
-      })),
-    [naturesDataset],
+  const recommendationPlan = useMemo(
+    () => recommendNaturesForDetail(detail, activeForm, activeStats),
+    [detail, activeForm, activeStats],
   )
+
+  const recommendedOptions = useMemo(
+    () =>
+      recommendationPlan.recommendations.map((rec) => {
+        const entry = getNatureByName(rec.natureName, naturesDataset)
+        const shortTag = entry ? formatNatureShortTag(entry) : ''
+        return {
+          ...rec,
+          shortTag,
+          value: rec.natureName,
+          label: `${rec.isPrimary ? '★ ' : ''}${rec.natureName}（${shortTag}）· ${rec.roleTag}`,
+        }
+      }),
+    [recommendationPlan, naturesDataset],
+  )
+
+  const matchedRecommendation = useMemo(
+    () => recommendedOptions.find((rec) => rec.natureName === activeNature.nameZh) ?? null,
+    [recommendedOptions, activeNature.nameZh],
+  )
+  const primaryRecommendation = recommendedOptions[0] ?? null
+  const activeRecSummary = matchedRecommendation ?? primaryRecommendation
 
   const handleOpenNatureMatrix = () => {
     if (hasNatureProvider) {
@@ -441,15 +464,67 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
               </div>
             </div>
 
-            <GlassSelect
-              label="全部 25 种性格"
-              value={activeNature.nameZh}
-              onValueChange={(val) => {
-                if (val !== null) setSelectedNatureName(val)
-              }}
-              options={natureSelectOptions}
-              className="w-full shrink-0 lg:w-64"
-            />
+            {primaryRecommendation && (
+              <div className="flex w-full shrink-0 flex-col gap-1.5 lg:w-72">
+                {recommendedOptions.length === 1 ? (
+                  <div className="flex flex-col gap-2">
+                    <div className="flex items-center justify-between gap-2 text-sm font-medium text-neutral-900 dark:text-white">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Sparkles className="size-3.5 text-amber-500 dark:text-amber-400" />
+                        <span>推荐性格</span>
+                      </span>
+                      <span className="rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 px-2 py-0.5 text-[10px] font-medium text-[var(--dex-text-muted)]">
+                        {recommendationPlan.archetype}
+                      </span>
+                    </div>
+                    <GlassButton
+                      size="lg"
+                      material="clear"
+                      icon={matchedRecommendation ? <Check /> : <Sparkles />}
+                      iconPosition="start"
+                      onClick={() => setSelectedNatureName(primaryRecommendation.natureName)}
+                      aria-pressed={Boolean(matchedRecommendation)}
+                      title={primaryRecommendation.reason}
+                      className="w-full justify-center"
+                    >
+                      {primaryRecommendation.natureName}（{primaryRecommendation.shortTag}）
+                    </GlassButton>
+                  </div>
+                ) : (
+                  <GlassSelect
+                    label={
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Sparkles className="size-3.5 text-amber-500 dark:text-amber-400" />
+                          <span>推荐性格</span>
+                        </span>
+                        <span className="rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 px-2 py-0.5 text-[10px] font-medium text-[var(--dex-text-muted)]">
+                          {recommendationPlan.archetype} · {recommendedOptions.length} 选
+                        </span>
+                      </span>
+                    }
+                    value={matchedRecommendation ? matchedRecommendation.value : null}
+                    placeholder={`推荐：${primaryRecommendation.natureName}（${primaryRecommendation.shortTag}）`}
+                    onValueChange={(val) => {
+                      if (val !== null) setSelectedNatureName(val)
+                    }}
+                    options={recommendedOptions.map((rec) => ({
+                      value: rec.value,
+                      label: rec.label,
+                    }))}
+                    className="w-full"
+                  />
+                )}
+                {activeRecSummary && (
+                  <p
+                    className="truncate px-1 text-[11px] text-[var(--dex-text-muted)]"
+                    title={activeRecSummary.reason}
+                  >
+                    {activeRecSummary.reason}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* 一行精炼提示：对应薄荷 + 混乱树果预警 */}
@@ -495,7 +570,7 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
           <div className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40 p-3">
             <div aria-hidden="true" className="relative z-10 flex items-center justify-between gap-2 px-1">
               <span className="text-xs font-semibold text-[var(--dex-text)]">等级 (Lv.)</span>
-              <span className="lg-num inline-flex items-center gap-0.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-700 dark:border-red-800 dark:bg-red-950/70 dark:text-red-200">
+              <span className="lg-num inline-flex items-center gap-0.5 rounded-full border border-[var(--dex-accent-border)] bg-[var(--dex-accent-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--dex-accent-text)]">
                 Lv.<GlassCounter value={level} follow />
               </span>
             </div>
@@ -508,7 +583,7 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
                 step={1}
                 value={level}
                 onChange={setLevel}
-                color="#dc2626"
+                color={skin.accentHex}
                 showValue={false}
               />
             </div>

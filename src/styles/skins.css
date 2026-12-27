@@ -1,0 +1,439 @@
+/* ============================================================================
+ * 宝可梦液态玻璃图鉴 · 6 款高定专属皮肤语义 Token 与纯 CSS/SVG 光学微肌理
+ *
+ * 设计铁律：
+ * 1. 绝不在 :root 全局设置 --glass-tint（防止浅画布+深顶栏把顶栏透明玻璃染白反色）；
+ *    仅在 <main> 数据区按需微调，并在 <header> 显式重置 --glass-tint: initial。
+ * 2. 浅色皮肤画布相对亮度硬锁 L >= 0.86，深色皮肤硬锁 L <= 0.14，远离 0.5 中灰死区。
+ * 3. 所有微肌理平铺周期严格 >= 36px（避免 dom-snapshot >400 块自动跳过限制），
+ *    严禁 background-attachment: fixed、filter: blur()、mix-blend-mode 与位图壁纸。
+ * ============================================================================ */
+
+:root {
+  --glass-surface: #f7f4f1;
+  --dex-page-backdrop: #f5f1ec;
+  --dex-chassis-bg: #c81e2d;
+  --dex-chassis-deep: #941120;
+  --dex-chassis-edge: #6f0b17;
+
+  --dex-header-surface: #c81e2d;
+  --dex-header-bg: linear-gradient(135deg, #e0283b 0%, #c41c2c 54%, #9c1220 100%);
+  --dex-header-trim: rgba(255, 232, 235, 0.34);
+  --dex-header-text: #ffffff;
+  --dex-header-text-muted: rgba(255, 255, 255, 0.82);
+  --dex-header-subtitle: rgba(254, 243, 199, 0.96);
+
+  --dex-screen-bg: #f7f4f1;
+  --dex-panel-bg: #ffffff;
+  --dex-panel-subtle: #efeae4;
+  --dex-stage-bg: #f4efe9;
+  --dex-scrubber-bg: #faf8f5;
+  --dex-border: #d9cfc4;
+  --dex-text: #1c1917;
+  --dex-text-muted: #57534e;
+  --dex-grid-line: rgba(28, 25, 23, 0.06);
+
+  --dex-dialog-surface: #fcfaf7;
+  --dex-dialog-card-bg: rgba(255, 255, 255, 0.9);
+  --dex-dialog-subtle-bg: rgba(239, 234, 228, 0.72);
+  --dex-dialog-border: rgba(28, 25, 23, 0.12);
+  --dex-dialog-text: #1c1917;
+  --dex-dialog-text-muted: #57534e;
+
+  --dex-accent: #c81e2d;
+  --dex-accent-contrast: #ffffff;
+  --dex-accent-soft: rgba(200, 30, 45, 0.11);
+  --dex-accent-border: rgba(200, 30, 45, 0.36);
+  --dex-accent-text: #b91c1c;
+  --dex-type-glow-opacity: 0.22;
+
+  --dex-scrollbar-thumb: rgba(100, 116, 139, 0.34);
+  --dex-scrollbar-thumb-hover: rgba(100, 116, 139, 0.56);
+  --dex-selection-bg: rgba(200, 30, 45, 0.18);
+  --dex-selection-text: #1c1917;
+
+  --dex-screen-ambient:
+    radial-gradient(640px 300px at 8% 0%, rgba(200, 30, 45, 0.045) 0%, transparent 72%),
+    radial-gradient(560px 280px at 92% 0%, rgba(245, 158, 11, 0.04) 0%, transparent 74%);
+  --dex-screen-ambient-size: 100% 100%, 100% 100%;
+  --dex-pattern-image:
+    linear-gradient(to right, var(--dex-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--dex-grid-line) 1px, transparent 1px);
+  --dex-pattern-size: 36px 36px, 36px 36px;
+}
+
+/* 顶栏显式解除任何祖先 --glass-tint，确保 3 块 48px 透明玻璃只读顶栏自身亮度 */
+header.dex-header-surface {
+  --glass-tint: initial;
+}
+
+/* ============================================================================
+ * 1. 初代赤瓷（kanto-heritage · Light · 默认浅）
+ * ============================================================================ */
+:root[data-skin='kanto-heritage'] {
+  color-scheme: light;
+  --glass-surface: #f7f4f1;
+  --dex-page-backdrop: #f5f1ec;
+  --dex-chassis-bg: #c41c2c;
+  --dex-chassis-deep: #941120;
+  --dex-chassis-edge: #6f0b17;
+
+  --dex-header-surface: #c01a28;
+  --dex-header-bg: linear-gradient(135deg, #dd2438 0%, #bf1a29 52%, #97111e 100%);
+  --dex-header-trim: rgba(255, 228, 230, 0.34);
+  --dex-header-text: #ffffff;
+  --dex-header-text-muted: rgba(255, 255, 255, 0.84);
+  --dex-header-subtitle: rgba(254, 243, 199, 0.96);
+
+  --dex-screen-bg: #f7f4f1;
+  --dex-panel-bg: #ffffff;
+  --dex-panel-subtle: #efeae4;
+  --dex-stage-bg: #f4efe9;
+  --dex-scrubber-bg: #faf8f5;
+  --dex-border: #d9cfc4;
+  --dex-text: #1c1917;
+  --dex-text-muted: #57534e;
+  --dex-grid-line: rgba(28, 25, 23, 0.058);
+
+  --dex-dialog-surface: #fcfaf7;
+  --dex-dialog-card-bg: rgba(255, 255, 255, 0.9);
+  --dex-dialog-subtle-bg: rgba(239, 234, 228, 0.76);
+  --dex-dialog-border: rgba(28, 25, 23, 0.12);
+  --dex-dialog-text: #1c1917;
+  --dex-dialog-text-muted: #57534e;
+
+  --dex-accent: #c81e2d;
+  --dex-accent-contrast: #ffffff;
+  --dex-accent-soft: rgba(200, 30, 45, 0.1);
+  --dex-accent-border: rgba(200, 30, 45, 0.35);
+  --dex-accent-text: #b91c1c;
+  --dex-type-glow-opacity: 0.22;
+
+  --dex-scrollbar-thumb: rgba(112, 98, 88, 0.32);
+  --dex-scrollbar-thumb-hover: rgba(112, 98, 88, 0.54);
+  --dex-selection-bg: rgba(200, 30, 45, 0.18);
+  --dex-selection-text: #1c1917;
+
+  --dex-screen-ambient:
+    radial-gradient(640px 280px at 8% 0%, rgba(200, 30, 45, 0.048) 0%, transparent 72%),
+    radial-gradient(560px 280px at 92% 0%, rgba(217, 119, 6, 0.036) 0%, transparent 74%);
+  --dex-screen-ambient-size: 100% 100%, 100% 100%;
+  --dex-pattern-image:
+    linear-gradient(to right, var(--dex-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--dex-grid-line) 1px, transparent 1px);
+  --dex-pattern-size: 36px 36px, 36px 36px;
+}
+
+/* ============================================================================
+ * 2. 黑曜夜航（obsidian-night · Dark · 默认深）
+ * ============================================================================ */
+:root.dark,
+:root[data-theme='dark'],
+:root[data-skin='obsidian-night'] {
+  color-scheme: dark;
+  --glass-surface: #14171f;
+  --dex-page-backdrop: #10151f;
+  --dex-chassis-bg: #1b2230;
+  --dex-chassis-deep: #0d111a;
+  --dex-chassis-edge: #080b12;
+
+  --dex-header-surface: #1a2130;
+  --dex-header-bg: linear-gradient(135deg, #242e42 0%, #1a2231 54%, #121723 100%);
+  --dex-header-trim: rgba(148, 163, 184, 0.24);
+  --dex-header-text: #f8fafc;
+  --dex-header-text-muted: rgba(226, 232, 240, 0.78);
+  --dex-header-subtitle: rgba(186, 230, 253, 0.94);
+
+  --dex-screen-bg: #14171f;
+  --dex-panel-bg: #1c212c;
+  --dex-panel-subtle: #232a38;
+  --dex-stage-bg: #171c26;
+  --dex-scrubber-bg: #202634;
+  --dex-border: #2f384a;
+  --dex-text: #f3f4f6;
+  --dex-text-muted: #a8b0bf;
+  --dex-grid-line: rgba(243, 244, 246, 0.055);
+
+  --dex-dialog-surface: #1a202c;
+  --dex-dialog-card-bg: rgba(255, 255, 255, 0.055);
+  --dex-dialog-subtle-bg: rgba(255, 255, 255, 0.038);
+  --dex-dialog-border: rgba(255, 255, 255, 0.12);
+  --dex-dialog-text: #f3f4f6;
+  --dex-dialog-text-muted: #b0bac9;
+
+  --dex-accent: #38bdf8;
+  --dex-accent-contrast: #082032;
+  --dex-accent-soft: rgba(56, 189, 248, 0.16);
+  --dex-accent-border: rgba(56, 189, 248, 0.42);
+  --dex-accent-text: #7dd3fc;
+  --dex-type-glow-opacity: 0.24;
+
+  --dex-scrollbar-thumb: rgba(148, 163, 184, 0.3);
+  --dex-scrollbar-thumb-hover: rgba(148, 163, 184, 0.52);
+  --dex-selection-bg: rgba(56, 189, 248, 0.28);
+  --dex-selection-text: #f8fafc;
+
+  --dex-screen-ambient:
+    radial-gradient(640px 300px at 14% 0%, rgba(56, 189, 248, 0.065) 0%, transparent 72%),
+    radial-gradient(560px 260px at 88% 0%, rgba(148, 163, 184, 0.055) 0%, transparent 72%);
+  --dex-screen-ambient-size: 100% 100%, 100% 100%;
+  --dex-pattern-image:
+    linear-gradient(to right, var(--dex-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--dex-grid-line) 1px, transparent 1px);
+  --dex-pattern-size: 36px 36px, 36px 36px;
+}
+
+/* ============================================================================
+ * 3. 纪念白瓷（premier-porcelain · Light · 全系唯一浅银珠光顶栏）
+ * ============================================================================ */
+:root[data-skin='premier-porcelain'] {
+  color-scheme: light;
+  --glass-surface: #f4f6f9;
+  --dex-page-backdrop: #eef1f6;
+  --dex-chassis-bg: #e5eaf1;
+  --dex-chassis-deep: #dce2eb;
+  --dex-chassis-edge: #c4cdd9;
+
+  --dex-header-surface: #e8edf4;
+  --dex-header-bg: linear-gradient(135deg, #f5f7fb 0%, #eaf0f6 56%, #dfe6f0 100%);
+  --dex-header-trim: #d62839;
+  --dex-header-text: #141923;
+  --dex-header-text-muted: #4b5565;
+  --dex-header-subtitle: #b91c2c;
+
+  --dex-screen-bg: #f4f6f9;
+  --dex-panel-bg: #fcfdff;
+  --dex-panel-subtle: #ebeff5;
+  --dex-stage-bg: #eef2f7;
+  --dex-scrubber-bg: #eef2f6;
+  --dex-border: #d2dae5;
+  --dex-text: #141923;
+  --dex-text-muted: #525f73;
+  --dex-grid-line: rgba(30, 41, 59, 0.052);
+
+  --dex-dialog-surface: #fafbfd;
+  --dex-dialog-card-bg: rgba(255, 255, 255, 0.94);
+  --dex-dialog-subtle-bg: rgba(235, 239, 245, 0.8);
+  --dex-dialog-border: rgba(20, 25, 35, 0.11);
+  --dex-dialog-text: #141923;
+  --dex-dialog-text-muted: #525f73;
+
+  --dex-accent: #d62839;
+  --dex-accent-contrast: #ffffff;
+  --dex-accent-soft: rgba(214, 40, 57, 0.09);
+  --dex-accent-border: rgba(214, 40, 57, 0.34);
+  --dex-accent-text: #b91c2c;
+  --dex-type-glow-opacity: 0.2;
+
+  --dex-scrollbar-thumb: rgba(100, 116, 139, 0.3);
+  --dex-scrollbar-thumb-hover: rgba(71, 85, 105, 0.52);
+  --dex-selection-bg: rgba(214, 40, 57, 0.16);
+  --dex-selection-text: #141923;
+
+  --dex-screen-ambient:
+    radial-gradient(640px 260px at 50% 0%, rgba(148, 163, 184, 0.07) 0%, transparent 74%),
+    radial-gradient(480px 240px at 94% 4%, rgba(214, 40, 57, 0.03) 0%, transparent 76%);
+  --dex-screen-ambient-size: 100% 100%, 100% 100%;
+  --dex-pattern-image:
+    linear-gradient(to right, var(--dex-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--dex-grid-line) 1px, transparent 1px);
+  --dex-pattern-size: 40px 40px, 40px 40px;
+}
+
+/* ============================================================================
+ * 4. 洗翠古卷（hisui-washi · Light · 墨松青漆器 + 洁净宣纸白）
+ * ============================================================================ */
+:root[data-skin='hisui-washi'] {
+  color-scheme: light;
+  --glass-surface: #f8f5ee;
+  --dex-page-backdrop: #f3efe6;
+  --dex-chassis-bg: #203d3b;
+  --dex-chassis-deep: #162928;
+  --dex-chassis-edge: #0f1e1d;
+
+  --dex-header-surface: #1a3332;
+  --dex-header-bg: linear-gradient(135deg, #254845 0%, #1a3332 54%, #122423 100%);
+  --dex-header-trim: #b5945b;
+  --dex-header-text: #f7f3ea;
+  --dex-header-text-muted: rgba(242, 234, 218, 0.8);
+  --dex-header-subtitle: rgba(235, 207, 152, 0.96);
+
+  --dex-screen-bg: #f8f5ee;
+  --dex-panel-bg: #fffdf8;
+  --dex-panel-subtle: #efe9dc;
+  --dex-stage-bg: #f3eee3;
+  --dex-scrubber-bg: #f2ede2;
+  --dex-border: #d8cfc0;
+  --dex-text: #211d18;
+  --dex-text-muted: #5d554a;
+  --dex-grid-line: rgba(42, 36, 26, 0.052);
+
+  --dex-dialog-surface: #fcfaf4;
+  --dex-dialog-card-bg: rgba(255, 253, 248, 0.92);
+  --dex-dialog-subtle-bg: rgba(239, 233, 220, 0.78);
+  --dex-dialog-border: rgba(42, 36, 26, 0.13);
+  --dex-dialog-text: #211d18;
+  --dex-dialog-text-muted: #5d554a;
+
+  --dex-accent: #b93b2a;
+  --dex-accent-contrast: #fffaf5;
+  --dex-accent-soft: rgba(185, 59, 42, 0.11);
+  --dex-accent-border: rgba(185, 59, 42, 0.36);
+  --dex-accent-text: #9f2d1e;
+  --dex-type-glow-opacity: 0.2;
+
+  --dex-scrollbar-thumb: rgba(102, 92, 74, 0.32);
+  --dex-scrollbar-thumb-hover: rgba(102, 92, 74, 0.54);
+  --dex-selection-bg: rgba(185, 59, 42, 0.18);
+  --dex-selection-text: #211d18;
+
+  /* 48×48 无缝和纸菱纹 + 柔和宣纸短纤维丝（零叠线，纯矢量内联 SVG） */
+  --dex-screen-ambient:
+    radial-gradient(660px 300px at 10% 0%, rgba(37, 72, 69, 0.055) 0%, transparent 72%),
+    radial-gradient(560px 280px at 90% 0%, rgba(181, 148, 91, 0.058) 0%, transparent 74%);
+  --dex-screen-ambient-size: 100% 100%, 100% 100%;
+  --dex-pattern-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 48 48' fill='none'%3E%3Cpath d='M24 0L48 24L24 48L0 24Z' stroke='%232a241a' stroke-opacity='0.072' stroke-width='0.8'/%3E%3Cpath d='M6 10Q13 8 19 13M31 29Q37 26 43 32M10 38Q16 41 21 36' stroke='%236c5d45' stroke-opacity='0.068' stroke-width='0.85' stroke-linecap='round'/%3E%3C/svg%3E");
+  --dex-pattern-size: 48px 48px;
+}
+
+/* ============================================================================
+ * 5. 星晶第零（terastal-prism · Dark · WebGL2 光学折射王牌）
+ * ============================================================================ */
+:root[data-skin='terastal-prism'] {
+  color-scheme: dark;
+  --glass-surface: #0f131d;
+  --dex-page-backdrop: #0b0e17;
+  --dex-chassis-bg: #14192a;
+  --dex-chassis-deep: #090b14;
+  --dex-chassis-edge: #1e2a45;
+
+  --dex-header-surface: #131829;
+  --dex-header-bg: linear-gradient(125deg, #1b2744 0%, #13192b 48%, #21183a 100%);
+  --dex-header-trim: #48c6e0;
+  --dex-header-text: #f3f7ff;
+  --dex-header-text-muted: rgba(212, 226, 250, 0.78);
+  --dex-header-subtitle: rgba(165, 243, 252, 0.94);
+
+  --dex-screen-bg: #0f131d;
+  --dex-panel-bg: #161b29;
+  --dex-panel-subtle: #1e2538;
+  --dex-stage-bg: #121725;
+  --dex-scrubber-bg: #1b2133;
+  --dex-border: #2a344d;
+  --dex-text: #f1f5ff;
+  --dex-text-muted: #a7b4cc;
+  --dex-grid-line: rgba(148, 210, 255, 0.068);
+
+  --dex-dialog-surface: #151b2b;
+  --dex-dialog-card-bg: rgba(255, 255, 255, 0.052);
+  --dex-dialog-subtle-bg: rgba(255, 255, 255, 0.036);
+  --dex-dialog-border: rgba(148, 210, 255, 0.16);
+  --dex-dialog-text: #f1f5ff;
+  --dex-dialog-text-muted: #abb9d1;
+
+  --dex-accent: #22d3ee;
+  --dex-accent-contrast: #06212c;
+  --dex-accent-soft: rgba(34, 211, 238, 0.15);
+  --dex-accent-border: rgba(34, 211, 238, 0.42);
+  --dex-accent-text: #67e8f9;
+  --dex-type-glow-opacity: 0.2;
+
+  --dex-scrollbar-thumb: rgba(125, 211, 252, 0.28);
+  --dex-scrollbar-thumb-hover: rgba(125, 211, 252, 0.5);
+  --dex-selection-bg: rgba(34, 211, 238, 0.26);
+  --dex-selection-text: #f8fafc;
+
+  /* 边角三极克制棱镜光（单点透明 <= 9%）+ 真·无缝正六边形蜂窝晶格 48×84px SVG */
+  --dex-screen-ambient:
+    radial-gradient(620px 300px at 8% 0%, rgba(34, 211, 238, 0.088) 0%, transparent 72%),
+    radial-gradient(560px 280px at 92% 2%, rgba(167, 139, 250, 0.082) 0%, transparent 74%),
+    radial-gradient(480px 240px at 50% 100%, rgba(244, 114, 182, 0.048) 0%, transparent 76%);
+  --dex-screen-ambient-size: 100% 100%, 100% 100%, 100% 100%;
+  --dex-pattern-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='84' viewBox='0 0 48 84' fill='none'%3E%3Cpath d='M24 0L48 14M24 0L0 14V42L24 56L48 42M24 56V84' stroke='%2393d5ff' stroke-opacity='0.105' stroke-width='0.9'/%3E%3Cpath d='M24 0V28L48 42M24 28L0 42' stroke='%23c4b5fd' stroke-opacity='0.042' stroke-width='0.6'/%3E%3Ccircle cx='24' cy='56' r='1.1' fill='%2367e8f9' fill-opacity='0.18'/%3E%3C/svg%3E");
+  --dex-pattern-size: 48px 84px;
+}
+
+/* ============================================================================
+ * 6. 豪华鎏金（luxury-obsidian · Dark · 曜石黑漆与克制拉丝香槟金）
+ * ============================================================================ */
+:root[data-skin='luxury-obsidian'] {
+  color-scheme: dark;
+  --glass-surface: #141312;
+  --dex-page-backdrop: #0d0c0b;
+  --dex-chassis-bg: #1c1916;
+  --dex-chassis-deep: #0a0908;
+  --dex-chassis-edge: #3e3426;
+
+  --dex-header-surface: #191614;
+  --dex-header-bg: linear-gradient(135deg, #29241f 0%, #191614 52%, #110f0d 100%);
+  --dex-header-trim: #c9a96e;
+  --dex-header-text: #f7f3eb;
+  --dex-header-text-muted: rgba(232, 223, 206, 0.78);
+  --dex-header-subtitle: rgba(226, 201, 148, 0.96);
+
+  --dex-screen-bg: #141312;
+  --dex-panel-bg: #1c1a17;
+  --dex-panel-subtle: #25221e;
+  --dex-stage-bg: #171513;
+  --dex-scrubber-bg: #22201d;
+  --dex-border: #3a332a;
+  --dex-text: #f5f1e8;
+  --dex-text-muted: #b5aa98;
+  --dex-grid-line: rgba(201, 169, 110, 0.058);
+
+  --dex-dialog-surface: #1c1a18;
+  --dex-dialog-card-bg: rgba(255, 248, 232, 0.048);
+  --dex-dialog-subtle-bg: rgba(255, 248, 232, 0.032);
+  --dex-dialog-border: rgba(201, 169, 110, 0.22);
+  --dex-dialog-text: #f5f1e8;
+  --dex-dialog-text-muted: #bfb39f;
+
+  --dex-accent: #c9a96e;
+  --dex-accent-contrast: #171410;
+  --dex-accent-soft: rgba(201, 169, 110, 0.16);
+  --dex-accent-border: rgba(201, 169, 110, 0.46);
+  --dex-accent-text: #dfc38d;
+  --dex-type-glow-opacity: 0.2;
+
+  --dex-scrollbar-thumb: rgba(201, 169, 110, 0.3);
+  --dex-scrollbar-thumb-hover: rgba(201, 169, 110, 0.52);
+  --dex-selection-bg: rgba(201, 169, 110, 0.28);
+  --dex-selection-text: #faf6ee;
+
+  /* 40×40 香槟金星点精密格（纯矢量内联 SVG） */
+  --dex-screen-ambient:
+    radial-gradient(640px 280px at 14% 0%, rgba(201, 169, 110, 0.072) 0%, transparent 72%),
+    radial-gradient(500px 240px at 90% 0%, rgba(168, 42, 52, 0.045) 0%, transparent 76%);
+  --dex-screen-ambient-size: 100% 100%, 100% 100%;
+  --dex-pattern-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40' fill='none'%3E%3Ccircle cx='20' cy='20' r='1.1' fill='%23c9a96e' fill-opacity='0.24'/%3E%3Cpath d='M0 20H40M20 0V40' stroke='%23c9a96e' stroke-opacity='0.058' stroke-width='0.7'/%3E%3C/svg%3E");
+  --dex-pattern-size: 40px 40px;
+}
+
+/* ============================================================================
+ * 详情页属性氛围联动光幕（纯 DOM 双极柔焦渐变，零 filter/blend，默认隐藏）
+ * ============================================================================ */
+.dex-detail-ambient-layer {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  background-image:
+    radial-gradient(720px 360px at 12% 0%, var(--dex-detail-primary-glow, transparent) 0%, transparent 72%),
+    radial-gradient(680px 360px at 88% 0%, var(--dex-detail-secondary-glow, transparent) 0%, transparent 74%);
+  transition: opacity 600ms ease;
+}
+
+html[data-detail-ambient='soft'][data-detail-ambient-active='true'] .dex-detail-ambient-layer {
+  opacity: 0.72;
+}
+
+html.dark[data-detail-ambient='soft'][data-detail-ambient-active='true'] .dex-detail-ambient-layer {
+  opacity: 0.62;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dex-detail-ambient-layer {
+    transition: none;
+  }
+}

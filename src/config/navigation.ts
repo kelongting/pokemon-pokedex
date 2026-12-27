@@ -7,6 +7,7 @@ export type NavActionId =
   | 'open-nature-matrix'
   | 'open-backup-restore'
   | 'open-media-cache'
+  | 'open-skin-gallery'
 
 export type NavIconKey =
   | 'book-open'
@@ -30,6 +31,7 @@ export type NavIconKey =
   | 'disc'
   | 'box'
   | 'calculator'
+  | 'palette'
 
 export interface NavSubLink {
   id: string
@@ -587,6 +589,44 @@ export const NAV_COMMAND_ITEMS: readonly NavCommandEntry[] = [
     actionId: 'open-media-cache',
     keywords: ['离线图包', '图片包', '图包', '缓存', '清理缓存', 'zip', 'cache', 'media'],
     pinyinHints: ['tb', 'lxtb', 'hc', 'huancun', 'tubao', 'lixiantubao'],
+  },
+  {
+    id: 'skin-gallery',
+    label: '外观与皮肤工坊',
+    description: '切换初代赤瓷、黑曜夜航、纪念白瓷、洗翠古卷、星晶第零与豪华鎏金皮肤',
+    groupLabel: '系统与存储',
+    icon: 'palette',
+    actionId: 'open-skin-gallery',
+    keywords: [
+      '皮肤',
+      '主题',
+      '外观',
+      '换肤',
+      '皮肤工坊',
+      '初代赤瓷',
+      '黑曜夜航',
+      '纪念白瓷',
+      '洗翠古卷',
+      '星晶第零',
+      '豪华鎏金',
+      '太晶',
+      'skin',
+      'theme',
+    ],
+    pinyinHints: [
+      'pf',
+      'zt',
+      'wg',
+      'hf',
+      'pfgf',
+      'chudai',
+      'heiyao',
+      'jinian',
+      'xicui',
+      'xingjing',
+      'haohua',
+      'taijing',
+    ],
   },
 ] as const
 

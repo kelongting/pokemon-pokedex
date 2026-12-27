@@ -157,10 +157,8 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
     if (versionInfo && (availGenMap.get(versionInfo.gen)?.rows?.length ?? 0) > 0) {
       return versionInfo.gen
     }
-    const withRows = availabilityByGen.filter((g) => (g.rows?.length ?? 0) > 0)
-    if (withRows.length === 0) return 0
-    return withRows[withRows.length - 1].gen
-  }, [availabilityByGen, availGenMap, versionInfo])
+    return 0
+  }, [availGenMap, versionInfo])
 
   const defaultFlavorGen = useMemo(() => {
     const withEntries = flavorTextsByGen.filter((g) => (g.entries?.length ?? 0) > 0)
@@ -633,7 +631,7 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
             onClick={() => setSelectedAvailGen(0)}
             className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
               selectedAvailGen === 0
-                ? 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500'
+                ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                 : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-red-400'
             }`}
           >
@@ -766,7 +764,7 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
             onClick={() => setSelectedFlavorGen(0)}
             className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
               selectedFlavorGen === 0
-                ? 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500'
+                ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                 : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-red-400'
             }`}
           >

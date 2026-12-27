@@ -28,6 +28,7 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { getGameVersionById } from '@/data/gameVersions'
 import { useTheme } from '@/hooks/useTheme'
+import { getSkinDefinition } from '@/lib/skins'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import {
   applyFullBackup,
@@ -70,7 +71,7 @@ function formatDateTime(iso: string | null): string {
 }
 
 export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogProps) {
-  const { theme, isDark } = useTheme()
+  const { theme, isDark, skin, dialogOptics, detailAmbientMode } = useTheme()
   const progress = useTrainerProgress()
   const { state: teamsState } = useCustomTeams()
   const quizStats = useQuizStats()
@@ -83,13 +84,6 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const [parsedResult, setParsedResult] = useState<ParseBackupResult | null>(null)
   const [importMode, setImportMode] = useState<BackupApplyMode>('merge')
   const [copiedBackup, setCopiedBackup] = useState(false)
-
-  const dialogOptics = useMemo(
-    () => ({
-      tintColor: isDark ? '#1a202c' : '#ffffff',
-    }),
-    [isDark],
-  )
 
   const localSummary = useMemo(
     () =>
@@ -107,9 +101,11 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
         quizStats,
         quizPrefs: loadQuizPreferences(),
         theme,
+        skin: skin.id,
+        detailAmbient: detailAmbientMode,
         selectedVersionId,
       }),
-    [progress, teamsState, quizStats, theme, selectedVersionId],
+    [progress, teamsState, quizStats, theme, skin.id, detailAmbientMode, selectedVersionId],
   )
 
   const parsedVersionInfo = useMemo(() => {
@@ -243,7 +239,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
 
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto py-1">
           {/* 区块 1：当前本地存档汇总 + 导出 */}
-          <section className="flex flex-col gap-3 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
+          <section className="flex flex-col gap-3 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5 text-sm text-[var(--dex-dialog-text)]">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-semibold">
                 <HardDriveDownload className="size-4 text-sky-600 dark:text-sky-400" />
@@ -254,59 +250,59 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                   <Gamepad2 className="size-3" />
                   {versionInfo ? `《${versionInfo.shortName}》` : '游玩版本：不限'}
                 </span>
-                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-slate-300">
-                  {theme === 'dark' ? '深色玻璃' : '浅色玻璃'}
+                <span className="rounded-full border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-subtle-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--dex-dialog-text-muted)]">
+                  {skin.name} · {theme === 'dark' ? '深色' : '浅色'}
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/90 px-2.5 py-2 dark:border-white/10 dark:bg-white/[0.04]">
-                <div className="flex items-center gap-1 text-[11px] text-neutral-500 dark:text-slate-400">
+              <div className="rounded-xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-subtle-bg)] px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[11px] text-[var(--dex-dialog-text-muted)]">
                   <Sparkles className="size-3 text-emerald-500" />
                   已收服
                 </div>
                 <div className="lg-num mt-0.5 text-base font-bold">{localSummary.caughtCount}</div>
-                <div className="text-[10px] text-neutral-500 dark:text-slate-400">
+                <div className="text-[10px] text-[var(--dex-dialog-text-muted)]">
                   异色 {localSummary.shinyCaughtCount} · 遇见 {localSummary.seenCount}
                 </div>
               </div>
 
-              <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/90 px-2.5 py-2 dark:border-white/10 dark:bg-white/[0.04]">
-                <div className="flex items-center gap-1 text-[11px] text-neutral-500 dark:text-slate-400">
+              <div className="rounded-xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-subtle-bg)] px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[11px] text-[var(--dex-dialog-text-muted)]">
                   <Heart className="size-3 text-rose-500" />
                   收藏
                 </div>
                 <div className="lg-num mt-0.5 text-base font-bold">
                   {localSummary.favoritesCount}
                 </div>
-                <div className="text-[10px] text-neutral-500 dark:text-slate-400">
+                <div className="text-[10px] text-[var(--dex-dialog-text-muted)]">
                   对比槽 {localSummary.compareCount}/2
                 </div>
               </div>
 
-              <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/90 px-2.5 py-2 dark:border-white/10 dark:bg-white/[0.04]">
-                <div className="flex items-center gap-1 text-[11px] text-neutral-500 dark:text-slate-400">
+              <div className="rounded-xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-subtle-bg)] px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[11px] text-[var(--dex-dialog-text-muted)]">
                   <Layers className="size-3 text-sky-500" />
                   已存队伍
                 </div>
                 <div className="lg-num mt-0.5 text-base font-bold">
                   {localSummary.teamCount}
                 </div>
-                <div className="text-[10px] text-neutral-500 dark:text-slate-400">
+                <div className="text-[10px] text-[var(--dex-dialog-text-muted)]">
                   共 {localSummary.teamMemberCount} 只成员
                 </div>
               </div>
 
-              <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/90 px-2.5 py-2 dark:border-white/10 dark:bg-white/[0.04]">
-                <div className="flex items-center gap-1 text-[11px] text-neutral-500 dark:text-slate-400">
+              <div className="rounded-xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-subtle-bg)] px-2.5 py-2">
+                <div className="flex items-center gap-1 text-[11px] text-[var(--dex-dialog-text-muted)]">
                   <Trophy className="size-3 text-amber-500" />
                   猜谜战绩
                 </div>
                 <div className="lg-num mt-0.5 text-base font-bold">
                   {localSummary.quizBestStreak} 连胜
                 </div>
-                <div className="text-[10px] text-neutral-500 dark:text-slate-400">
+                <div className="text-[10px] text-[var(--dex-dialog-text-muted)]">
                   {localSummary.quizScopeCount} 项记录 · 答对 {localSummary.quizTotalCorrect}
                 </div>
               </div>
@@ -333,7 +329,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           </section>
 
           {/* 区块 2：导入与恢复 */}
-          <section className="flex flex-col gap-3 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
+          <section className="flex flex-col gap-3 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5 text-sm text-[var(--dex-dialog-text)]">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-semibold">
                 <Upload className="size-4 text-emerald-600 dark:text-emerald-400" />
@@ -469,6 +465,18 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                     <span className="lg-num font-semibold">
                       {parsedResult.preview.summary.quizScopeCount} 项（最高{' '}
                       {parsedResult.preview.summary.quizBestStreak} 连胜）
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white/80 px-2.5 py-1.5 dark:bg-black/25 sm:col-span-2">
+                    <span className="text-neutral-500 dark:text-slate-400">外观皮肤：</span>
+                    <span className="font-semibold">
+                      {parsedResult.preview.summary.skin
+                        ? `${getSkinDefinition(parsedResult.preview.summary.skin).name} · ${
+                            parsedResult.preview.summary.theme === 'dark' ? '深色' : '浅色'
+                          }`
+                        : parsedResult.preview.summary.theme === 'dark'
+                          ? '深色经典（旧备份）'
+                          : '浅色经典（旧备份）'}
                     </span>
                   </div>
                 </div>

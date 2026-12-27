@@ -16,8 +16,23 @@ import {
   subscribeCustomTeams,
 } from './teamStorage.ts'
 import {
-  applyGlassTheme,
+  getDefaultSkinForPolarity,
+  getSkinDefinition,
+  isValidSkinId,
+  type DetailAmbientMode,
+  type SkinId,
+} from './skins.ts'
+import {
+  applySkin,
+  DETAIL_AMBIENT_STORAGE_KEY,
+  getDetailAmbientSnapshot,
+  getPreferredSkinForPolarity,
+  getSkinSnapshot,
   getThemeSnapshot,
+  LAST_DARK_SKIN_KEY,
+  LAST_LIGHT_SKIN_KEY,
+  setDetailAmbientMode,
+  SKIN_STORAGE_KEY,
   THEME_STORAGE_KEY,
   type ThemeMode,
 } from './theme.ts'
@@ -50,6 +65,8 @@ export const BACKUP_STORAGE_KEYS = {
   quizStats: 'pokedex-quiz-stats-v1',
   quizPrefs: 'pokedex-quiz-prefs-v1',
   theme: THEME_STORAGE_KEY,
+  skin: SKIN_STORAGE_KEY,
+  detailAmbient: DETAIL_AMBIENT_STORAGE_KEY,
   bossDefeated: 'pokedex-boss-defeated-v1',
   gameContext: GAME_CONTEXT_STORAGE_KEY,
 } as const
@@ -71,6 +88,8 @@ export interface BackupSummary {
   bossDefeatedCount: number
   selectedVersionId: string | null
   theme: ThemeMode
+  skin?: SkinId
+  detailAmbient?: DetailAmbientMode
 }
 
 export interface FullBackupData {
@@ -79,6 +98,8 @@ export interface FullBackupData {
   quizStats: QuizStatsStore
   quizPrefs: QuizPreferences
   theme: ThemeMode
+  skin?: SkinId
+  detailAmbient?: DetailAmbientMode
   bossDefeatedIds?: string[]
   selectedVersionId?: string | null
 }
@@ -669,6 +690,26 @@ function hasStoredTheme(): boolean {
   }
 }
 
+function hasStoredSkin(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const saved = window.localStorage.getItem(BACKUP_STORAGE_KEYS.skin)
+    return isValidSkinId(saved)
+  } catch {
+    return false
+  }
+}
+
+function hasStoredDetailAmbient(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const saved = window.localStorage.getItem(BACKUP_STORAGE_KEYS.detailAmbient)
+    return saved === 'soft' || saved === 'off'
+  } catch {
+    return false
+  }
+}
+
 function hasStoredQuizPrefs(): boolean {
   if (typeof window === 'undefined') return false
   try {
@@ -739,6 +780,8 @@ export function summarizeBackupData(data: FullBackupData): BackupSummary {
     bossDefeatedCount: data.bossDefeatedIds?.length ?? 0,
     selectedVersionId: data.selectedVersionId ?? null,
     theme: data.theme,
+    ...(data.skin !== undefined ? { skin: data.skin } : {}),
+    ...(data.detailAmbient !== undefined ? { detailAmbient: data.detailAmbient } : {}),
   }
 }
 
@@ -752,6 +795,8 @@ export function createFullBackupSnapshot(): FullBackupSnapshot {
   const quizStats = readQuizStatsFromStorage()
   const quizPrefs = readQuizPrefsFromStorage()
   const theme = getThemeSnapshot()
+  const skin = getSkinSnapshot()
+  const detailAmbient = getDetailAmbientSnapshot()
   const bossDefeatedIds = readBossDefeatedFromStorage()
   const selectedVersionId = getGameContextSnapshot().selectedVersionId
 
@@ -761,6 +806,8 @@ export function createFullBackupSnapshot(): FullBackupSnapshot {
     quizStats,
     quizPrefs,
     theme,
+    skin,
+    detailAmbient,
     selectedVersionId,
     ...(bossDefeatedIds.length > 0 ? { bossDefeatedIds } : {}),
   }
@@ -866,6 +913,7 @@ export function parseAndValidateBackup(rawText: string): ParseBackupResult {
     isPlainObject(rawData.quizStats) ||
     rawData.theme === 'light' ||
     rawData.theme === 'dark' ||
+    isValidSkinId(rawData.skin) ||
     typeof rawData.selectedVersionId === 'string'
 
   if (!hasAnySection) {
@@ -886,6 +934,29 @@ export function parseAndValidateBackup(rawText: string): ParseBackupResult {
   } else if (rawData.theme !== undefined) {
     counters.filtered += 1
     warnings.push('备份中的主题字段无效，已忽略并回退默认浅色主题。')
+  }
+
+  let skin: SkinId | undefined
+  if (rawData.skin !== undefined) {
+    if (isValidSkinId(rawData.skin)) {
+      skin = rawData.skin
+      if (rawData.theme === undefined) {
+        theme = getSkinDefinition(skin).polarity
+      }
+    } else {
+      counters.filtered += 1
+      warnings.push('备份中的皮肤字段无效，已忽略并回退对应明暗默认皮肤。')
+    }
+  }
+
+  let detailAmbient: DetailAmbientMode | undefined
+  if (rawData.detailAmbient !== undefined) {
+    if (rawData.detailAmbient === 'soft' || rawData.detailAmbient === 'off') {
+      detailAmbient = rawData.detailAmbient
+    } else {
+      counters.filtered += 1
+      warnings.push('备份中的详情页属性氛围设置无效，已自动忽略。')
+    }
   }
 
   let selectedVersionId: string | null | undefined
@@ -923,6 +994,8 @@ export function parseAndValidateBackup(rawText: string): ParseBackupResult {
     quizStats,
     quizPrefs,
     theme,
+    ...(skin !== undefined ? { skin } : {}),
+    ...(detailAmbient !== undefined ? { detailAmbient } : {}),
     ...(selectedVersionId !== undefined ? { selectedVersionId } : {}),
     ...(bossDefeatedIds !== undefined ? { bossDefeatedIds } : {}),
   }
@@ -1162,7 +1235,12 @@ function syncTeamStoreFromStorage(newValue: string | null, oldValue: string | nu
 function readRawStorageSnapshot(): Record<string, string | null> {
   const snapshot: Record<string, string | null> = {}
   if (typeof window === 'undefined') return snapshot
-  for (const key of Object.values(BACKUP_STORAGE_KEYS)) {
+  const keys = [
+    ...Object.values(BACKUP_STORAGE_KEYS),
+    LAST_LIGHT_SKIN_KEY,
+    LAST_DARK_SKIN_KEY,
+  ]
+  for (const key of keys) {
     try {
       snapshot[key] = window.localStorage.getItem(key)
     } catch {
@@ -1216,6 +1294,8 @@ export function applyFullBackup(
   const prevQuizStats = cloneQuizStats(readQuizStatsFromStorage())
   const prevQuizPrefs = readQuizPrefsFromStorage()
   const prevTheme = getThemeSnapshot()
+  const prevSkin = getSkinSnapshot()
+  const prevDetailAmbient = getDetailAmbientSnapshot()
   const prevBossDefeated = readBossDefeatedFromStorage()
   const prevGameContext = getGameContextSnapshot()
 
@@ -1235,13 +1315,18 @@ export function applyFullBackup(
       incoming.selectedVersionId !== undefined
         ? incoming.selectedVersionId
         : prevGameContext.selectedVersionId
+    const nextSkin: SkinId = incoming.skin ?? getDefaultSkinForPolarity(incoming.theme)
+    const nextTheme: ThemeMode = getSkinDefinition(nextSkin).polarity
+    const nextAmbient: DetailAmbientMode = incoming.detailAmbient ?? 'soft'
 
     nextData = {
       progress: nextProgress,
       teams: cloneTeamsState(incoming.teams),
       quizStats: cloneQuizStats(incoming.quizStats),
       quizPrefs: sanitizeQuizPreferences(incoming.quizPrefs),
-      theme: incoming.theme,
+      theme: nextTheme,
+      skin: nextSkin,
+      detailAmbient: nextAmbient,
       selectedVersionId: nextSelectedVersionId,
       bossDefeatedIds: incoming.bossDefeatedIds ? [...incoming.bossDefeatedIds] : [],
     }
@@ -1252,6 +1337,21 @@ export function applyFullBackup(
         : prevBossDefeated
     const mergedVersionId =
       prevGameContext.selectedVersionId ?? incoming.selectedVersionId ?? null
+    const mergedSkin: SkinId = hasStoredSkin()
+      ? prevSkin
+      : incoming.skin ??
+        (hasStoredTheme()
+          ? getPreferredSkinForPolarity(prevTheme)
+          : getDefaultSkinForPolarity(incoming.theme))
+    const mergedTheme: ThemeMode = hasStoredSkin()
+      ? getSkinDefinition(mergedSkin).polarity
+      : hasStoredTheme()
+        ? prevTheme
+        : getSkinDefinition(mergedSkin).polarity
+    const mergedAmbient: DetailAmbientMode = hasStoredDetailAmbient()
+      ? prevDetailAmbient
+      : incoming.detailAmbient ?? 'soft'
+
     nextData = {
       progress: mergeProgress(prevProgress, incoming.progress),
       teams: mergeTeams(prevTeams, incoming.teams),
@@ -1259,7 +1359,9 @@ export function applyFullBackup(
       quizPrefs: hasStoredQuizPrefs()
         ? prevQuizPrefs
         : sanitizeQuizPreferences(incoming.quizPrefs),
-      theme: hasStoredTheme() ? prevTheme : incoming.theme,
+      theme: mergedTheme,
+      skin: mergedSkin,
+      detailAmbient: mergedAmbient,
       selectedVersionId: mergedVersionId,
       bossDefeatedIds: mergedBoss,
     }
@@ -1274,6 +1376,8 @@ export function applyFullBackup(
     const gameContextJson = JSON.stringify({
       selectedVersionId: nextData.selectedVersionId ?? null,
     })
+    const appliedSkin = nextData.skin ?? getDefaultSkinForPolarity(nextData.theme)
+    const appliedAmbient = nextData.detailAmbient ?? 'soft'
 
     // 显式写入本地存储：任一写入抛出配额或权限异常时立即进入回滚
     if (typeof window !== 'undefined') {
@@ -1282,6 +1386,8 @@ export function applyFullBackup(
       window.localStorage.setItem(BACKUP_STORAGE_KEYS.quizStats, quizStatsJson)
       window.localStorage.setItem(BACKUP_STORAGE_KEYS.quizPrefs, quizPrefsJson)
       window.localStorage.setItem(BACKUP_STORAGE_KEYS.theme, nextData.theme)
+      window.localStorage.setItem(BACKUP_STORAGE_KEYS.skin, appliedSkin)
+      window.localStorage.setItem(BACKUP_STORAGE_KEYS.detailAmbient, appliedAmbient)
       window.localStorage.setItem(BACKUP_STORAGE_KEYS.gameContext, gameContextJson)
       if (mode === 'replace' && (!nextData.bossDefeatedIds || nextData.bossDefeatedIds.length === 0)) {
         window.localStorage.removeItem(BACKUP_STORAGE_KEYS.bossDefeated)
@@ -1315,7 +1421,8 @@ export function applyFullBackup(
       gameContextJson,
       prevRawStorage[BACKUP_STORAGE_KEYS.gameContext] ?? null,
     )
-    applyGlassTheme(nextData.theme)
+    applySkin(appliedSkin)
+    setDetailAmbientMode(appliedAmbient)
 
     return {
       ok: true,
@@ -1366,7 +1473,8 @@ export function applyFullBackup(
       // 忽略二次错误
     }
     try {
-      applyGlassTheme(prevTheme)
+      applySkin(prevSkin)
+      setDetailAmbientMode(prevDetailAmbient)
     } catch {
       // 忽略二次错误
     }

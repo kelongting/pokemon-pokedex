@@ -1378,7 +1378,7 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                   }}
                   className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
                     batchMode
-                      ? 'border-red-600 bg-red-600 text-white dark:border-red-500 dark:bg-red-500'
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                       : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-red-400'
                   }`}
                 >
