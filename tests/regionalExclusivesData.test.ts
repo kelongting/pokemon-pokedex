@@ -18,6 +18,7 @@ import {
 interface PokedexIndexEntry {
   id: number
   nameZh: string
+  regionalDex?: Record<string, string>
   forms?: Array<{ key: string; name: string }>
 }
 
@@ -451,5 +452,53 @@ describe('src/data/gameVersions.ts 游玩版本元数据与跨数据双向外键
     assert.ok(koraidonGen9 && koraidonGen9.rows.length > 0)
     assert.ok(koraidonGen9.rows.some((r) => matchesAvailabilityVersion(r.versions, scarlet, 9)))
     assert.ok(!koraidonGen9.rows.some((r) => matchesAvailabilityVersion(r.versions, violet, 9)))
+  })
+
+  it('pokedex-index.json 与 pokemon/*.json 地区图鉴字段与官方总表严格同步且零阿罗拉粘连脏键', () => {
+    const dirtyRe = /#|\d{2,}|美乐美乐|阿卡拉|乌拉乌拉|波尼/
+    const allKeys = new Set<string>()
+    for (const p of pokedexIndex) {
+      const rmap = p.regionalDex ?? {}
+      assert.ok(Object.keys(rmap).length > 0, `#${p.id} ${p.nameZh} 缺少 regionalDex`)
+      for (const [k, v] of Object.entries(rmap)) {
+        allKeys.add(k)
+        assert.ok(!dirtyRe.test(k), `#${p.id} regionalDex 存在脏键: ${k}`)
+        assert.match(v, /^#\d{3,4}$/, `#${p.id} regionalDex 编号格式异常: ${k}=${v}`)
+      }
+    }
+    assert.equal(allKeys.size, regionalDexData.dexes.length, `规范键数应与官方地区图鉴数一致 (${allKeys.size} vs ${regionalDexData.dexes.length})`)
+
+    // 绿毛虫 (#0010)：彻底消除 "美乐美乐 #017（阿卡拉）" 粘连脏条目
+    const caterpie = JSON.parse(
+      fs.readFileSync(path.resolve(ROOT, 'public/data/pokemon/0010.json'), 'utf8'),
+    ) as {
+      distributions?: {
+        regionalDexList?: Array<{ dexId?: string; region: string; subRegion?: string; number: string }>
+      }
+    }
+    const caterpieDex = caterpie.distributions?.regionalDexList ?? []
+    assert.ok(caterpieDex.length >= 6)
+    for (const entry of caterpieDex) {
+      assert.ok(entry.dexId, '绿毛虫 regionalDexList 缺少 dexId')
+      assert.ok(!dirtyRe.test(entry.region), `绿毛虫存在粘连脏条目: ${JSON.stringify(entry)}`)
+    }
+
+    // 皮卡丘 (#0025)：补齐帕底亚本篇/北上乡、伽勒尔本篇/铠岛、洗翠、密阿雷等全部官方图鉴
+    const pikachu = JSON.parse(
+      fs.readFileSync(path.resolve(ROOT, 'public/data/pokemon/0025.json'), 'utf8'),
+    ) as {
+      distributions?: {
+        regionalDexList?: Array<{ dexId?: string; region: string; subRegion?: string; number: string }>
+      }
+    }
+    const pikaByDex = new Map(
+      (pikachu.distributions?.regionalDexList ?? []).map((e) => [e.dexId, e.number]),
+    )
+    assert.equal(pikaByDex.get('paldea'), '#074')
+    assert.equal(pikaByDex.get('kitakami'), '#021')
+    assert.equal(pikaByDex.get('galar'), '#194')
+    assert.equal(pikaByDex.get('isle-of-armor'), '#085')
+    assert.equal(pikaByDex.get('hisui'), '#056')
+    assert.equal(pikaByDex.get('lumiose'), '#053')
   })
 })

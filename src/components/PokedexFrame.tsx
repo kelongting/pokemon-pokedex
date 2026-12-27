@@ -78,6 +78,7 @@ import { useAudioActivity } from '@/components/AudioControls'
 import { BackupRestoreDialog } from '@/components/BackupRestoreDialog'
 import { useItemDialog } from '@/components/ItemDetailDialog'
 import { ItemIcon } from '@/components/ItemIcon'
+import { TypeIcon } from '@/components/TypeIcon'
 import { useNatureDialog } from '@/components/NatureMatrixDialog'
 import {
   NAV_COMMAND_ITEMS,
@@ -125,7 +126,7 @@ import {
   matchTextNormalized,
   searchPokemonForms,
 } from '@/lib/pokemonSearch'
-import { ALL_TYPES, getTypeStyle } from '@/lib/typeColors'
+import { ALL_TYPES } from '@/lib/typeColors'
 import type {
   CacheStats,
   MediaPackImportProgress,
@@ -732,13 +733,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             label: `${t}属性`,
             description: '筛选对应属性宝可梦',
             keywords: [t, TYPE_EN_MAP[t] ?? '', q].filter(Boolean),
-            icon: (
-              <span
-                aria-hidden
-                className="size-3 rounded-full"
-                style={{ backgroundColor: getTypeStyle(t).hex }}
-              />
-            ),
+            icon: <TypeIcon type={t} className="size-3.5" />,
           }))
         },
       },
@@ -810,20 +805,13 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           if (!qRaw) {
             if (!isSingleMove) return []
             return list.slice(0, 15).map((m) => {
-              const style = getTypeStyle(String(m.type || '一般'))
               const powerText = m.power && m.power !== '—' ? `威力 ${m.power}` : '变化技'
               return {
                 value: String(m.id),
                 label: m.nameZh,
                 description: `${m.type} · ${m.category || '—'} · ${powerText}`,
                 keywords: [m.nameEn, m.nameJa, ...(m.aliases ?? [])].filter(Boolean),
-                icon: (
-                  <span
-                    aria-hidden
-                    className="size-3 rounded-full"
-                    style={{ backgroundColor: style.hex }}
-                  />
-                ),
+                icon: <TypeIcon type={String(m.type || '一般')} className="size-3.5" />,
               }
             })
           }
@@ -897,7 +885,6 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           scored.sort((a, b) => b.score - a.score || a.move.id - b.move.id)
           const limit = isSingleMove ? 18 : 6
           return scored.slice(0, limit).map(({ move: m, matchedAlias }) => {
-            const style = getTypeStyle(String(m.type || '一般'))
             const powerText = m.power && m.power !== '—' ? `威力 ${m.power}` : '变化技'
             const aliasNote = matchedAlias ? ` · 匹配：${matchedAlias}` : ''
             return {
@@ -905,13 +892,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
               label: m.nameZh,
               description: `${m.type} · ${m.category || '—'} · ${powerText}${aliasNote}`,
               keywords: [m.nameEn, m.nameJa, ...(m.aliases ?? []), qRaw].filter(Boolean),
-              icon: (
-                <span
-                  aria-hidden
-                  className="size-3 rounded-full"
-                  style={{ backgroundColor: style.hex }}
-                />
-              ),
+              icon: <TypeIcon type={String(m.type || '一般')} className="size-3.5" />,
             }
           })
         },

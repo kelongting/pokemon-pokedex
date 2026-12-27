@@ -260,6 +260,7 @@ export interface PokemonProfile {
 }
 
 export interface PokemonRegionalDexEntry {
+  dexId?: string
   region: string
   subRegion?: string
   number: string

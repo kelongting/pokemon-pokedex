@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
+import { TypeIcon } from '@/components/TypeIcon'
 import { useTheme } from '@/hooks/useTheme'
 import { analyzeOffensiveCoverage, ERA_ACTIVE_TYPES } from '@/lib/battleEngine'
 import { ALL_TYPES, getEffectivenessStyle, getTypeStyle } from '@/lib/typeColors'
@@ -213,13 +214,11 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
                       : style.borderLight,
                 }}
               >
-                {!selected && (
-                  <span
-                    aria-hidden
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: style.hex }}
-                  />
-                )}
+                <TypeIcon
+                  type={type}
+                  className="size-3.5"
+                  color={selected ? '#ffffff' : isDark ? style.textDark : style.hex}
+                />
                 {type}
               </button>
             )

@@ -983,6 +983,59 @@ def main() -> int:
         f"battle.heldItems 零脏行/错位/模板残渣 (有效物种={held_species_cnt}, 总行={held_total_rows}), 异常={dirty_held_rows[:5]}",
     )
 
+    # 8.5 地区图鉴旧字段零脏键、零粘连回归门禁（对齐 regional-dexes.json 官方总表）
+    reg_dirty_key_re = re.compile(r"#|\d{2,}|美乐美乐|阿卡拉|乌拉乌拉|波尼")
+    idx_reg_keys: set[str] = set()
+    dirty_idx_reg_keys: list[str] = []
+    dirty_detail_reg_entries: list[str] = []
+    detail_reg_total = 0
+    reg_sync_mismatch: list[str] = []
+
+    for it in index_data:
+        pid_str = it["paddedId"]
+        rmap = it.get("regionalDex") or {}
+        for k, v in rmap.items():
+            idx_reg_keys.add(k)
+            if reg_dirty_key_re.search(k) or not isinstance(v, str) or not re.fullmatch(r"#\d{3,4}", v):
+                if len(dirty_idx_reg_keys) < 10:
+                    dirty_idx_reg_keys.append(f"#{pid_str}:{k}={v!r}")
+
+        d = _load(pid_str)
+        if d.get("regionalDex") != rmap and len(reg_sync_mismatch) < 10:
+            reg_sync_mismatch.append(f"#{pid_str}:detail.regionalDex!=index.regionalDex")
+        rlist = (d.get("distributions") or {}).get("regionalDexList") or []
+        detail_reg_total += len(rlist)
+        if len(rlist) != len(rmap) and len(reg_sync_mismatch) < 10:
+            reg_sync_mismatch.append(f"#{pid_str}:list({len(rlist)})!=map({len(rmap)})")
+        for rec in rlist:
+            reg_s = str(rec.get("region") or "")
+            sub_s = str(rec.get("subRegion") or "")
+            num_s = str(rec.get("number") or "")
+            did_s = str(rec.get("dexId") or "")
+            if (
+                not reg_s
+                or not did_s
+                or reg_dirty_key_re.search(reg_s)
+                or "#" in sub_s
+                or not re.fullmatch(r"#\d{3,4}", num_s)
+            ):
+                if len(dirty_detail_reg_entries) < 10:
+                    dirty_detail_reg_entries.append(f"#{pid_str}:{rec!r}")
+
+    pika_d = _load("0025")
+    pika_dex_ids = {r.get("dexId") for r in (pika_d.get("distributions") or {}).get("regionalDexList") or []}
+    pika_expected_dlc = {"paldea", "kitakami", "galar", "isle-of-armor", "hisui", "lumiose", "alola-sm", "alola-usum"}
+    pika_missing_dlc = sorted(pika_expected_dlc - pika_dex_ids)
+
+    _assert(
+        len(idx_reg_keys) <= 30 and len(dirty_idx_reg_keys) == 0,
+        f"pokedex-index.json regionalDex 零阿罗拉/数字粘连脏键 (规范键数={len(idx_reg_keys)} ≤30, 脏键=0), 异常={dirty_idx_reg_keys[:5]}",
+    )
+    _assert(
+        len(dirty_detail_reg_entries) == 0 and len(reg_sync_mismatch) == 0 and detail_reg_total > 0 and len(pika_missing_dlc) == 0,
+        f"pokemon/*.json regionalDexList 零粘连且与索引 100% 同步 (总条数={detail_reg_total}, 皮卡丘关键DLC完整), 异常={(dirty_detail_reg_entries + reg_sync_mismatch + pika_missing_dlc)[:5]}",
+    )
+
     # 9. v1.3 新增 6 份离线数据集完整性与 100% 外键断言
     print("-" * 68)
     print("v1.3 新增离线数据集完整性与外键门禁 (6 份):")

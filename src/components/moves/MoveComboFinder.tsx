@@ -25,6 +25,7 @@ import { Switch } from '@/components/liquid-glass-safe-controls'
 import { MediaImage } from '@/components/MediaImage'
 import { MovePickerPopover } from '@/components/moves/MovePickerPopover'
 import { TypeBadge } from '@/components/TypeBadge'
+import { TypeIcon } from '@/components/TypeIcon'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { normalizeZhKey } from '@/lib/dataLoader'
 import {
@@ -1502,13 +1503,9 @@ export function MoveComboFinder({
                               backgroundColor: typeStyle.softGlow,
                               borderColor: `${typeStyle.hex}55`,
                             }}
-                            className="inline-flex items-center gap-1 rounded-full border py-1 pr-1.5 pl-2.5 text-xs font-bold text-[var(--dex-text)] transition-transform hover:-translate-y-px"
+                            className="inline-flex items-center gap-1 rounded-full border py-1 pr-1.5 pl-2 text-xs font-bold text-[var(--dex-text)] transition-transform hover:-translate-y-px"
                           >
-                            <span
-                              aria-hidden
-                              className="size-2 shrink-0 rounded-full"
-                              style={{ backgroundColor: typeStyle.hex }}
-                            />
+                            <TypeIcon type={entry?.type ?? '一般'} className="size-3.5" />
                             <button
                               type="button"
                               onClick={() =>

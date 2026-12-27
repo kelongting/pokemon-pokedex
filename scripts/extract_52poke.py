@@ -44,6 +44,7 @@ OUT_MOVES_PATH = OUT_DATA_DIR / "moves.json"
 OUT_MOVE_LEARNSETS_PATH = OUT_DATA_DIR / "move-learnsets.json"
 OUT_EGG_PARENTS_PATH = OUT_DATA_DIR / "egg-parents.json"
 OUT_FORMS_MEDIA_PATH = OUT_DATA_DIR / "forms-media-ids.json"
+REGIONAL_DEXES_PATH = OUT_DATA_DIR / "regional-dexes.json"
 POKEAPI_FORMS_CATALOG_PATH = Path(__file__).resolve().parent / "pokeapi_forms_catalog.json"
 
 LIST_PAGE_TITLE = "宝可梦列表（按全国图鉴编号）"
@@ -897,6 +898,32 @@ def _extract_infobox_artwork_filename(info: Tag) -> str:
     return ""
 
 
+def _extract_exp_at_100_from_node(node: Tag) -> str:
+    """精确提取 infobox 中的「100级时经验值」，兼容单特性宝可梦与特性合并行的布局。"""
+    # 1. 优先匹配独立内层 tr（干净无多余前缀）
+    for tr in node.find_all("tr"):
+        txt = clean_text(tr.get_text(" ", strip=True), convert_simp=True)
+        m = re.match(r"^100级时?经验值\s*([0-9,，]+(?:\s*[（(][^）)]+[）)])?)$", txt)
+        if m:
+            val = m.group(1).replace("，", ",").strip()
+            val = re.sub(r"\s*([（(])", "（", val).replace(")", "）")
+            if val and not has_junk(val):
+                return val
+
+    # 2. 回退正则：处理与「特性」位于同一外层行的情况
+    for tr in node.find_all("tr"):
+        txt = clean_text(tr.get_text(" ", strip=True), convert_simp=True)
+        if "100级" not in txt or "经验值" not in txt or len(txt) > 120:
+            continue
+        m = re.search(r"100级时?经验值\s*([0-9,，]+\s*(?:[（(][^）)]+[）)])?)", txt)
+        if m:
+            val = m.group(1).replace("，", ",").strip()
+            val = re.sub(r"\s*([（(])", "（", val).replace(")", "）")
+            if val and not has_junk(val):
+                return val
+    return ""
+
+
 def parse_infobox_table(info: Tag, fallback_types: list[str], pid: int = 0) -> dict[str, Any]:
     out: dict[str, Any] = {
         "types": list(fallback_types),
@@ -1002,13 +1029,7 @@ def parse_infobox_table(info: Tag, fallback_types: list[str], pid: int = 0) -> d
                                     out["abilities"].append(name_only)
                     break
 
-        # 100级经验值
-        elif "100级时经验值" in raw_txt or "100级经验值" in raw_txt:
-            val = re.sub(r"^100级时?经验值\s*", "", raw_txt).strip()
-            if val and not has_junk(val):
-                out["expAt100"] = val
-
-        # 地区图鉴编号
+        # 100级经验值（部分单特性宝可梦与特性共处同一行，不能放 elif 链里跳过）
         elif "地区图鉴编号" in raw_txt:
             inner_tbl = None
             for sub in tr.find_all("table"):
@@ -1026,7 +1047,13 @@ def parse_infobox_table(info: Tag, fallback_types: list[str], pid: int = 0) -> d
                     if len(tds) < 2:
                         continue
                     region_txt = clean_text(tds[0].get_text(" ", strip=True), convert_simp=True)
-                    if not region_txt or "不在" in region_txt or has_junk(region_txt):
+                    if (
+                        not region_txt
+                        or "不在" in region_txt
+                        or has_junk(region_txt)
+                        or "#" in region_txt
+                        or any(island in region_txt for island in ("美乐美乐", "阿卡拉", "乌拉乌拉", "波尼"))
+                    ):
                         continue
                     # 如果 td[0] 本身带有“地区”，如 卡洛斯 / 中央地区
                     for td in tds[1:]:
@@ -1156,6 +1183,10 @@ def parse_infobox_table(info: Tag, fallback_types: list[str], pid: int = 0) -> d
                     ev_parts.append(f"{m.group(1)} +{m.group(2)}")
             if ev_parts:
                 out["evYield"] = "、".join(ev_parts)
+
+    # 独立抽取 100 级经验值，彻底避免单特性宝可梦与特性共处一行时被 elif 吞掉
+    if not out["expAt100"]:
+        out["expAt100"] = _extract_exp_at_100_from_node(info)
 
     return out
 
@@ -1476,63 +1507,231 @@ def extract_availability_by_gen(content: Tag) -> list[dict[str, Any]]:
     return results
 
 
-def extract_held_items(content: Tag) -> list[dict[str, Any]]:
-    items: list[dict[str, Any]] = []
+# 野生携带物品清洗常量（仅保留第 2～9 世代正作野生携带，剔除配信/旁支/阿尔宙斯掉落/免责声明脏行）
+_HELD_EXCLUDED_VERSION_KEYWORDS = (
+    "活动赠送",
+    "传说 阿尔宙斯",
+    "传说阿尔宙斯",
+    "阿尔宙斯",
+    "宝可计步器",
+    "对战变革",
+    "牧场",
+    "竞技场",
+    "圆形竞技场",
+    "暗之旋风",
+    "可能没有",
+    "仅代表游戏数据",
+    "不可思议迷宫",
+    "宝可梦盒",
+    "整理箱",
+    "Pokémon GO",
+    "GO",
+    "大集结",
+    "大师",
+    "红 绿 蓝 皮卡丘",
+    "红绿蓝皮卡丘",
+    "红 绿 蓝",
+    "红绿蓝",
+    "皮卡丘",
+)
+
+_HELD_VALID_MAINLINE_VER_TOKENS = (
+    "金", "银", "水晶",
+    "红宝石", "蓝宝石", "绿宝石", "火红", "叶绿",
+    "钻石", "珍珠", "白金", "心金", "魂银",
+    "黑", "白", "黑2", "白2",
+    "X", "Y", "欧米加", "阿尔法",
+    "太阳", "月亮", "究极之日", "究极之月",
+    "剑", "盾", "晶灿钻石", "明亮珍珠",
+    "朱", "紫", "传说 Z-A", "Z-A",
+)
+
+_HELD_VERSION_CLEAN_REPL: list[tuple[str, str]] = [
+    ("红宝石 蓝宝石 绿宝石", "红宝石/蓝宝石/绿宝石"),
+    ("红宝石蓝宝石绿宝石", "红宝石/蓝宝石/绿宝石"),
+    ("红宝石 蓝宝石", "红宝石/蓝宝石"),
+    ("红宝石蓝宝石", "红宝石/蓝宝石"),
+    ("火红 叶绿", "火红/叶绿"),
+    ("火红叶绿", "火红/叶绿"),
+    ("金 银 水晶版", "金/银/水晶"),
+    ("金银水晶版", "金/银/水晶"),
+    ("金 银", "金/银"),
+    ("金银", "金/银"),
+    ("钻石 珍珠 白金 心金 魂银", "钻石/珍珠/白金/心金/魂银"),
+    ("钻石珍珠白金心金魂银", "钻石/珍珠/白金/心金/魂银"),
+    ("钻石 珍珠 白金", "钻石/珍珠/白金"),
+    ("钻石珍珠白金", "钻石/珍珠/白金"),
+    ("钻石 珍珠", "钻石/珍珠"),
+    ("钻石珍珠", "钻石/珍珠"),
+    ("心金 魂银", "心金/魂银"),
+    ("心金魂银", "心金/魂银"),
+    ("黑 白 黑2 白2", "黑/白/黑2/白2"),
+    ("黑白黑2 白2", "黑/白/黑2/白2"),
+    ("黑白黑2白2", "黑/白/黑2/白2"),
+    ("黑 白", "黑/白"),
+    ("黑白", "黑/白"),
+    ("黑2 白2", "黑2/白2"),
+    ("黑2白2", "黑2/白2"),
+    ("X Y 欧米加红宝石 阿尔法蓝宝石", "X/Y/欧米加红宝石/阿尔法蓝宝石"),
+    ("X Y 欧米加红宝石阿尔法蓝宝石", "X/Y/欧米加红宝石/阿尔法蓝宝石"),
+    ("XY 欧米加红宝石阿尔法蓝宝石", "X/Y/欧米加红宝石/阿尔法蓝宝石"),
+    ("XY欧米加红宝石阿尔法蓝宝石", "X/Y/欧米加红宝石/阿尔法蓝宝石"),
+    ("X Y", "X/Y"),
+    ("XY", "X/Y"),
+    ("欧米加红宝石 阿尔法蓝宝石", "欧米加红宝石/阿尔法蓝宝石"),
+    ("欧米加红宝石阿尔法蓝宝石", "欧米加红宝石/阿尔法蓝宝石"),
+    ("太阳 月亮 究极之日 究极之月", "太阳/月亮/究极之日/究极之月"),
+    ("太阳月亮究极之日究极之月", "太阳/月亮/究极之日/究极之月"),
+    ("太阳 月亮", "太阳/月亮"),
+    ("太阳月亮", "太阳/月亮"),
+    ("究极之日 究极之月", "究极之日/究极之月"),
+    ("究极之日究极之月", "究极之日/究极之月"),
+    ("剑 盾", "剑/盾"),
+    ("剑盾", "剑/盾"),
+    ("晶灿钻石 明亮珍珠", "晶灿钻石/明亮珍珠"),
+    ("晶灿钻石明亮珍珠", "晶灿钻石/明亮珍珠"),
+    ("朱 紫", "朱/紫"),
+    ("朱紫", "朱/紫"),
+]
+
+
+def _clean_held_text(raw: str) -> str:
+    return clean_text(raw, convert_simp=True).translate(_MOVE_EXTRA_TRAD_MAP)
+
+
+def _normalize_held_versions(raw: str) -> str:
+    s = _clean_held_text(raw).replace("／", "/").strip()
+    s = re.sub(r"\s*\*\s*", "", s).strip()
+    for src, dst in _HELD_VERSION_CLEAN_REPL:
+        if s == src:
+            return dst
+    return s
+
+
+def _is_excluded_held_version(ver_raw: str) -> bool:
+    s = _clean_held_text(ver_raw).strip()
+    if not s or has_junk(s):
+        return True
+    if s in ("游戏版本", "版本", "携带物品", "携带道具"):
+        return True
+    for kw in _HELD_EXCLUDED_VERSION_KEYWORDS:
+        if kw in s:
+            return True
+    return not any(tok in s for tok in _HELD_VALID_MAINLINE_VER_TOKENS)
+
+
+def _parse_held_item_chance_cell(cell: Tag) -> list[tuple[str, str]]:
+    txt = _clean_held_text(cell.get_text(" ", strip=True))
+    if not txt or txt in ("无", "無", "—", "-", "没有") or has_junk(txt):
+        return []
+    if any(k in txt for k in ("可能没有", "仅代表游戏数据", "招式学习器", "经验糖果", "精通种子", "活动赠送")):
+        return []
+    matches = list(re.finditer(r"([^\s（()）*•、]+?)\s*[（(]\s*(\d+%)\s*[）)]", txt))
+    if not matches:
+        return []
+    out: list[tuple[str, str]] = []
+    for m in matches:
+        it_name = m.group(1).strip(" *·•、，")
+        pct = m.group(2).strip()
+        if it_name and it_name not in ("无", "没有", "果实", "苦涩的果实"):
+            out.append((it_name, pct))
+    return out
+
+
+def extract_held_items(content: Tag) -> list[dict[str, str]]:
+    """精准抽取清洗后的正作野生携带道具列表（零错位、零免责/配信/旁支/阿尔宙斯脏行）。"""
     target_h = None
-    for h in content.find_all("h3"):
-        if "携带物品" in clean_text(h.get_text(" ", strip=True), convert_simp=True):
+    for h in content.find_all(["h2", "h3"]):
+        ht = _clean_held_text(h.get_text(" ", strip=True))
+        if ht == "携带物品" or "携带物品" in ht:
             target_h = h
             break
     if not target_h:
-        return items
+        return []
 
-    tbl = None
+    tables_with_form: list[tuple[str, Tag]] = []
+    cur_form_label = ""
     sib = target_h.find_next_sibling()
     while sib and sib.name not in ("h2", "h3"):
-        if sib.name == "table":
-            tbl = sib
-            break
-        if sib.name == "div":
-            t = sib.find("table")
-            if t:
-                tbl = t
-                break
+        if sib.name in ("h4", "h5", "p"):
+            st = _clean_held_text(sib.get_text(" ", strip=True))
+            if st and len(st) <= 20 and any(k in st for k in ("样子", "形态", "阿罗拉", "伽勒尔", "洗翠", "帕底亚", "普通")):
+                cur_form_label = st
+        elif sib.name == "table":
+            tables_with_form.append((cur_form_label, sib))
+        elif sib.name == "div":
+            div_classes = set(sib.get("class") or [])
+            div_form_hint = cur_form_label
+            if "varformalola" in div_classes:
+                div_form_hint = "阿罗拉"
+            elif "varformgalar" in div_classes:
+                div_form_hint = "伽勒尔"
+            elif "varformhisui" in div_classes:
+                div_form_hint = "洗翠"
+            elif "varformpaldea" in div_classes:
+                div_form_hint = "帕底亚"
+            elif "varformn" in div_classes:
+                div_form_hint = ""
+            for stbl in sib.find_all("table"):
+                if "游戏版本" in _clean_held_text(stbl.get_text(" ", strip=True)[:80]):
+                    form_hint = div_form_hint
+                    if not form_hint:
+                        p_prev = stbl.find_previous(["h4", "h5", "b"])
+                        if p_prev and p_prev.find_parent("div") == sib:
+                            pt = _clean_held_text(p_prev.get_text(" ", strip=True))
+                            if any(k in pt for k in ("阿罗拉", "伽勒尔", "洗翠", "帕底亚", "形态", "样子")):
+                                form_hint = pt
+                    tables_with_form.append((form_hint, stbl))
         sib = sib.find_next_sibling()
-    if tbl is None:
-        return items
 
-    rows = expand_table_grid(tbl)
-    for _tr, cells in rows[1:]:
-        if len(cells) < 2:
+    if not tables_with_form:
+        return []
+
+    results: list[dict[str, str]] = []
+    seen_keys: set[tuple[str, str, str]] = set()
+
+    for form_label, raw_tbl in tables_with_form:
+        tbl_copy = BeautifulSoup(str(raw_tbl), "lxml").find("table")
+        if not isinstance(tbl_copy, Tag):
             continue
-        ver = clean_text(cells[0].get_text(" ", strip=True), convert_simp=True) if cells[0] else ""
-        if not ver or ver in ("游戏版本",) or has_junk(ver):
+        strip_hidden(tbl_copy)
+        grid = expand_table_grid(tbl_copy)
+        if len(grid) < 2:
             continue
-        # 若后续两格合并或第一格与第二格同源跳过
-        unique_cells: list[Tag] = []
-        seen_oid = set()
-        for c in cells[1:]:
-            if c is None or id(c) in seen_oid:
+        for _tr, cells in grid[1:]:
+            if len(cells) < 2 or cells[0] is None:
                 continue
-            seen_oid.add(id(c))
-            unique_cells.append(c)
-        if not unique_cells:
-            continue
-        item_txt = clean_text(unique_cells[0].get_text(" ", strip=True), convert_simp=True)
-        chance_txt = clean_text(unique_cells[1].get_text(" ", strip=True), convert_simp=True) if len(unique_cells) >= 2 else ""
-        if not item_txt or item_txt in ("无", "無", "—", "-", "没有", "沒有") or has_junk(item_txt):
-            continue
-        # 提取百分比（若混合在同一单元格中）
-        if not chance_txt:
-            m_pct = re.search(r"(\d+\s*%)", item_txt)
-            if m_pct:
-                chance_txt = m_pct.group(1).replace(" ", "")
-                item_txt = item_txt.replace(m_pct.group(0), "").replace("（）", "").replace("()", "").strip()
-        entry: dict[str, str] = {"versions": ver, "item": item_txt}
-        if chance_txt and not has_junk(chance_txt):
-            entry["chance"] = chance_txt
-        items.append(entry)
-    return items
+            ver_cell = cells[0]
+            ver_raw = _clean_held_text(ver_cell.get_text(" ", strip=True))
+            if _is_excluded_held_version(ver_raw):
+                continue
+
+            ver_clean = _normalize_held_versions(ver_raw)
+            if form_label and form_label not in ver_clean and not form_label.startswith("普通"):
+                short_form = form_label.replace("的样子", "").strip()
+                ver_display = f"{ver_clean}（{short_form}）"
+            else:
+                ver_display = ver_clean
+
+            seen_cell_ids = {id(ver_cell)}
+            for c in cells[1:]:
+                if c is None or id(c) in seen_cell_ids:
+                    continue
+                seen_cell_ids.add(id(c))
+                for item_nm, chance_pct in _parse_held_item_chance_cell(c):
+                    if item_nm == ver_raw or item_nm == ver_clean:
+                        continue
+                    dedup_key = (ver_display, item_nm, chance_pct)
+                    if dedup_key in seen_keys:
+                        continue
+                    seen_keys.add(dedup_key)
+                    results.append({
+                        "versions": ver_display,
+                        "item": item_nm,
+                        "chance": chance_pct,
+                    })
+
+    return results
 
 
 def _parse_stage_num(txt: str) -> int:
@@ -4794,6 +4993,13 @@ def main() -> None:
         pokeapi_catalog_all = json.loads(POKEAPI_FORMS_CATALOG_PATH.read_text(encoding="utf-8"))
         print(f"[extract] 已加载 PokeAPI 多形态目录: {len(pokeapi_catalog_all)} 个 (id>1025)")
 
+    # 若存在官方地区图鉴总表 regional-dexes.json，则作为唯一真理源对齐 regionalDex / regionalDexList
+    canonical_regional_dex: dict[int, tuple[dict[str, str], list[dict[str, str]]]] = {}
+    if REGIONAL_DEXES_PATH.exists():
+        from sync_regional_dex_fields import build_canonical_regional_dex_by_pokemon
+        canonical_regional_dex = build_canonical_regional_dex_by_pokemon(REGIONAL_DEXES_PATH)
+        print(f"[extract] 已加载官方地区图鉴总表对齐映射: {len(canonical_regional_dex)} 只物种")
+
     # 写出目录准备
     OUT_DATA_DIR.mkdir(parents=True, exist_ok=True)
     OUT_POKEMON_DIR.mkdir(parents=True, exist_ok=True)
@@ -4835,6 +5041,12 @@ def main() -> None:
         initargs=(str(ZIM_PATH), name_map, pokeapi_catalog_all, move_alias_to_id, move_id_to_name, move_title_to_id),
     ) as pool:
         for i, (idx_item, det_item, egg_map) in enumerate(pool.map(_process_one, target_items, chunksize=16), start=1):
+            pid_cur = int(idx_item["id"])
+            if pid_cur in canonical_regional_dex:
+                canon_map, canon_list = canonical_regional_dex[pid_cur]
+                idx_item["regionalDex"] = canon_map
+                det_item["regionalDex"] = canon_map
+                det_item["distributions"]["regionalDexList"] = canon_list
             out_file = OUT_POKEMON_DIR / f"{idx_item['paddedId']}.json"
             out_file.write_text(json.dumps(det_item, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
             index_list.append(idx_item)

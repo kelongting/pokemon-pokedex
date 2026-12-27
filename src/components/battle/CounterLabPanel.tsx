@@ -13,6 +13,7 @@ import {
 import { CounterCardGrid, type CounterCardItem } from '@/components/battle/CounterCardGrid'
 import { TypePickerBar } from '@/components/battle/TypePickerBar'
 import { TypeBadge } from '@/components/TypeBadge'
+import { TypeIcon } from '@/components/TypeIcon'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import {
   ABILITY_DEFENSE_MODIFIERS,
@@ -26,7 +27,7 @@ import {
   TERRAIN_RULES,
   WEATHER_RULES,
 } from '@/lib/battleEngine'
-import { getEffectivenessStyle, getTypeStyle } from '@/lib/typeColors'
+import { getEffectivenessStyle } from '@/lib/typeColors'
 import type {
   BattleRosterEntry,
   CounterSortMode,
@@ -909,7 +910,6 @@ export function CounterLabPanel({
                 </button>
                 {weakTypeOptions.map(({ type, multiplier }) => {
                   const active = activeWeakType === type
-                  const typeStyle = getTypeStyle(type)
                   return (
                     <button
                       key={type}
@@ -922,11 +922,7 @@ export function CounterLabPanel({
                           : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
                       }`}
                     >
-                      <span
-                        aria-hidden
-                        className="size-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: typeStyle.hex }}
-                      />
+                      <TypeIcon type={type} className="size-3.5" />
                       <span>{type}</span>
                       <span className="lg-num text-[10.5px] opacity-80">{multiplier}×</span>
                     </button>

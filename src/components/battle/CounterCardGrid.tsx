@@ -4,10 +4,11 @@ import { Check, ChevronDown, GitCompareArrows, Plus, Sparkles, Zap } from 'lucid
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
+import { TypeIcon } from '@/components/TypeIcon'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { openAbilityFromBridge, openMoveFromBridge } from '@/lib/encyclopediaBridge'
 import { quickAddEntryToActiveTeam, useCustomTeams } from '@/lib/teamStorage'
-import { getEffectivenessStyle, getTypeStyle } from '@/lib/typeColors'
+import { getEffectivenessStyle } from '@/lib/typeColors'
 import type { BattleRosterEntry, CounterRecommendation } from '@/types/battle'
 
 export interface CounterCardItem {
@@ -251,9 +252,7 @@ export function CounterCardGrid({
               <div className="flex flex-col gap-1">
                 {rec.recommendedMoves.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5">
-                    {rec.recommendedMoves.slice(0, 2).map((mv) => {
-                      const mvStyle = getTypeStyle(mv.type)
-                      return (
+                    {rec.recommendedMoves.slice(0, 2).map((mv) => (
                         <button
                           key={mv.id}
                           type="button"
@@ -265,11 +264,7 @@ export function CounterCardGrid({
                           }
                           className="inline-flex max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400/70"
                         >
-                          <span
-                            aria-hidden
-                            className="size-1.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: mvStyle.hex }}
-                          />
+                          <TypeIcon type={mv.type} className="size-3" />
                           <span className="truncate">{mv.nameZh}</span>
                           <span className="lg-num shrink-0 text-[10px] text-[var(--dex-text-muted)]">
                             {mv.power}
@@ -281,8 +276,7 @@ export function CounterCardGrid({
                             />
                           )}
                         </button>
-                      )
-                    })}
+                    ))}
                   </div>
                 ) : loadingMoves ? (
                   <div className="flex gap-1.5">

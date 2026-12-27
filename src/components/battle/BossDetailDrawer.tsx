@@ -20,6 +20,7 @@ import { BadgeEmblem, TrainerPortrait } from '@/components/battle/AssetImage'
 import { CounterCardGrid, type CounterCardItem } from '@/components/battle/CounterCardGrid'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
+import { TypeIcon } from '@/components/TypeIcon'
 import { useTheme } from '@/hooks/useTheme'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import {
@@ -370,7 +371,6 @@ function BossMemberCard({
           {member.moves.map((moveName) => {
             const moveDef = movesMap?.get(moveName)
             const typeNorm = moveDef ? normalizeTypeZh(String(moveDef.type)) : null
-            const moveStyle = typeNorm ? getTypeStyle(typeNorm) : null
             return (
               <button
                 key={moveName}
@@ -380,11 +380,7 @@ function BossMemberCard({
                 className="flex cursor-pointer items-center justify-between gap-1 rounded-lg border border-[var(--dex-border)]/70 bg-[var(--dex-panel-subtle)]/45 px-2 py-1 text-left text-[11.5px] font-medium text-[var(--dex-text)] transition-colors hover:border-[var(--dex-accent)]/55 hover:bg-[var(--dex-panel-bg)]"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
-                  <span
-                    aria-hidden
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: moveStyle ? moveStyle.hex : 'var(--dex-text-muted)' }}
-                  />
+                  <TypeIcon type={typeNorm} className="size-3" />
                   <span className="truncate">{moveName}</span>
                 </span>
                 {moveDef && moveDef.power && moveDef.power !== '—' && (
@@ -1196,10 +1192,10 @@ export function BossDetailDrawer({
                             }}
                           >
                             <div className="flex items-center gap-1">
-                              <span
-                                aria-hidden
-                                className="size-1.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: style.hex }}
+                              <TypeIcon
+                                type={heat.type}
+                                className="size-3"
+                                color={isDark ? style.textDark : style.hex}
                               />
                               <span className="text-[11px] font-medium text-[var(--dex-text)]">
                                 {heat.type}

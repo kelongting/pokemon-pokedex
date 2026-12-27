@@ -1,3 +1,4 @@
+import { TypeIcon } from '@/components/TypeIcon'
 import { getTypeStyle, normalizeTypeZh } from '@/lib/typeColors'
 import { useTheme } from '@/hooks/useTheme'
 
@@ -15,8 +16,8 @@ export function TypeBadge({ type, size = 'md', className = '' }: TypeBadgeProps)
 
   const sizeClass =
     size === 'sm'
-      ? 'px-2 py-0.5 text-[11px] leading-4 gap-1'
-      : 'px-2.5 py-0.5 text-xs leading-5 gap-1.5'
+      ? 'pl-1.5 pr-2 py-0.5 text-[11px] leading-4 gap-1'
+      : 'pl-2 pr-2.5 py-0.5 text-xs leading-5 gap-1.5'
 
   return (
     <span
@@ -27,10 +28,10 @@ export function TypeBadge({ type, size = 'md', className = '' }: TypeBadgeProps)
         borderColor: isDark ? style.borderDark : style.borderLight,
       }}
     >
-      <span
-        aria-hidden
-        className="size-1.5 shrink-0 rounded-full"
-        style={{ backgroundColor: style.hex }}
+      <TypeIcon
+        type={label}
+        className={size === 'sm' ? 'size-3' : 'size-3.5'}
+        color={isDark ? style.textDark : style.hex}
       />
       {label}
     </span>

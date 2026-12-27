@@ -494,26 +494,88 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
 
         {dexList.length > 0 ? (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
-            {dexList.map((entry, idx) => (
-              <div
-                key={`${entry.region}-${entry.subRegion ?? ''}-${entry.number}-${idx}`}
-                className="flex flex-col gap-1 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/50 px-3.5 py-2.5"
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <span className="truncate text-xs font-medium text-[var(--dex-text-muted)]">
-                    {entry.region}
-                  </span>
-                  {entry.subRegion && (
-                    <span className="shrink-0 rounded-full bg-black/8 px-1.5 py-0.5 text-[10px] font-medium text-[var(--dex-text-muted)] dark:bg-white/10">
-                      {entry.subRegion}
+            {dexList.map((entry, idx) => {
+              const isCurrentVersionDex =
+                Boolean(entry.dexId) &&
+                Boolean(versionInfo?.dexIds.includes(entry.dexId!))
+              const cardClass = `group flex flex-col gap-1 rounded-2xl border px-3.5 py-2.5 transition-colors ${
+                isCurrentVersionDex
+                  ? 'border-sky-400/70 bg-sky-50/75 dark:border-sky-500/50 dark:bg-sky-950/35'
+                  : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/50'
+              } ${
+                entry.dexId
+                  ? 'hover:border-sky-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500'
+                  : ''
+              }`
+              const cardStyle =
+                isCurrentVersionDex && versionInfo
+                  ? {
+                      borderLeftWidth: '3px',
+                      borderLeftColor: versionInfo.accentColor,
+                    }
+                  : undefined
+              const cardInner = (
+                <>
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-xs font-medium text-[var(--dex-text-muted)]">
+                      {entry.region}
                     </span>
-                  )}
+                    {entry.subRegion && (
+                      <span className="shrink-0 rounded-full bg-black/8 px-1.5 py-0.5 text-[10px] font-medium text-[var(--dex-text-muted)] dark:bg-white/10">
+                        {entry.subRegion}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-baseline justify-between gap-1.5">
+                    <span className="lg-num text-lg font-bold text-[var(--dex-text)]">
+                      {entry.number}
+                    </span>
+                    {isCurrentVersionDex && versionInfo ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--dex-text)]">
+                        <span
+                          aria-hidden
+                          className="size-1.5 rounded-full"
+                          style={{ backgroundColor: versionInfo.accentColor }}
+                        />
+                        当前版本
+                      </span>
+                    ) : entry.dexId ? (
+                      <ExternalLink
+                        aria-hidden
+                        className="size-3 shrink-0 text-[var(--dex-text-muted)] opacity-0 transition-opacity group-hover:opacity-80"
+                      />
+                    ) : null}
+                  </div>
+                </>
+              )
+
+              if (entry.dexId) {
+                const dexLabel = entry.subRegion
+                  ? `${entry.region}（${entry.subRegion}）`
+                  : entry.region
+                return (
+                  <Link
+                    key={`${entry.dexId}-${entry.number}-${idx}`}
+                    to={`/collection?tab=dex&dex=${encodeURIComponent(entry.dexId)}`}
+                    className={cardClass}
+                    style={cardStyle}
+                    title={`在收集中心查看 ${dexLabel}图鉴`}
+                  >
+                    {cardInner}
+                  </Link>
+                )
+              }
+
+              return (
+                <div
+                  key={`${entry.region}-${entry.subRegion ?? ''}-${entry.number}-${idx}`}
+                  className={cardClass}
+                  style={cardStyle}
+                >
+                  {cardInner}
                 </div>
-                <span className="lg-num text-lg font-bold text-[var(--dex-text)]">
-                  {entry.number}
-                </span>
-              </div>
-            ))}
+              )
+            })}
           </div>
         ) : (
           <div className="rounded-2xl border border-dashed border-[var(--dex-border)] p-4 text-sm text-[var(--dex-text-muted)]">

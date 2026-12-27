@@ -10,6 +10,23 @@
 
 ## 2026 Q4
 
+### 2026-12-27 — `[优化]` 全站 18 属性小圆点统一升级为现代官方风格内联矢量图标
+
+- **改动内容**：
+  - **新建纯单色透明镂空矢量组件 `src/components/TypeIcon.tsx`（`[优化]`）**：基于 MIT 协议开源矢量集（`partywhale/pokemon-type-icons`，对应《晶灿钻石/明亮珍珠》《传说 阿尔宙斯》《朱/紫》及 52poke 百科现行 18 属性造型），移除外圈底盘并将 8 个含内部孔洞/眼睛/铆钉的属性合并为 `fill-rule="evenodd"` 透明镂空路径，按真实边界框裁切紧致正方形 `viewBox`；全部 18 个图标直接以约 17 KB 内联源码随主包离线分发，零网络请求且无需扩充 1.5 GB 离线图包；未知属性平滑回退圆点兜底。
+  - **全站 8 个文件零遗漏替换并保持原配色方案不变（`[优化]`）**：替换 `src/components/TypeBadge.tsx`（全站 30+ 处通用胶囊）以及 7 个手写属性圆点组件（`TypePickerBar`、`CoverageCheckPanel`、`CounterLabPanel`、`BossDetailDrawer`、`CounterCardGrid`、`MoveComboFinder`、`PokedexFrame` 全局搜索）；保持原有背景/边框/文字配色不动，浅色模式沿用属性主色 `hex`、深色模式自动采用高对比 `textDark`、选中实心反白态自动反白，消除按钮选中前后宽度抖动；微调 `TypeBadge` 左侧内边距平衡视觉留白。
+  - **验证**：`npm run typecheck`、全量 44 套 / 151 项单元测试与 Vite 6 生产构建（3.11s）全部通过，全站属性小圆点 0 残留。
+
+### 2026-12-27 — `[修复]` 彻底清洗全图鉴地区图鉴历史脏键并将源数据修复合入上游主提取脚本，及 `[优化]` 详情页地区编号直达与游玩版本高亮
+
+- **改动内容**：
+  - **全图鉴地区图鉴历史字段彻底清洗同步（`[修复]`）**：新建 `scripts/sync_regional_dex_fields.py`（支持 `--dry-run` / `--apply`），以已验真的 24 份官方地区图鉴总表 `public/data/regional-dexes.json`（100% 覆盖全部 1,025 只物种、共 5,474 条连续无撞号编号）为唯一真理源，统一按第 1–9 世代正序重写 `public/data/pokedex-index.json`（变更 948 只）与全部 1,025 份 `public/data/pokemon/*.json` 的 `regionalDex` 与 `distributions.regionalDexList`（新增可选 `dexId` 字段）；总索引唯一键由 594 个收敛至严格 24 个（含阿罗拉岛屿/数字粘连的 565 个脏键全部清零），详情页地区条目由 4,905 条补全至 5,474 条（333 条粘连脏条目清零），重点图鉴计数全面还原至官方精确值（帕底亚 `663→400`、北上乡 `100→200`、蓝莓学院 `168→243`、伽勒尔 `584→400`、铠岛 `110→211`、王冠雪原 `75→210`、洗翠 `225→242`、密阿雷 `363→232`、异次元 `131→132`）。
+  - **详情页地区编号卡片交互升级（`[优化]`）**：扩展 `src/types/pokemon.ts` 的 `PokemonRegionalDexEntry` 增加可选 `dexId`，更新 `src/components/detail/DistributionTab.tsx` 让每张地区图鉴卡片支持点击直达收集中心对应图鉴，并在开启全局游玩版本时自动高亮匹配当前版本的图鉴卡片（零玻璃嵌套）。
+  - **上游主提取脚本 `scripts/extract_52poke.py` 永久根治防回退（`[修复]`）**：合入单特性合并行 `expAt100` 独立抽取（`_extract_exp_at_100_from_node`）、零脏行野生携带物品清洗（支持多形态 `_toggle` 地区分表如阿罗拉小拉达/拉达自动标注形态）以及信息框跳过阿罗拉四岛粘连 + 全量收尾自动对齐 `regional-dexes.json` 逻辑；对全库 1,025 只宝可梦离线 ZIM 页面做内存全量直抽回测，实测 `expAt100` 覆盖 `1,025/1,025 (100%)`、`heldItems` 脏行与繁体字残留均为 `0`。
+  - **回归门禁与全量验证（`[修复]`）**：在 `scripts/verify_data.py` 新增地区图鉴零脏键、零粘连与索引/详情 100% 同步回归断言，并在 `tests/regionalExclusivesData.test.ts` 补齐绿毛虫/皮卡丘与总索引同步单测；`verify_data.py`、`verify_battle_data.py`、`npm run typecheck`、Vite 生产构建及全仓 44 套 / 151 项单元测试全部通过。
+- **原因 / 复盘**：
+  - 此前 v1.2.0 虽已引入干净的 `regional-dexes.json` 并用一次性补丁脚本洗净落盘 `expAt100` 与 `battle.heldItems`，但旧版 `pokedex-index.json` / `pokemon/*.json` 的地区图鉴字段仍残留 52poke 信息框阿罗拉岛屿粘连与 DLC 漏号，且上游主提取脚本 `extract_52poke.py` 尚未合入修复存在重跑回退风险；本次一次性完成数据同步、前端直达联动、上游脚本合入与自动化回归门禁四层闭环。
+
 ### 2026-12-27 — `[新增]` 招式百科与全世代招式机双向打通，`[优化]` 术语口径与当前游玩版本联动，`[修改]` 精简探索弹窗，及 `[修复]` 招式机版本筛选不同步
 
 - **改动内容**：

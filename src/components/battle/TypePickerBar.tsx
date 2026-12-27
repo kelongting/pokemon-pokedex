@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Search, Sparkles, X } from 'lucide-react'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
+import { TypeIcon } from '@/components/TypeIcon'
 import { useTheme } from '@/hooks/useTheme'
 import { ERA_ACTIVE_TYPES } from '@/lib/battleEngine'
 import {
@@ -441,13 +442,11 @@ export function TypePickerBar({
                   boxShadow: selected ? `0 2px 10px ${style.softGlow}` : undefined,
                 }}
               >
-                {!selected && (
-                  <span
-                    aria-hidden
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: style.hex }}
-                  />
-                )}
+                <TypeIcon
+                  type={type}
+                  className="size-3.5"
+                  color={selected ? '#ffffff' : isDark ? style.textDark : style.hex}
+                />
                 {type}
               </button>
             )
@@ -506,10 +505,10 @@ export function TypePickerBar({
                         : style.borderLight,
                   }}
                 >
-                  <span
-                    aria-hidden
-                    className="size-1.5 shrink-0 rounded-full"
-                    style={{ backgroundColor: selected ? '#ffffff' : style.hex }}
+                  <TypeIcon
+                    type={type}
+                    className="size-3"
+                    color={selected ? '#ffffff' : isDark ? style.textDark : style.hex}
                   />
                   {type}
                 </button>
