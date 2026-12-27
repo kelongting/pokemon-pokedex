@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertCircle,
+  ArrowRight,
   ArrowUpDown,
   Check,
   ChevronDown,
   CircleCheck,
   Egg,
+  GitBranch,
   GitCompareArrows,
   Layers,
   Palette,
@@ -16,6 +18,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import { useItemDialog } from '@/components/ItemDetailDialog'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { Switch } from '@/components/liquid-glass-safe-controls'
@@ -25,11 +28,13 @@ import { TypeBadge } from '@/components/TypeBadge'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { normalizeZhKey } from '@/lib/dataLoader'
 import {
+  findMultiStepEggChains,
   METHOD_LABELS,
   parseMethodMask,
   queryEggParents,
   queryMoveCombo,
   type ComboSlotQuery,
+  type MultiStepEggChainPath,
 } from '@/lib/moveLookup'
 import { buildFormDetailUrl, matchTextNormalized } from '@/lib/pokemonSearch'
 import {
@@ -498,6 +503,155 @@ function formatMethodSummary(mask: number): string {
   return methods.map((m) => METHOD_LABELS[m]).join('/')
 }
 
+function getEggChainRoleMeta(role: 'source' | 'bridge' | 'target') {
+  if (role === 'source') {
+    return {
+      label: '起始直学公方',
+      badgeClass:
+        'bg-emerald-100 text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200',
+      borderClass:
+        'border-emerald-300/75 hover:border-emerald-500 dark:border-emerald-500/35 dark:hover:border-emerald-400',
+    }
+  }
+  if (role === 'bridge') {
+    return {
+      label: '跨群桥梁亲本',
+      badgeClass:
+        'bg-violet-100 text-violet-900 dark:bg-violet-500/25 dark:text-violet-200',
+      borderClass:
+        'border-violet-300/75 hover:border-violet-500 dark:border-violet-500/35 dark:hover:border-violet-400',
+    }
+  }
+  return {
+    label: '目标子代',
+    badgeClass:
+      'bg-amber-100 text-amber-900 dark:bg-amber-500/25 dark:text-amber-200',
+    borderClass:
+      'border-amber-300/80 hover:border-amber-500 dark:border-amber-500/40 dark:hover:border-amber-400',
+  }
+}
+
+function EggChainPathCard({
+  path,
+  index,
+  onSelectPokemon,
+}: {
+  path: MultiStepEggChainPath
+  index: number
+  onSelectPokemon: (paddedId: string) => void
+}) {
+  const hasOfficialEdge = path.edges.some((e) => e.isOfficialParent)
+
+  return (
+    <div className="rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3 shadow-xs">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`lg-num rounded-full px-2 py-0.5 font-bold ${
+              path.steps === 2
+                ? 'bg-violet-100 text-violet-900 dark:bg-violet-500/25 dark:text-violet-200'
+                : 'bg-indigo-100 text-indigo-900 dark:bg-indigo-500/25 dark:text-indigo-200'
+            }`}
+          >
+            方案 {index + 1} · {path.steps} 步{path.steps === 2 ? '单桥' : '双桥'}
+          </span>
+          <span className="text-[var(--dex-text-muted)]">
+            蛋群路径：
+            <strong className="font-semibold text-[var(--dex-text)]">
+              {path.eggGroupTrail.join(' → ')}
+            </strong>
+          </span>
+        </div>
+        {hasOfficialEdge && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100/90 px-2 py-0.5 font-semibold text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-200">
+            <Check className="size-3" />
+            含官方亲代背书
+          </span>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {path.nodes.map((node, nodeIdx) => {
+          const roleMeta = getEggChainRoleMeta(node.role)
+          const edge = nodeIdx < path.edges.length ? path.edges[nodeIdx] : null
+          const methodText =
+            node.role === 'target'
+              ? '目标蛋招式'
+              : formatMethodSummary(node.methodMask) || '蛋招式继承'
+          const showHint =
+            node.hint &&
+            node.hint !== '目标蛋招式' &&
+            node.hint !== '蛋招式继承'
+
+          return (
+            <div key={`${node.pid}-${nodeIdx}`} className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onSelectPokemon(node.paddedId)}
+                className={`flex min-w-[148px] max-w-[210px] cursor-pointer items-center gap-2 rounded-2xl border bg-[var(--dex-panel-subtle)]/75 p-2 text-left transition-all hover:-translate-y-0.5 hover:shadow-xs ${roleMeta.borderClass}`}
+              >
+                <MediaImage
+                  id={node.pid}
+                  variant="artwork"
+                  alt={`${node.nameZh} 立绘`}
+                  className="size-10 shrink-0 rounded-xl bg-white/75 p-0.5 dark:bg-slate-900/60"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1">
+                    <span className={`rounded px-1.5 py-0.25 text-[9px] font-semibold ${roleMeta.badgeClass}`}>
+                      {roleMeta.label}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex items-baseline gap-1">
+                    <span className="lg-num font-mono text-[10px] text-[var(--dex-text-muted)]">
+                      #{node.paddedId}
+                    </span>
+                    <span className="truncate text-xs font-bold text-[var(--dex-text)]">
+                      {node.nameZh}
+                    </span>
+                  </div>
+                  <div className="mt-0.5 truncate text-[10px] text-[var(--dex-text-muted)]">
+                    {methodText}
+                    {showHint ? ` · ${node.hint}` : ''}
+                  </div>
+                  {node.eggGroups.length > 0 && (
+                    <div className="mt-0.5 truncate text-[10px] text-[var(--dex-text-muted)]/85">
+                      蛋群：{node.eggGroups.join(' / ')}
+                    </div>
+                  )}
+                </div>
+              </button>
+
+              {edge && (
+                <div
+                  title={
+                    edge.sharedEggGroups.length > 1
+                      ? `共享蛋群：${edge.sharedEggGroups.join(' / ')}`
+                      : `共享蛋群：${edge.primaryEggGroup}`
+                  }
+                  className="flex shrink-0 flex-col items-center gap-0.5 px-0.5"
+                >
+                  <span
+                    className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                      edge.isOfficialParent
+                        ? 'border-emerald-300/80 bg-emerald-50 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200'
+                        : 'border-violet-300/75 bg-violet-50 text-violet-900 dark:border-violet-500/40 dark:bg-violet-950/50 dark:text-violet-200'
+                    }`}
+                  >
+                    {edge.primaryEggGroup}
+                    {edge.isOfficialParent && <Check className="size-2.5" />}
+                  </span>
+                  <ArrowRight className="size-3.5 text-[var(--dex-text-muted)]" />
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
 export function MoveComboFinder({
   items,
   movesList,
@@ -517,11 +671,14 @@ export function MoveComboFinder({
   const navigate = useNavigate()
   const location = useLocation()
   const { caughtSet, compareEntrySet, toggleCompare } = useTrainerProgress()
+  const { openItem } = useItemDialog()
 
   const [openPickerSlotId, setOpenPickerSlotId] = useState<string | null>(null)
   const [activePresetHint, setActivePresetHint] = useState<string | null>(null)
   const [visibleCount, setVisibleCount] = useState(RESULTS_BATCH)
   const [showAllEggParents, setShowAllEggParents] = useState(false)
+  const [chainExpandedOverride, setChainExpandedOverride] = useState<boolean | null>(null)
+  const [showAllEggChains, setShowAllEggChains] = useState(false)
 
   const backTo = `${location.pathname}${location.search}`
 
@@ -557,6 +714,8 @@ export function MoveComboFinder({
 
   useEffect(() => {
     setShowAllEggParents(false)
+    setChainExpandedOverride(null)
+    setShowAllEggChains(false)
   }, [eggMode?.targetId, eggMode?.gen, eggMode?.move])
 
   // 计算孵蛋亲本结果
@@ -578,6 +737,34 @@ export function MoveComboFinder({
     )
     return { moveEntry, query }
   }, [eggMode, eggParents, movesMap, learnsets, items])
+
+  // 计算 2–3 步跨蛋群多步遗传链（跳过 1 步直系，先找最短 2 步单桥，无 2 步时自动深入 3 步双桥）
+  const eggChainResult = useMemo(() => {
+    if (!eggMode || !eggParents || !eggResult?.moveEntry) return null
+    return findMultiStepEggChains(eggMode.targetId, eggResult.moveEntry.nameZh, {
+      gen: eggMode.gen,
+      learnsets,
+      indexItems: items,
+      eggParents,
+      moves: movesList,
+      moveId: eggResult.moveEntry.id,
+      maxDepth: 3,
+      maxPaths: 12,
+      shortestOnly: true,
+      multiStepOnly: true,
+    })
+  }, [eggMode, eggParents, eggResult?.moveEntry, learnsets, items, movesList])
+
+  const defaultEggChainExpanded = useMemo(() => {
+    if (!eggMode || !eggChainResult) return false
+    // 第 9 世代优先使用野餐模仿香草直传，多步链默认折叠（仍可展开查阅）
+    if (eggMode.gen >= 9) return false
+    const directCount = eggResult?.query?.parents.length ?? 0
+    const needsChain = Boolean(eggResult?.query?.chain)
+    return (directCount === 0 || needsChain) && eggChainResult.paths.length > 0
+  }, [eggMode, eggChainResult, eggResult?.query?.parents.length, eggResult?.query?.chain])
+
+  const isEggChainExpanded = chainExpandedOverride ?? defaultEggChainExpanded
 
   // 将草稿槽位解析为 moveIds 查询数组
   const slotQueries: ComboSlotQuery[] = useMemo(
@@ -879,7 +1066,15 @@ export function MoveComboFinder({
             <div className="mt-3 flex items-start gap-2 rounded-2xl border border-emerald-300/80 bg-emerald-50/90 px-3.5 py-2.5 text-xs text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/45 dark:text-emerald-100">
               <Sparkles className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
               <p className="leading-relaxed">
-                <strong>第 9 世代野餐直传小贴士：</strong>给目标宝可梦携带<strong>模仿香草</strong>并留空至少 1 个招式栏，与任意会「{eggResult.moveEntry?.nameZh ?? eggMode.move}」的宝可梦一同野餐，无需同蛋群、不限性别即可立刻学会该蛋招式！
+                <strong>第 9 世代野餐直传小贴士（无需跨蛋群遗传链）：</strong>给目标宝可梦携带
+                <button
+                  type="button"
+                  onClick={() => openItem('模仿香草')}
+                  className="mx-1 inline-flex cursor-pointer items-center rounded-md border border-emerald-400/75 bg-white/80 px-1.5 py-0.25 font-bold text-emerald-900 underline decoration-emerald-500/60 underline-offset-2 transition-colors hover:bg-emerald-100 dark:border-emerald-500/50 dark:bg-emerald-900/50 dark:text-emerald-100 dark:hover:bg-emerald-800/60"
+                >
+                  模仿香草
+                </button>
+                并留空至少 1 个招式栏，与任意会「{eggResult.moveEntry?.nameZh ?? eggMode.move}」的宝可梦一同野餐，无需同蛋群、不限性别即可立刻学会该蛋招式！
               </p>
             </div>
           )}
@@ -993,6 +1188,101 @@ export function MoveComboFinder({
                       ? '收起部分亲本'
                       : `展开全部 ${eggResult.query.parents.length} 位亲本`}
                   </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 跨蛋群多步遗传链（2–3 步，适用第 8 世代及以前；第 9 世代亦支持展开查阅历史链路） */}
+          {!eggParentsLoading && !eggParentsError && eggChainResult && (
+            <div className="mt-3.5 rounded-2xl border border-violet-300/70 bg-violet-50/60 p-3.5 dark:border-violet-500/35 dark:bg-violet-950/25">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-violet-950 dark:text-violet-100">
+                    <GitBranch className="size-4 text-violet-600 dark:text-violet-300" />
+                    跨蛋群多步遗传链（2–3 步，适用第 8 世代及以前）
+                  </span>
+                  {eggChainResult.paths.length > 0 && eggChainResult.minStepsFound && (
+                    <span className="lg-num rounded-full bg-violet-200/80 px-2 py-0.5 text-[11px] font-bold text-violet-950 dark:bg-violet-500/25 dark:text-violet-100">
+                      最短 {eggChainResult.minStepsFound} 步 · 共 {eggChainResult.paths.length} 条精选路径
+                    </span>
+                  )}
+                  {eggMode.gen >= 9 && (
+                    <span className="rounded-full border border-emerald-300/80 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/60 dark:text-emerald-200">
+                      Gen 9 推荐上方模仿香草直传
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setChainExpandedOverride(!isEggChainExpanded)}
+                  aria-expanded={isEggChainExpanded}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-violet-300/80 bg-white/85 px-3 py-1 text-xs font-semibold text-violet-900 transition-colors hover:bg-white dark:border-violet-500/45 dark:bg-slate-900/60 dark:text-violet-200 dark:hover:bg-slate-900"
+                >
+                  <span>{isEggChainExpanded ? '收起遗传链' : '展开遗传链'}</span>
+                  <ChevronDown
+                    className={`size-3.5 transition-transform ${isEggChainExpanded ? 'rotate-180' : ''}`}
+                  />
+                </button>
+              </div>
+
+              {!isEggChainExpanded ? (
+                <p className="mt-1.5 text-[11px] leading-relaxed text-[var(--dex-text-muted)]">
+                  {eggChainResult.paths.length > 0
+                    ? eggMode.gen >= 9
+                      ? `已推算出 ${eggChainResult.paths.length} 条第 ${eggMode.gen} 世代跨蛋群桥接路线（最短 ${eggChainResult.minStepsFound} 步）；第 9 世代可直接野餐带模仿香草跳过，如需参考传统链可点击右侧展开。`
+                      : `已推算出 ${eggChainResult.paths.length} 条经由双蛋群亲本桥接的 ${eggChainResult.minStepsFound} 步跨蛋群遗传路径，点击右侧即可展开查看完整链路。`
+                    : eggChainResult.blockedReason ||
+                      `第 ${eggMode.gen} 世代暂未检索到额外的 2–3 步跨蛋群遗传链。`}
+                </p>
+              ) : (
+                <div className="mt-3 flex flex-col gap-2.5">
+                  {!eggChainResult.canBreedEggMove ? (
+                    <div className="rounded-xl border border-violet-200/80 bg-white/75 px-3.5 py-2.5 text-xs text-[var(--dex-text-muted)] dark:border-violet-500/30 dark:bg-slate-900/50">
+                      {eggChainResult.blockedReason ?? '该宝可梦当前世代不满足跨蛋群生蛋遗传条件。'}
+                    </div>
+                  ) : eggChainResult.paths.length === 0 ? (
+                    <div className="rounded-xl border border-violet-200/80 bg-white/75 px-3.5 py-2.5 text-xs text-[var(--dex-text-muted)] dark:border-violet-500/30 dark:bg-slate-900/50">
+                      第 {eggMode.gen} 世代暂未找到 2–3 步跨蛋群桥接路径
+                      {eggChainResult.directParentCount > 0
+                        ? `（已有 ${eggChainResult.directParentCount} 位 1 步直系亲本，直接采用上方亲本即可）`
+                        : '（可能需经由前世代传回、野生特殊个体或图图犬写生）'}
+                      。
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-[11px] leading-relaxed text-violet-950/80 dark:text-violet-100/80">
+                        按路径从左到右依次配对：先用<strong>起始直学公方</strong>与<strong>跨群桥梁（雌性）</strong>生出学会该招的<strong>桥梁雄性</strong>，再向下一步目标子代（雌性）传递。点击任意宝可梦可直达详情页。
+                      </p>
+                      <div className="flex flex-col gap-2">
+                        {(showAllEggChains
+                          ? eggChainResult.paths
+                          : eggChainResult.paths.slice(0, 6)
+                        ).map((path, idx) => (
+                          <EggChainPathCard
+                            key={`${path.nodes.map((n) => n.pid).join('-')}`}
+                            path={path}
+                            index={idx}
+                            onSelectPokemon={(paddedId) => navigateToDetail(paddedId)}
+                          />
+                        ))}
+                      </div>
+                      {eggChainResult.paths.length > 6 && (
+                        <div className="flex justify-center pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setShowAllEggChains((v) => !v)}
+                            className="cursor-pointer rounded-full border border-violet-400/60 bg-white/80 px-4 py-1 text-xs font-medium text-violet-900 hover:bg-white dark:border-violet-500/45 dark:bg-slate-900/55 dark:text-violet-200"
+                          >
+                            {showAllEggChains
+                              ? '收起部分遗传链'
+                              : `展开全部 ${eggChainResult.paths.length} 条跨蛋群遗传链`}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               )}
             </div>

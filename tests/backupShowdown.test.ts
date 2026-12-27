@@ -17,6 +17,11 @@ import {
   serializeFullBackup,
 } from '../src/lib/backupManager.ts'
 import {
+  getGameContextSnapshot,
+  setSelectedGameVersion,
+  subscribeGameContext,
+} from '../src/lib/gameContext.ts'
+import {
   getProgressSnapshot,
   restoreProgress,
   subscribeProgress,
@@ -177,7 +182,10 @@ function installMockBrowserEnv(): MockEnv {
       caught: [],
       compareIds: [],
       compareForms: [null, null],
+      shinyCaught: [],
+      formCaught: [],
     })
+    setSelectedGameVersion(null)
     applyGlassTheme('light')
     // 刷新 teamStorage 内部缓存至默认空态
     const unsub = subscribeCustomTeams(() => {})
@@ -628,6 +636,170 @@ describe('全站存档一键备份与恢复（backupManager）', () => {
     assert.equal(getCustomTeamsSnapshot().activeTeamId, 'team_replace_1')
     assert.equal(getCustomTeamsSnapshot().teams.length, 1)
     assert.equal(getThemeSnapshot(), 'light')
+  })
+
+  it('v1.3 扩展字段（shinyCaught / formCaught / selectedVersionId）支持导出、合并、覆盖与异常回滚', () => {
+    env.reset()
+    restoreProgress({
+      favorites: [25],
+      seen: [6, 25, 128],
+      caught: [6, 25],
+      compareIds: [],
+      compareForms: [null, null],
+      shinyCaught: ['25', '6:mega-x'],
+      formCaught: ['128:paldea-blaze-breed'],
+    })
+    setSelectedGameVersion('scarlet')
+
+    // 1. 快照导出包含新字段与摘要计数
+    const snap = createFullBackupSnapshot()
+    assert.deepEqual(snap.data.progress.shinyCaught, ['6:mega-x', '25'])
+    assert.deepEqual(snap.data.progress.formCaught, ['128:paldea-blaze-breed'])
+    assert.equal(snap.data.selectedVersionId, 'scarlet')
+    assert.equal(snap.summary.shinyCaughtCount, 2)
+    assert.equal(snap.summary.formCaughtCount, 1)
+    assert.equal(snap.summary.selectedVersionId, 'scarlet')
+
+    const roundTrip = parseAndValidateBackup(serializeFullBackup(snap))
+    assert.equal(roundTrip.ok, true)
+    if (roundTrip.ok) {
+      assert.deepEqual(roundTrip.backup.data.progress.shinyCaught, ['6:mega-x', '25'])
+      assert.deepEqual(roundTrip.backup.data.progress.formCaught, ['128:paldea-blaze-breed'])
+      assert.equal(roundTrip.backup.data.selectedVersionId, 'scarlet')
+      assert.equal(roundTrip.preview.summary.shinyCaughtCount, 2)
+      assert.equal(roundTrip.preview.summary.selectedVersionId, 'scarlet')
+    }
+
+    // 2. 智能合并：异色与形态键取并集（清洗并规范化 :default 与非法项），本地已有游玩版本保留
+    const incomingParsed = parseAndValidateBackup(
+      JSON.stringify({
+        format: BACKUP_FORMAT,
+        version: 1,
+        exportedAt: '2026-12-26T15:00:00.000Z',
+        data: {
+          progress: {
+            favorites: [445],
+            seen: [445],
+            caught: [445],
+            compareIds: [],
+            compareForms: [null, null],
+            shinyCaught: ['25:default', '445', 'bad:key!!', '0'],
+            formCaught: ['128:paldea-aqua-breed', '38:alola'],
+          },
+          teams: { version: 1, activeTeamId: 'team_default', teams: [] },
+          quizStats: { version: 1, byMode: { silhouette: {}, cry: {}, lore: {} } },
+          selectedVersionId: 'violet',
+          theme: 'light',
+        },
+      }),
+    )
+    assert.equal(incomingParsed.ok, true)
+    if (!incomingParsed.ok) return
+    assert.deepEqual(incomingParsed.backup.data.progress.shinyCaught, ['25', '445'])
+    assert.ok(incomingParsed.preview.filteredCount >= 2)
+
+    let gameContextNotified = 0
+    const unsubGc = subscribeGameContext(() => {
+      gameContextNotified += 1
+    })
+
+    const mergeRes = applyFullBackup(incomingParsed, 'merge')
+    assert.equal(mergeRes.ok, true)
+    assert.deepEqual(getProgressSnapshot().shinyCaught, ['6:mega-x', '25', '445'])
+    assert.deepEqual(getProgressSnapshot().formCaught, [
+      '38:alola',
+      '128:paldea-aqua-breed',
+      '128:paldea-blaze-breed',
+    ])
+    // 本地已选 scarlet，合并模式保留本地游玩版本
+    assert.equal(getGameContextSnapshot().selectedVersionId, 'scarlet')
+
+    // 若本地未选游玩版本，合并模式自动补入备份中的 selectedVersionId 并通知订阅
+    setSelectedGameVersion(null)
+    gameContextNotified = 0
+    const mergeEmptyVer = applyFullBackup(incomingParsed, 'merge')
+    assert.equal(mergeEmptyVer.ok, true)
+    assert.equal(getGameContextSnapshot().selectedVersionId, 'violet')
+    assert.ok(gameContextNotified >= 1)
+
+    // 3. 覆盖模式：完全替换为备份中的异色、形态与游玩版本，且写入失败时事务回滚
+    setSelectedGameVersion('scarlet')
+    env.setFailHook((_key, _val, count) => {
+      if (count === 4) throw new Error('QuotaExceededError')
+    })
+    const failReplace = applyFullBackup(incomingParsed, 'replace')
+    env.setFailHook(null)
+    assert.equal(failReplace.ok, false)
+    assert.equal(getGameContextSnapshot().selectedVersionId, 'scarlet')
+    assert.deepEqual(getProgressSnapshot().shinyCaught, ['6:mega-x', '25', '445'])
+
+    const okReplace = applyFullBackup(incomingParsed, 'replace')
+    unsubGc()
+    assert.equal(okReplace.ok, true)
+    assert.deepEqual(getProgressSnapshot().shinyCaught, ['25', '445'])
+    assert.deepEqual(getProgressSnapshot().formCaught, ['38:alola', '128:paldea-aqua-breed'])
+    assert.equal(getGameContextSnapshot().selectedVersionId, 'violet')
+  })
+
+  it('向后兼容 v1.2 旧备份（缺少 shinyCaught / formCaught / selectedVersionId 不报错且不误清空现有异色与版本）', () => {
+    env.reset()
+    restoreProgress({
+      favorites: [25],
+      seen: [25],
+      caught: [25],
+      compareIds: [],
+      compareForms: [null, null],
+      shinyCaught: ['25', '6:mega-x'],
+      formCaught: ['38:alola'],
+    })
+    setSelectedGameVersion('legends-za')
+
+    const legacyV12Backup = JSON.stringify({
+      format: BACKUP_FORMAT,
+      version: 1,
+      exportedAt: '2026-10-01T12:00:00.000Z',
+      data: {
+        progress: {
+          favorites: [150],
+          seen: [150],
+          caught: [150],
+          compareIds: [150],
+          compareForms: [null, null],
+        },
+        teams: {
+          version: 1,
+          activeTeamId: 'team_legacy',
+          teams: [makeSampleTeam('team_legacy', 'v1.2 旧队', '150:default', 1690000000000)],
+        },
+        quizStats: { version: 1, byMode: { silhouette: {}, cry: {}, lore: {} } },
+        theme: 'dark',
+      },
+    })
+
+    const parsed = parseAndValidateBackup(legacyV12Backup)
+    assert.equal(parsed.ok, true)
+    if (!parsed.ok) return
+    assert.equal(parsed.preview.warnings.length, 0)
+    assert.equal(parsed.backup.data.progress.shinyCaught, undefined)
+    assert.equal(parsed.backup.data.progress.formCaught, undefined)
+    assert.equal(parsed.backup.data.selectedVersionId, undefined)
+
+    // 合并旧备份：不报错、保留本地异色/形态/游玩版本，同时合入旧备份收服与队伍
+    const merged = applyFullBackup(parsed, 'merge')
+    assert.equal(merged.ok, true)
+    assert.deepEqual(getProgressSnapshot().caught, [25, 150])
+    assert.deepEqual(getProgressSnapshot().shinyCaught, ['6:mega-x', '25'])
+    assert.deepEqual(getProgressSnapshot().formCaught, ['38:alola'])
+    assert.equal(getGameContextSnapshot().selectedVersionId, 'legends-za')
+
+    // 覆盖旧备份：旧备份不包含新字段时，不误清空本地异色/形态与游玩版本，核心旧字段按旧备份覆盖
+    const replaced = applyFullBackup(parsed, 'replace')
+    assert.equal(replaced.ok, true)
+    assert.deepEqual(getProgressSnapshot().caught, [150])
+    assert.deepEqual(getProgressSnapshot().favorites, [150])
+    assert.deepEqual(getProgressSnapshot().shinyCaught, ['6:mega-x', '25'])
+    assert.deepEqual(getProgressSnapshot().formCaught, ['38:alola'])
+    assert.equal(getGameContextSnapshot().selectedVersionId, 'legends-za')
   })
 })
 

@@ -12,17 +12,24 @@ import {
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ArchiveRestore,
+  Backpack,
   BookOpen,
+  Box,
+  Calculator,
   Compass,
   Crosshair,
   Crown,
   Database,
+  Disc3,
+  Egg,
   FolderArchive,
   Gamepad2,
+  GitBranch,
   GitCompareArrows,
   Grid3x3,
   Layers,
   LayoutGrid,
+  Map as MapIcon,
   Moon,
   Search,
   Shield,
@@ -69,6 +76,8 @@ import { GlassToaster, toast } from '@/components/liquid-glass/glass-toast'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { useAudioActivity } from '@/components/AudioControls'
 import { BackupRestoreDialog } from '@/components/BackupRestoreDialog'
+import { useItemDialog } from '@/components/ItemDetailDialog'
+import { ItemIcon } from '@/components/ItemIcon'
 import { useNatureDialog } from '@/components/NatureMatrixDialog'
 import {
   NAV_COMMAND_ITEMS,
@@ -89,6 +98,17 @@ import {
   MOVES_DRAFT_UPDATED_EVENT,
   openMoveFromBridge,
 } from '@/lib/encyclopediaBridge'
+import {
+  ITEM_CATEGORY_LABELS,
+  getCachedItemsDataset,
+  getCachedTmCatalogDataset,
+  loadItemsDataset,
+  loadTmCatalogDataset,
+  scoreItemSearch,
+  scoreTmSearch,
+  type ItemEntry,
+  type TmCatalogEntry,
+} from '@/lib/itemsLoader'
 import {
   clearLocalCache,
   clearMediaPack,
@@ -143,6 +163,57 @@ const TYPE_EN_MAP: Record<string, string> = {
   妖精: 'fairy',
 }
 
+const TM_QUERY_HINT_RE =
+  /^(?:tm|tr|hm)\s*0*\d+$|^(?:招式学习器|招式记录|招式纪录|秘传学习器)\s*0*\d*$/i
+
+const MEDIA_PACK_VARIANT_LABELS: Readonly<
+  Record<string, { label: string; unit: '张' | '条' }>
+> = {
+  artwork: { label: '官方立绘', unit: '张' },
+  'artwork-shiny': { label: '闪光立绘', unit: '张' },
+  home: { label: 'HOME 立绘', unit: '张' },
+  'home-shiny': { label: 'HOME 闪光', unit: '张' },
+  'home-female': { label: 'HOME 雌性', unit: '张' },
+  showdown: { label: 'Showdown 动图', unit: '张' },
+  'showdown-shiny': { label: 'Showdown 闪光', unit: '张' },
+  'sprite-gen1': { label: 'Gen 1 点阵', unit: '张' },
+  'sprite-gen2': { label: 'Gen 2 点阵', unit: '张' },
+  'sprite-gen3': { label: 'Gen 3 点阵', unit: '张' },
+  'sprite-gen4': { label: 'Gen 4 点阵', unit: '张' },
+  'sprite-gen5': { label: 'Gen 5 动图', unit: '张' },
+  'sprite-gen6': { label: 'Gen 6 图标', unit: '张' },
+  'sprite-gen7': { label: 'Gen 7 图标', unit: '张' },
+  'sprite-gen8': { label: 'Gen 8 图标', unit: '张' },
+  'cry-latest': { label: '现代叫声', unit: '条' },
+  'cry-legacy': { label: '经典叫声', unit: '条' },
+  trainer: { label: '训练家立绘', unit: '张' },
+  badge: { label: '道馆徽章', unit: '张' },
+  item: { label: '道具图标', unit: '张' },
+}
+
+const MEDIA_PACK_VARIANT_ORDER: readonly string[] = [
+  'artwork',
+  'artwork-shiny',
+  'home',
+  'home-shiny',
+  'home-female',
+  'showdown',
+  'showdown-shiny',
+  'item',
+  'trainer',
+  'badge',
+  'cry-latest',
+  'cry-legacy',
+  'sprite-gen8',
+  'sprite-gen7',
+  'sprite-gen6',
+  'sprite-gen5',
+  'sprite-gen4',
+  'sprite-gen3',
+  'sprite-gen2',
+  'sprite-gen1',
+]
+
 function renderNavIcon(icon: NavIconKey, className = 'size-4'): ReactNode {
   switch (icon) {
     case 'book-open':
@@ -151,16 +222,24 @@ function renderNavIcon(icon: NavIconKey, className = 'size-4'): ReactNode {
       return <Swords className={className} />
     case 'sparkles':
       return <Sparkles className={className} />
+    case 'backpack':
+      return <Backpack className={className} />
+    case 'git-branch':
+      return <GitBranch className={className} />
     case 'grid-3x3':
       return <Grid3x3 className={className} />
     case 'shield':
       return <Shield className={className} />
     case 'layers':
       return <Layers className={className} />
+    case 'egg':
+      return <Egg className={className} />
     case 'git-compare':
       return <GitCompareArrows className={className} />
     case 'target':
       return <Target className={className} />
+    case 'map':
+      return <MapIcon className={className} />
     case 'gamepad':
       return <Gamepad2 className={className} />
     case 'archive-restore':
@@ -173,33 +252,47 @@ function renderNavIcon(icon: NavIconKey, className = 'size-4'): ReactNode {
       return <Crosshair className={className} />
     case 'crown':
       return <Crown className={className} />
+    case 'disc':
+      return <Disc3 className={className} />
+    case 'box':
+      return <Box className={className} />
+    case 'calculator':
+      return <Calculator className={className} />
   }
 }
 
-function getNavIconTint(icon: NavIconKey): string {
+function getNavIconTint(icon: NavIconKey, isDark: boolean): string {
   switch (icon) {
     case 'book-open':
-      return 'bg-rose-500/15 text-rose-700 group-data-[glass-tone=dark]/glass:bg-rose-400/22 group-data-[glass-tone=dark]/glass:text-rose-200 dark:bg-rose-400/22 dark:text-rose-200'
+      return isDark ? 'bg-rose-400/22 text-rose-200' : 'bg-rose-500/15 text-rose-700'
     case 'swords':
-      return 'bg-orange-500/15 text-orange-700 group-data-[glass-tone=dark]/glass:bg-orange-400/22 group-data-[glass-tone=dark]/glass:text-orange-200 dark:bg-orange-400/22 dark:text-orange-200'
+      return isDark ? 'bg-orange-400/22 text-orange-200' : 'bg-orange-500/15 text-orange-700'
     case 'sparkles':
-      return 'bg-sky-500/15 text-sky-700 group-data-[glass-tone=dark]/glass:bg-sky-400/22 group-data-[glass-tone=dark]/glass:text-sky-200 dark:bg-sky-400/22 dark:text-sky-200'
+      return isDark ? 'bg-sky-400/22 text-sky-200' : 'bg-sky-500/15 text-sky-700'
+    case 'backpack':
+      return isDark ? 'bg-amber-400/22 text-amber-200' : 'bg-amber-500/15 text-amber-800'
+    case 'git-branch':
+      return isDark ? 'bg-fuchsia-400/22 text-fuchsia-200' : 'bg-fuchsia-500/15 text-fuchsia-700'
     case 'grid-3x3':
-      return 'bg-emerald-500/15 text-emerald-700 group-data-[glass-tone=dark]/glass:bg-emerald-400/22 group-data-[glass-tone=dark]/glass:text-emerald-200 dark:bg-emerald-400/22 dark:text-emerald-200'
+      return isDark ? 'bg-emerald-400/22 text-emerald-200' : 'bg-emerald-500/15 text-emerald-700'
     case 'shield':
-      return 'bg-indigo-500/15 text-indigo-700 group-data-[glass-tone=dark]/glass:bg-indigo-400/24 group-data-[glass-tone=dark]/glass:text-indigo-200 dark:bg-indigo-400/24 dark:text-indigo-200'
+      return isDark ? 'bg-indigo-400/24 text-indigo-200' : 'bg-indigo-500/15 text-indigo-700'
     case 'layers':
-      return 'bg-amber-500/15 text-amber-800 group-data-[glass-tone=dark]/glass:bg-amber-400/22 group-data-[glass-tone=dark]/glass:text-amber-200 dark:bg-amber-400/22 dark:text-amber-200'
+      return isDark ? 'bg-amber-400/22 text-amber-200' : 'bg-amber-500/15 text-amber-800'
+    case 'egg':
+      return isDark ? 'bg-lime-400/22 text-lime-200' : 'bg-lime-500/15 text-lime-800'
     case 'git-compare':
-      return 'bg-cyan-500/15 text-cyan-700 group-data-[glass-tone=dark]/glass:bg-cyan-400/22 group-data-[glass-tone=dark]/glass:text-cyan-200 dark:bg-cyan-400/22 dark:text-cyan-200'
+      return isDark ? 'bg-cyan-400/22 text-cyan-200' : 'bg-cyan-500/15 text-cyan-700'
     case 'target':
-      return 'bg-red-500/15 text-red-700 group-data-[glass-tone=dark]/glass:bg-red-400/22 group-data-[glass-tone=dark]/glass:text-red-200 dark:bg-red-400/22 dark:text-red-200'
+      return isDark ? 'bg-red-400/22 text-red-200' : 'bg-red-500/15 text-red-700'
+    case 'map':
+      return isDark ? 'bg-blue-400/22 text-blue-200' : 'bg-blue-500/15 text-blue-700'
     case 'gamepad':
-      return 'bg-violet-500/15 text-violet-700 group-data-[glass-tone=dark]/glass:bg-violet-400/22 group-data-[glass-tone=dark]/glass:text-violet-200 dark:bg-violet-400/22 dark:text-violet-200'
+      return isDark ? 'bg-violet-400/22 text-violet-200' : 'bg-violet-500/15 text-violet-700'
     case 'archive-restore':
-      return 'bg-teal-500/15 text-teal-700 group-data-[glass-tone=dark]/glass:bg-teal-400/22 group-data-[glass-tone=dark]/glass:text-teal-200 dark:bg-teal-400/22 dark:text-teal-200'
+      return isDark ? 'bg-teal-400/22 text-teal-200' : 'bg-teal-500/15 text-teal-700'
     default:
-      return 'bg-neutral-500/15 text-neutral-700 group-data-[glass-tone=dark]/glass:bg-white/15 group-data-[glass-tone=dark]/glass:text-white dark:bg-white/15 dark:text-white'
+      return isDark ? 'bg-white/15 text-white' : 'bg-neutral-500/15 text-neutral-700'
   }
 }
 
@@ -320,6 +413,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
   const { isDark, toggleTheme } = useTheme()
   const { compareIds } = useTrainerProgress()
   const { openAbility } = useAbilityDialog()
+  const { openItem } = useItemDialog()
   const { openNatureMatrix } = useNatureDialog()
   const audioActivity = useAudioActivity()
 
@@ -471,6 +565,26 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     }
   }, [])
 
+  // 严格按需懒加载：仅首次搜索「道具 / TM」时加载，零阻塞首页首屏
+  const ensureItemsAndTmLoaded = useCallback(async (): Promise<{
+    items: ItemEntry[]
+    tms: TmCatalogEntry[]
+  }> => {
+    const cachedItems = getCachedItemsDataset()
+    const cachedTms = getCachedTmCatalogDataset()
+    if (cachedItems && cachedTms) {
+      return { items: cachedItems.items, tms: cachedTms.entries }
+    }
+    const [itemsRes, tmRes] = await Promise.allSettled([
+      cachedItems ? Promise.resolve(cachedItems) : loadItemsDataset(),
+      cachedTms ? Promise.resolve(cachedTms) : loadTmCatalogDataset(),
+    ])
+    return {
+      items: itemsRes.status === 'fulfilled' ? itemsRes.value.items : [],
+      tms: tmRes.status === 'fulfilled' ? tmRes.value.entries : [],
+    }
+  }, [])
+
   // 首屏零额外负担：空闲时预热招式搜索词库
   useEffect(() => {
     let cancelled = false
@@ -524,12 +638,13 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     }
   }
 
-  // 5 层结构：前 4 层对应 4 颗搜索液滴（不挤压宽度），第 5 层「功能直达」静默参与输入匹配与 chip 筛选
+  // 6 层结构：前 4 层对应 4 颗搜索液滴（不挤压宽度），第 5 层「功能直达」与第 6 层「道具 / TM」静默参与输入匹配与 chip 筛选
   const searchLayers = useMemo<GlassSearchLayer[]>(() => {
     const isSinglePokemon = activeSearchLayer === 'pokemon'
     const isSingleAbility = activeSearchLayer === 'ability'
     const isSingleMove = activeSearchLayer === 'move'
     const isSingleCommand = activeSearchLayer === 'command'
+    const isSingleItem = activeSearchLayer === 'item'
 
     return [
       {
@@ -819,8 +934,132 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           }))
         },
       },
+      {
+        value: 'item',
+        label: '道具 / TM',
+        icon: <Backpack className="size-4" />,
+        search: async (query, signal) => {
+          if (signal.aborted) return []
+          const q = query.trim()
+          if (!q && !isSingleItem) return []
+
+          const { items, tms } = await ensureItemsAndTmLoaded()
+          if (signal.aborted || (items.length === 0 && tms.length === 0)) return []
+
+          if (!q) {
+            return items.slice(0, 12).map((entry) => {
+              const desc = entry.desc.length > 42 ? `${entry.desc.slice(0, 42)}…` : entry.desc
+              return {
+                value: `item:${entry.nameZh}`,
+                label: entry.nameZh,
+                description: `${ITEM_CATEGORY_LABELS[entry.category]} · ${desc}`,
+                keywords: [entry.nameZh, entry.nameEn, ...(entry.aliases ?? [])].filter(Boolean),
+                icon: <ItemIcon itemId={entry.id} category={entry.category} size="sm" />,
+              }
+            })
+          }
+
+          const isTmHint = TM_QUERY_HINT_RE.test(q)
+          const itemMatches: Array<{ item: ItemEntry; score: number }> = []
+          for (const entry of items) {
+            const score = scoreItemSearch(entry, q)
+            if (score > 0) {
+              itemMatches.push({ item: entry, score })
+            }
+          }
+          itemMatches.sort(
+            (a, b) =>
+              b.score - a.score ||
+              (b.item.usedByBossCount ?? 0) - (a.item.usedByBossCount ?? 0) ||
+              a.item.nameZh.length - b.item.nameZh.length,
+          )
+
+          const tmMatches: Array<{ tm: TmCatalogEntry; score: number }> = []
+          // 单字母非数字输入避免大量招式机噪音，其余支持编号（TM149 / 149 / TR00 / HM01）与招式名/拼音
+          const shouldSearchTm = isSingleItem || isTmHint || q.length >= 2 || /[\u4e00-\u9fff\d]/.test(q)
+          if (shouldSearchTm) {
+            for (const entry of tms) {
+              const rawScore = scoreTmSearch(entry, q)
+              // 全局搜索下过滤掉只靠获取途径低分碰瓷的招式机，聚焦编号与招式名精准命中
+              if (rawScore >= (isSingleItem ? 48 : 72)) {
+                tmMatches.push({
+                  tm: entry,
+                  score: isTmHint ? rawScore + 20 : rawScore,
+                })
+              }
+            }
+            tmMatches.sort(
+              (a, b) =>
+                b.score - a.score ||
+                b.tm.gen - a.tm.gen ||
+                a.tm.number - b.tm.number,
+            )
+          }
+
+          const itemQuota = isSingleItem ? (isTmHint ? 6 : 12) : isTmHint ? 2 : 5
+          const tmQuota = isSingleItem ? (isTmHint ? 12 : 8) : isTmHint ? 6 : 3
+          const totalLimit = isSingleItem ? 18 : 7
+
+          const combined: Array<{
+            score: number
+            result: {
+              value: string
+              label: string
+              description: string
+              keywords: string[]
+              icon: ReactNode
+            }
+          }> = []
+
+          for (const { item: entry, score } of itemMatches.slice(0, itemQuota)) {
+            const desc = entry.desc.length > 40 ? `${entry.desc.slice(0, 40)}…` : entry.desc
+            combined.push({
+              score,
+              result: {
+                value: `item:${entry.nameZh}`,
+                label: entry.nameZh,
+                description: `${ITEM_CATEGORY_LABELS[entry.category]} · ${desc}`,
+                keywords: [
+                  entry.nameZh,
+                  entry.nameEn,
+                  entry.nameJa,
+                  ...(entry.aliases ?? []),
+                  q,
+                ].filter(Boolean),
+                icon: <ItemIcon itemId={entry.id} category={entry.category} size="sm" />,
+              },
+            })
+          }
+
+          for (const { tm, score } of tmMatches.slice(0, tmQuota)) {
+            const obtainBrief = tm.obtain.length > 30 ? `${tm.obtain.slice(0, 30)}…` : tm.obtain
+            combined.push({
+              score,
+              result: {
+                value: `tm:${tm.gen}:${tm.code}`,
+                label: `${tm.code} ${tm.moveNameZh}`,
+                description: `第 ${tm.gen} 世代 · ${tm.gameGroup} · ${obtainBrief}`,
+                keywords: [tm.code, tm.moveNameZh, tm.gameGroup, String(tm.number), q].filter(
+                  Boolean,
+                ),
+                icon: <Disc3 className="size-4 text-sky-600 dark:text-sky-400" />,
+              },
+            })
+          }
+
+          combined.sort((a, b) => b.score - a.score)
+          return combined.slice(0, totalLimit).map((row) => row.result)
+        },
+      },
     ]
-  }, [indexItems, abilityPool, movesPool, ensureMovesLoaded, activeSearchLayer])
+  }, [
+    indexItems,
+    abilityPool,
+    movesPool,
+    ensureMovesLoaded,
+    ensureItemsAndTmLoaded,
+    activeSearchLayer,
+  ])
 
   const handleImportClick = async () => {
     if (importingPack) return
@@ -970,11 +1209,47 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         ? 100
         : 0
 
-  const variantCountSummary = useMemo(() => {
-    const entries = Object.entries(packStats?.variants ?? {})
-    if (entries.length === 0) return ''
-    return `${entries.length} 种外观变体`
+  const packVariantBreakdown = useMemo(() => {
+    const raw = packStats?.variants ?? {}
+    const entries = Object.entries(raw).filter(([, count]) => typeof count === 'number' && count > 0)
+    if (entries.length === 0) return []
+    const orderRank = new Map<string, number>(MEDIA_PACK_VARIANT_ORDER.map((k, idx) => [k, idx]))
+    entries.sort((a, b) => {
+      const ra = orderRank.get(a[0]) ?? 999
+      const rb = orderRank.get(b[0]) ?? 999
+      if (ra !== rb) return ra - rb
+      return a[0].localeCompare(b[0])
+    })
+    return entries.map(([key, count]) => {
+      const meta = MEDIA_PACK_VARIANT_LABELS[key]
+      return {
+        key,
+        label: meta?.label ?? key,
+        unit: meta?.unit ?? '张',
+        count,
+        isItem: key === 'item',
+        isSpecialAsset: key === 'item' || key === 'trainer' || key === 'badge',
+      }
+    })
   }, [packStats])
+
+  const packItemAssetCount = useMemo(() => {
+    const fromVariants = packStats?.variants?.item
+    if (typeof fromVariants === 'number' && fromVariants > 0) return fromVariants
+    const fromManifest = packStats?.lastManifest?.itemAssetCount
+    if (typeof fromManifest === 'number' && fromManifest > 0) return fromManifest
+    return 0
+  }, [packStats])
+
+  const hasPackItemAssets = Boolean(
+    packStats?.hasPack &&
+      (packStats.lastManifest?.includesItemAssets || packItemAssetCount > 0),
+  )
+
+  const variantCountSummary = useMemo(() => {
+    if (packVariantBreakdown.length === 0) return ''
+    return `${packVariantBreakdown.length} 类资源`
+  }, [packVariantBreakdown])
 
   // 停留在收纳子页时，桌面端「探索」按钮动态提示当前短名
   const launcherDesktopLabel = useMemo(() => {
@@ -1040,7 +1315,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             </div>
           </Link>
 
-          {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5 层功能直达 + ⌘K/Ctrl+K） */}
+          {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5 层功能直达 + 第 6 层道具/TM 静默接入 + ⌘K/Ctrl+K） */}
           <div
             ref={searchContainerRef}
             className="app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center md:order-2 md:max-w-[416px] md:flex-1 md:justify-center xl:max-w-[424px]"
@@ -1049,12 +1324,12 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             onKeyDown={handleSearchContainerKeyDown}
           >
             <GlassSearch
-              label={`搜索宝可梦、俗称、拼音、属性、特性、招式或功能直达（快捷键 ${shortcutHint}）`}
-              placeholder={`搜精灵 / 俗称 / 拼音 / 功能 (${shortcutHint})`}
+              label={`搜索宝可梦、俗称、拼音、属性、特性、招式、道具、招式机或功能直达（快捷键 ${shortcutHint}）`}
+              placeholder={`搜精灵 / 道具 / TM / 拼音 / 功能 (${shortcutHint})`}
               layers={searchLayers}
               onLayerChange={setActiveSearchLayer}
-              empty="没有找到匹配的宝可梦、词条或功能入口"
-              limit={26}
+              empty="没有找到匹配的宝可梦、道具、词条或功能入口"
+              limit={28}
               material="clear"
               tint={isDark ? 0.85 : 0.9}
               optics={searchOptics}
@@ -1070,6 +1345,18 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 } else if (layer.value === 'move') {
                   const id = Number.parseInt(item.value, 10)
                   openMoveFromBridge(Number.isFinite(id) && id > 0 ? id : item.label)
+                } else if (layer.value === 'item') {
+                  if (item.value.startsWith('item:')) {
+                    openItem(item.value.slice(5))
+                  } else if (item.value.startsWith('tm:')) {
+                    const parts = item.value.split(':')
+                    const gen = parts[1] ?? ''
+                    const code = parts.slice(2).join(':')
+                    const params = new URLSearchParams({ tab: 'tm' })
+                    if (gen) params.set('gen', gen)
+                    if (code) params.set('q', code)
+                    navigate(`/items?${params.toString()}`)
+                  }
                 } else if (layer.value === 'command') {
                   const cmd = commandById.get(item.value)
                   if (!cmd) return
@@ -1198,18 +1485,44 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   over="edge"
                   side="bottom"
                   align="end"
-                  className="w-[min(520px,calc(100vw-1rem))] p-3.5 sm:p-4"
+                  className={`w-[min(560px,calc(100vw-1rem))] p-0 shadow-2xl ${
+                    isDark
+                      ? '!text-white data-[glass-tone=light]:!text-white'
+                      : '!text-neutral-900 data-[glass-tone=dark]:!text-neutral-900'
+                  }`}
                 >
-                  {/* 内层承担纵向滚动，保护外层 GlassPopup 的 overflow:visible 红线 */}
-                  <div className="dex-scroll flex max-h-[min(78vh,640px)] flex-col gap-3.5 overflow-y-auto pr-0.5">
+                  {/* 内层承担高对比底板与纵向滚动：防止浅色模式因贴近深红顶栏被玻璃自动翻为白字，同时保护外层 GlassPopup overflow:visible 红线与 0 玻璃嵌套 */}
+                  <div
+                    className={`dex-scroll flex max-h-[min(82vh,700px)] flex-col gap-3 overflow-y-auto rounded-[26px] border p-3.5 sm:p-4 ${
+                      isDark
+                        ? 'border-white/15 bg-slate-900/92 text-white'
+                        : 'border-black/10 bg-white/94 text-neutral-900'
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-2 px-0.5">
                       <div>
-                        <h2 className="text-[15px] font-bold tracking-tight">探索全站功能</h2>
-                        <p className="text-[11px] text-neutral-600 group-data-[glass-tone=dark]/glass:text-white/70 dark:text-slate-300">
-                          百科词典、对战培育工坊与存档工具一站直达
+                        <h2
+                          className={`text-[15px] font-bold tracking-tight ${
+                            isDark ? 'text-white' : 'text-neutral-900'
+                          }`}
+                        >
+                          探索全站功能
+                        </h2>
+                        <p
+                          className={`text-[11px] ${
+                            isDark ? 'text-slate-300' : 'text-neutral-600'
+                          }`}
+                        >
+                          14 项百科词典、对战培育与收集工具一站直达
                         </p>
                       </div>
-                      <span className="hidden shrink-0 rounded-full border border-black/10 bg-black/[0.05] px-2 py-0.5 text-[11px] font-medium text-neutral-700 sm:inline-flex group-data-[glass-tone=dark]/glass:border-white/15 group-data-[glass-tone=dark]/glass:bg-white/10 group-data-[glass-tone=dark]/glass:text-white/85 dark:border-white/15 dark:bg-white/10 dark:text-slate-200">
+                      <span
+                        className={`hidden shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium sm:inline-flex ${
+                          isDark
+                            ? 'border-white/15 bg-white/10 text-slate-200'
+                            : 'border-black/10 bg-black/[0.05] text-neutral-700'
+                        }`}
+                      >
                         {shortcutHint} 速搜直达
                       </span>
                     </div>
@@ -1217,23 +1530,34 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                     {NAV_GROUPS.map((group) => {
                       const groupEntries = NAV_ENTRIES.filter((item) => item.group === group.id)
                       return (
-                        <section key={group.id} className="flex flex-col gap-2">
+                        <section key={group.id} className="flex flex-col gap-1.5">
                           <div className="flex items-baseline justify-between gap-2 px-0.5">
-                            <h3 className="text-xs font-bold tracking-wide text-neutral-800 group-data-[glass-tone=dark]/glass:text-white/90 dark:text-slate-100">
+                            <h3
+                              className={`text-xs font-bold tracking-wide ${
+                                isDark ? 'text-slate-100' : 'text-neutral-800'
+                              }`}
+                            >
                               {group.title}
                             </h3>
-                            <span className="text-[11px] text-neutral-500 group-data-[glass-tone=dark]/glass:text-white/60 dark:text-slate-400">
+                            <span
+                              className={`truncate text-[11px] ${
+                                isDark ? 'text-slate-400' : 'text-neutral-500'
+                              }`}
+                            >
                               {group.subtitle}
                             </span>
                           </div>
 
-                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                            {groupEntries.map((entry) => {
+                          <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                            {groupEntries.map((entry, entryIdx) => {
                               const active = isNavEntryActive(
                                 entry,
                                 location.pathname,
                                 location.search,
                               )
+                              const spanTwoCols =
+                                Boolean(entry.subLinks && entry.subLinks.length > 0) ||
+                                (groupEntries.length % 2 === 1 && entryIdx === 0)
 
                               let dynamicBadgeText: string | undefined = entry.badge
                               if (entry.dynamicBadge === 'compareCount') {
@@ -1248,24 +1572,31 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                               const cardSurfaceClass = active
                                 ? isDark
                                   ? 'border-sky-300/70 bg-sky-400/20 text-white ring-1 ring-sky-300/35'
-                                  : 'border-red-500/55 bg-red-500/12 text-neutral-950 ring-1 ring-red-500/25 group-data-[glass-tone=dark]/glass:border-amber-200/80 group-data-[glass-tone=dark]/glass:bg-amber-300/20 group-data-[glass-tone=dark]/glass:text-white group-data-[glass-tone=dark]/glass:ring-amber-200/35'
-                                : 'border-black/[0.08] bg-black/[0.035] text-neutral-900 hover:border-black/20 hover:bg-black/[0.07] group-data-[glass-tone=dark]/glass:border-white/14 group-data-[glass-tone=dark]/glass:bg-white/[0.085] group-data-[glass-tone=dark]/glass:text-white group-data-[glass-tone=dark]/glass:hover:border-white/30 group-data-[glass-tone=dark]/glass:hover:bg-white/[0.15] dark:border-white/12 dark:bg-white/[0.07] dark:text-white dark:hover:border-white/25 dark:hover:bg-white/[0.13]'
+                                  : 'border-red-500/55 bg-red-50/95 text-neutral-950 ring-1 ring-red-500/25'
+                                : isDark
+                                  ? 'border-white/12 bg-white/[0.07] text-white hover:border-white/25 hover:bg-white/[0.13]'
+                                  : 'border-black/[0.09] bg-neutral-50/95 text-neutral-900 hover:border-black/20 hover:bg-neutral-100'
 
                               const badgeClass = active
                                 ? isDark
                                   ? 'bg-sky-300/25 text-sky-100'
-                                  : 'bg-red-600/15 text-red-900 group-data-[glass-tone=dark]/glass:bg-amber-200/25 group-data-[glass-tone=dark]/glass:text-amber-50'
-                                : 'bg-black/[0.07] text-neutral-700 group-data-[glass-tone=dark]/glass:bg-white/14 group-data-[glass-tone=dark]/glass:text-white/90 dark:bg-white/14 dark:text-slate-100'
+                                  : 'bg-red-600/15 text-red-900'
+                                : isDark
+                                  ? 'bg-white/14 text-slate-100'
+                                  : 'bg-black/[0.07] text-neutral-700'
 
-                              const descClass =
-                                'text-[11px] leading-snug text-neutral-600 group-data-[glass-tone=dark]/glass:text-white/75 dark:text-slate-300'
+                              const descClass = isDark
+                                ? 'text-[11px] leading-snug text-slate-300'
+                                : 'text-[11px] leading-snug text-neutral-600'
 
                               // 含微胶囊子入口的卡片（对战工坊）：外层用 div + 上方主按钮 + 下方独立微胶囊，避免 button 嵌套
                               if (entry.subLinks && entry.subLinks.length > 0) {
                                 return (
                                   <div
                                     key={entry.id}
-                                    className={`flex flex-col gap-2 rounded-2xl border p-2.5 transition-colors ${cardSurfaceClass}`}
+                                    className={`flex flex-col gap-1.5 rounded-2xl border p-2.5 transition-colors ${
+                                      spanTwoCols ? 'sm:col-span-2' : ''
+                                    } ${cardSurfaceClass}`}
                                   >
                                     <button
                                       type="button"
@@ -1275,7 +1606,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                                     >
                                       <span
                                         aria-hidden
-                                        className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl ${getNavIconTint(entry.icon)}`}
+                                        className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl ${getNavIconTint(entry.icon, isDark)}`}
                                       >
                                         {renderNavIcon(entry.icon, 'size-4')}
                                       </span>
@@ -1299,7 +1630,9 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                                     </button>
 
                                     <div
-                                      className="flex flex-wrap gap-1 border-t border-black/[0.07] pt-2 group-data-[glass-tone=dark]/glass:border-white/12 dark:border-white/12"
+                                      className={`flex flex-wrap gap-1 border-t pt-1.5 ${
+                                        isDark ? 'border-white/12' : 'border-black/[0.08]'
+                                      }`}
                                       aria-label="对战工坊快捷直达"
                                     >
                                       {entry.subLinks.map((sub) => {
@@ -1318,8 +1651,10 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                                               subActive
                                                 ? isDark
                                                   ? 'border-sky-300/80 bg-sky-400/30 text-white'
-                                                  : 'border-red-500/60 bg-red-600 text-white group-data-[glass-tone=dark]/glass:border-amber-200/80 group-data-[glass-tone=dark]/glass:bg-amber-200/90 group-data-[glass-tone=dark]/glass:text-neutral-950'
-                                                : 'border-black/10 bg-black/[0.05] text-neutral-800 hover:bg-black/10 group-data-[glass-tone=dark]/glass:border-white/16 group-data-[glass-tone=dark]/glass:bg-white/10 group-data-[glass-tone=dark]/glass:text-white/90 group-data-[glass-tone=dark]/glass:hover:bg-white/20 dark:border-white/14 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/18'
+                                                  : 'border-red-500/60 bg-red-600 text-white'
+                                                : isDark
+                                                  ? 'border-white/14 bg-white/10 text-slate-100 hover:bg-white/18'
+                                                  : 'border-black/10 bg-white text-neutral-800 hover:bg-neutral-200/80'
                                             }`}
                                           >
                                             {sub.shortLabel}
@@ -1343,11 +1678,13 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                                       handleLauncherNavigate(entry.to)
                                     }
                                   }}
-                                  className={`flex cursor-pointer items-start gap-2.5 rounded-2xl border p-2.5 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${cardSurfaceClass}`}
+                                  className={`flex cursor-pointer items-start gap-2.5 rounded-2xl border p-2 text-left transition-colors outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] sm:p-2.5 ${
+                                    spanTwoCols ? 'sm:col-span-2' : ''
+                                  } ${cardSurfaceClass}`}
                                 >
                                   <span
                                     aria-hidden
-                                    className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl ${getNavIconTint(entry.icon)}`}
+                                    className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl ${getNavIconTint(entry.icon, isDark)}`}
                                   >
                                     {renderNavIcon(entry.icon, 'size-4')}
                                   </span>
@@ -1465,7 +1802,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             离线图片包与本地缓存
           </GlassDialogTitle>
           <GlassDialogDescription className="text-neutral-600 dark:text-slate-300">
-            命中本地图包零延迟离线加载，缺失项自动走在线加载，互不影响。
+            命中本地图包零延迟离线加载宝可梦立绘、训练家、徽章与道具图标，缺失项自动走在线加载，互不影响。
           </GlassDialogDescription>
 
           <input
@@ -1482,14 +1819,19 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             {/* 区块 1：离线图片导入包 */}
             <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
               <div className="flex items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 font-semibold">
+                <span className="inline-flex shrink-0 items-center gap-1.5 font-semibold">
                   <FolderArchive className="size-4 text-sky-600 dark:text-sky-400" />
                   离线图片导入包
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center justify-end gap-1.5">
                   {packStats?.hasPack && packStats.lastManifest?.includesForms && (
                     <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-900 dark:bg-sky-500/20 dark:text-sky-200">
                       已含全形态立绘
+                    </span>
+                  )}
+                  {hasPackItemAssets && (
+                    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
+                      已含道具图标
                     </span>
                   )}
                   <span
@@ -1515,7 +1857,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-neutral-600 dark:text-slate-300">已导入数量</span>
                     <span className="lg-num font-semibold">
-                      {packStats.fileCount} 张
+                      {packStats.fileCount} 项
                       {variantCountSummary ? ` · ${variantCountSummary}` : ''}
                     </span>
                   </div>
@@ -1525,6 +1867,14 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                       <span className="lg-num font-medium text-sky-800 dark:text-sky-300">
                         {packStats.lastManifest.formMediaIdsCount ?? 0} 种形态 ·{' '}
                         {packStats.lastManifest.formFileCount ?? 0} 张图
+                      </span>
+                    </div>
+                  )}
+                  {hasPackItemAssets && packItemAssetCount > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-neutral-600 dark:text-slate-300">道具图标</span>
+                      <span className="lg-num font-medium text-amber-800 dark:text-amber-300">
+                        {packItemAssetCount} 张
                       </span>
                     </div>
                   )}
@@ -1540,10 +1890,33 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                       {formatImportedAt(packStats.importedAt)}
                     </span>
                   </div>
+                  {packVariantBreakdown.length > 0 && (
+                    <div className="mt-1.5 flex flex-col gap-1.5 border-t border-neutral-200/80 pt-2 dark:border-white/10">
+                      <span className="text-[11px] font-medium text-neutral-600 dark:text-slate-300">
+                        已包含资产 / 变体统计
+                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        {packVariantBreakdown.map((item) => (
+                          <span
+                            key={item.key}
+                            className={`lg-num inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                              item.isItem
+                                ? 'border-amber-300/80 bg-amber-50 text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200'
+                                : item.isSpecialAsset
+                                  ? 'border-sky-300/80 bg-sky-50 text-sky-900 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200'
+                                  : 'border-neutral-200/90 bg-neutral-100/85 text-neutral-700 dark:border-white/12 dark:bg-white/[0.08] dark:text-slate-200'
+                            }`}
+                          >
+                            {item.label}：{item.count} {item.unit}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <p className="text-xs leading-relaxed text-neutral-600 dark:text-slate-300">
-                  导入全世代 .zip 图片包后，浏览图鉴与 7 标签详情页将直接读取本地资源，无需反复联网。
+                  导入全世代 .zip 离线包后，图鉴立绘、多形态、对战训练家与徽章以及全量道具图标都将直接读取本地资源，无需反复联网。
                 </p>
               )}
 

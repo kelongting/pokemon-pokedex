@@ -5,7 +5,7 @@ import type {
   MediaPackManifest,
   MediaPackStats,
   MediaVariant,
-} from '@/types/pokemon'
+} from '../types/pokemon.ts'
 
 const IMPORTED_CACHE_NAME = 'pokedex-imported-media-v1'
 const IMPORTED_META_STORAGE_KEY = 'pokedex-imported-media-meta-v1'
@@ -40,11 +40,11 @@ const VALID_IMAGE_VARIANTS = new Set<string>([
   'sprite-gen8',
 ])
 const VALID_AUDIO_VARIANTS = new Set<string>(['cry-latest', 'cry-legacy'])
-const VALID_ASSET_CATEGORIES = new Set<string>(['trainer', 'badge'])
+const VALID_ASSET_CATEGORIES = new Set<string>(['trainer', 'badge', 'item'])
 const VALID_EXTS = new Set<string>(['png', 'gif', 'webp', 'jpg', 'jpeg', 'ogg', 'mp3'])
 const VALID_ASSET_IMAGE_EXTS = new Set<string>(['png', 'gif', 'webp', 'jpg', 'jpeg'])
 const MEDIA_ENTRY_RE = /^(image|audio)\/([a-z0-9-]+)\/([1-9]\d{0,5})\.([a-z0-9]+)$/
-const ASSET_ENTRY_RE = /^image\/(trainer|badge)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
+const ASSET_ENTRY_RE = /^image\/(trainer|badge|item)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
 const ASSET_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 
 const browserBlobCache = new Map<string, string>()
@@ -394,7 +394,7 @@ export async function resolveBrowserImportedBlobUrl(
 }
 
 export async function resolveBrowserImportedAssetBlobUrl(
-  category: 'trainer' | 'badge',
+  category: 'trainer' | 'badge' | 'item',
   slug: string | null | undefined,
 ): Promise<string | null> {
   if (typeof window === 'undefined' || !('caches' in window)) return null

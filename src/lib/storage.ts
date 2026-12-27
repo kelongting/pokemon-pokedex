@@ -6,27 +6,101 @@ export interface TrainerProgressState {
   caught: number[]
   compareIds: number[]
   compareForms: CompareFormsTuple
+  shinyCaught?: string[]
+  formCaught?: string[]
 }
+
+export interface NormalizedTrainerProgressState extends TrainerProgressState {
+  shinyCaught: string[]
+  formCaught: string[]
+}
+
+export type TrainerProgress = NormalizedTrainerProgressState
 
 const STORAGE_KEY = 'pokedex-trainer-progress-v1'
 
-const EMPTY_STATE: TrainerProgressState = {
+const EMPTY_STATE: NormalizedTrainerProgressState = {
   favorites: [],
   seen: [],
   caught: [],
   compareIds: [],
   compareForms: [null, null],
+  shinyCaught: [],
+  formCaught: [],
 }
 
 type Listener = () => void
 const listeners = new Set<Listener>()
-let cachedState: TrainerProgressState | null = null
+let cachedState: NormalizedTrainerProgressState | null = null
+
+const VALID_FORM_KEY_RE = /^[a-zA-Z0-9_-]+$/
 
 function normalizeFormKey(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const trimmed = raw.trim()
   if (!trimmed || trimmed === 'default') return null
   return trimmed
+}
+
+/**
+ * 构造统一的异色 / 形态收集键：默认形态为纯数字字符串（如 "25"），
+ * 非默认形态为 "${pokemonId}:${formKey}"（如 "6:mega-x"）。
+ */
+export function buildCollectionKey(pokemonId: number, formKey?: string | null): string {
+  const normForm = normalizeFormKey(formKey)
+  return normForm ? `${pokemonId}:${normForm}` : String(pokemonId)
+}
+
+function normalizeCollectionKey(raw: unknown): string | null {
+  if (typeof raw === 'number') {
+    return Number.isInteger(raw) && raw >= 1 && raw <= 10000 ? String(raw) : null
+  }
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+
+  const colonIdx = trimmed.indexOf(':')
+  if (colonIdx < 0) {
+    if (!/^\d+$/.test(trimmed)) return null
+    const id = Number.parseInt(trimmed, 10)
+    if (!Number.isInteger(id) || id < 1 || id > 10000) return null
+    return String(id)
+  }
+
+  const idPart = trimmed.slice(0, colonIdx).trim()
+  const formPart = trimmed.slice(colonIdx + 1).trim()
+  if (!/^\d+$/.test(idPart)) return null
+  const id = Number.parseInt(idPart, 10)
+  if (!Number.isInteger(id) || id < 1 || id > 10000) return null
+  if (!formPart || formPart === 'default') return String(id)
+  if (!VALID_FORM_KEY_RE.test(formPart)) return null
+  return `${id}:${formPart}`
+}
+
+function parseCollectionKeyParts(key: string): [number, string] {
+  const colonIdx = key.indexOf(':')
+  if (colonIdx < 0) return [Number.parseInt(key, 10), '']
+  return [Number.parseInt(key.slice(0, colonIdx), 10), key.slice(colonIdx + 1)]
+}
+
+function compareCollectionKeys(a: string, b: string): number {
+  const [idA, formA] = parseCollectionKeyParts(a)
+  const [idB, formB] = parseCollectionKeyParts(b)
+  if (idA !== idB) return idA - idB
+  if (formA === formB) return 0
+  if (!formA) return -1
+  if (!formB) return 1
+  return formA.localeCompare(formB)
+}
+
+function sanitizeCollectionKeys(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const unique = new Set<string>()
+  for (const item of raw) {
+    const normalized = normalizeCollectionKey(item)
+    if (normalized) unique.add(normalized)
+  }
+  return Array.from(unique).sort(compareCollectionKeys)
 }
 
 function sanitizeIds(raw: unknown, maxLen?: number): number[] {
@@ -68,7 +142,7 @@ function sanitizeCompareSlots(
   }
 }
 
-function readFromStorage(): TrainerProgressState {
+function readFromStorage(): NormalizedTrainerProgressState {
   if (typeof window === 'undefined') return EMPTY_STATE
   try {
     const text = window.localStorage.getItem(STORAGE_KEY)
@@ -81,13 +155,15 @@ function readFromStorage(): TrainerProgressState {
       caught: sanitizeIds(parsed.caught),
       compareIds: compare.compareIds,
       compareForms: compare.compareForms,
+      shinyCaught: sanitizeCollectionKeys(parsed.shinyCaught),
+      formCaught: sanitizeCollectionKeys(parsed.formCaught),
     }
   } catch {
     return EMPTY_STATE
   }
 }
 
-function commit(next: TrainerProgressState) {
+function commit(next: NormalizedTrainerProgressState) {
   cachedState = next
   if (typeof window !== 'undefined') {
     try {
@@ -99,10 +175,17 @@ function commit(next: TrainerProgressState) {
   for (const listener of listeners) listener()
 }
 
-export function getProgressSnapshot(): TrainerProgressState {
+export function getProgressSnapshot(): NormalizedTrainerProgressState {
   if (cachedState === null) {
     cachedState = readFromStorage()
   }
+  return cachedState
+}
+
+/** 从 localStorage 重新读取最新训练家进度并通知订阅者（兼容外部/跨环境变更） */
+export function syncProgressFromStorage(): NormalizedTrainerProgressState {
+  cachedState = readFromStorage()
+  for (const listener of listeners) listener()
   return cachedState
 }
 
@@ -274,13 +357,83 @@ export function clearCompare(): void {
   commit({ ...prev, compareIds: [], compareForms: [null, null] })
 }
 
+export function toggleShinyCaught(key: string): boolean {
+  const normalized = normalizeCollectionKey(key)
+  if (!normalized) return false
+  const prev = getProgressSnapshot()
+  const exists = prev.shinyCaught.includes(normalized)
+  const shinyCaught = exists
+    ? prev.shinyCaught.filter((x) => x !== normalized)
+    : [...prev.shinyCaught, normalized].sort(compareCollectionKeys)
+  commit({ ...prev, shinyCaught })
+  return !exists
+}
+
+export function toggleFormCaught(key: string): boolean {
+  const normalized = normalizeCollectionKey(key)
+  if (!normalized) return false
+  const prev = getProgressSnapshot()
+  const exists = prev.formCaught.includes(normalized)
+  const formCaught = exists
+    ? prev.formCaught.filter((x) => x !== normalized)
+    : [...prev.formCaught, normalized].sort(compareCollectionKeys)
+  commit({ ...prev, formCaught })
+  return !exists
+}
+
+export function setCaughtBatch(ids: readonly number[], caught: boolean): void {
+  const validIds = sanitizeIds(ids)
+  if (validIds.length === 0) return
+  const prev = getProgressSnapshot()
+  const targetSet = new Set(validIds)
+
+  if (caught) {
+    const caughtSet = new Set(prev.caught)
+    const seenSet = new Set(prev.seen)
+    let changed = false
+    for (const id of validIds) {
+      if (!caughtSet.has(id)) {
+        caughtSet.add(id)
+        changed = true
+      }
+      if (!seenSet.has(id)) {
+        seenSet.add(id)
+        changed = true
+      }
+    }
+    if (!changed) return
+    commit({
+      ...prev,
+      seen: Array.from(seenSet),
+      caught: Array.from(caughtSet),
+    })
+    return
+  }
+
+  const nextCaught = prev.caught.filter((id) => !targetSet.has(id))
+  if (nextCaught.length === prev.caught.length) return
+  commit({ ...prev, caught: nextCaught })
+}
+
 export function restoreProgress(snapshot: Partial<TrainerProgressState>): void {
+  const prev = getProgressSnapshot()
   const compare = sanitizeCompareSlots(snapshot.compareIds, snapshot.compareForms)
+  const shinyCaught =
+    snapshot.shinyCaught !== undefined
+      ? sanitizeCollectionKeys(snapshot.shinyCaught)
+      : prev.shinyCaught
+  const formCaught =
+    snapshot.formCaught !== undefined
+      ? sanitizeCollectionKeys(snapshot.formCaught)
+      : prev.formCaught
+
   commit({
     favorites: sanitizeIds(snapshot.favorites),
     seen: sanitizeIds(snapshot.seen),
     caught: sanitizeIds(snapshot.caught),
     compareIds: compare.compareIds,
     compareForms: compare.compareForms,
+    shinyCaught,
+    formCaught,
   })
 }

@@ -4,6 +4,7 @@ import {
   getProgressSnapshot,
   markSeen,
   restoreProgress,
+  setCaughtBatch,
   setCompareForm,
   setCompareSlot,
   subscribeProgress,
@@ -11,7 +12,9 @@ import {
   toggleCaught,
   toggleCompare,
   toggleFavorite,
+  toggleFormCaught,
   toggleSeen,
+  toggleShinyCaught,
 } from '@/lib/storage'
 
 export function useTrainerProgress() {
@@ -22,6 +25,8 @@ export function useTrainerProgress() {
       favoriteSet: new Set(snapshot.favorites),
       seenSet: new Set(snapshot.seen),
       caughtSet: new Set(snapshot.caught),
+      shinyCaughtSet: new Set(snapshot.shinyCaught),
+      formCaughtSet: new Set(snapshot.formCaught),
       compareSet: new Set(snapshot.compareIds),
       compareEntrySet: new Set(
         snapshot.compareIds.map((id, idx) => `${id}:${snapshot.compareForms[idx] ?? 'default'}`),
@@ -37,6 +42,9 @@ export function useTrainerProgress() {
     toggleSeen,
     markSeen,
     toggleCaught,
+    setCaughtBatch,
+    toggleShinyCaught,
+    toggleFormCaught,
     toggleCompare,
     setCompareSlot,
     setCompareForm,

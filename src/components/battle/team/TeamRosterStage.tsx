@@ -1,4 +1,6 @@
 import { ArrowLeftRight, Check, Lock, Plus, Trash2, Unlock } from 'lucide-react'
+import { useItemDialog } from '@/components/ItemDetailDialog'
+import { ItemIcon } from '@/components/ItemIcon'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { getMemberDisplayName } from '@/lib/teamBuilderEngine'
@@ -29,6 +31,8 @@ export function TeamRosterStage({
   onToggleLock,
   onRemoveSlot,
 }: TeamRosterStageProps) {
+  const { openItem } = useItemDialog()
+
   return (
     <section
       aria-label="六人冠军阵容槽"
@@ -166,10 +170,26 @@ export function TeamRosterStage({
               </div>
             </div>
 
-            {/* 1 行特性 */}
+            {/* 1 行特性 + 携带道具胶囊 */}
             <p className="mt-1.5 truncate text-center text-[11px] font-medium text-[var(--dex-text-muted)]">
               {slot.ability ? `特性：${slot.ability}` : '无特性'}
             </p>
+            {slot.item && (
+              <div className="mt-1 flex justify-center">
+                <button
+                  type="button"
+                  title={`查看「${slot.item}」道具详情`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    openItem(slot.item!)
+                  }}
+                  className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-800 transition-colors hover:border-emerald-500/70 hover:bg-emerald-500/18 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
+                >
+                  <ItemIcon itemName={slot.item} category="battle" size="xs" />
+                  <span className="truncate">{slot.item}</span>
+                </button>
+              </div>
+            )}
 
             {/* 2×2 极简四招标签 */}
             <div className="mt-auto grid grid-cols-2 gap-1 pt-2">

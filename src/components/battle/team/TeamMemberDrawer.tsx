@@ -13,6 +13,8 @@ import {
   X,
   Zap,
 } from 'lucide-react'
+import { useItemDialog } from '@/components/ItemDetailDialog'
+import { ItemIcon } from '@/components/ItemIcon'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { COMPETITIVE_ITEM_LIST, getItemDesc } from '@/data/competitiveItems'
@@ -60,6 +62,7 @@ export function TeamMemberDrawer({
   onOpenReplacePicker,
   onEnsureMoveData,
 }: TeamMemberDrawerProps) {
+  const { openItem } = useItemDialog()
   const [editingMoveIdx, setEditingMoveIdx] = useState<number | null>(null)
   const [moveQuery, setMoveQuery] = useState('')
   const [itemFilter, setItemFilter] = useState('')
@@ -485,23 +488,40 @@ export function TeamMemberDrawer({
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-bold text-[var(--dex-text)]">携带道具建议</h3>
               {slot.item && (
-                <button
-                  type="button"
-                  onClick={() => onUpdateSlot(slotIndex, { ...slot, item: null })}
-                  className="cursor-pointer text-[11px] text-[var(--dex-text-muted)] hover:text-rose-500"
-                >
-                  清空道具
-                </button>
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openItem(slot.item!)}
+                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-sky-600 hover:underline dark:text-sky-300"
+                  >
+                    <HelpCircle className="size-3" />
+                    查道具效果
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onUpdateSlot(slotIndex, { ...slot, item: null })}
+                    className="cursor-pointer text-[11px] text-[var(--dex-text-muted)] hover:text-rose-500"
+                  >
+                    清空道具
+                  </button>
+                </div>
               )}
             </div>
 
             {slot.item && (
-              <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs">
-                <span className="font-bold text-emerald-900 dark:text-emerald-100">
-                  当前：{slot.item}
-                </span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => openItem(slot.item!)}
+                  title={`查看「${slot.item}」完整道具详情`}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-emerald-500/45 bg-white/80 px-2.5 py-0.5 font-bold text-emerald-900 transition-colors hover:border-emerald-500 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:border-emerald-400/40 dark:bg-white/10 dark:text-emerald-100 dark:hover:bg-white/15"
+                >
+                  <ItemIcon itemName={slot.item} category="battle" size="xs" />
+                  <span>当前：{slot.item}</span>
+                  <HelpCircle className="size-3 opacity-80" />
+                </button>
                 {itemDesc && (
-                  <span className="ml-2 text-[11px] text-[var(--dex-text-muted)]">{itemDesc}</span>
+                  <span className="text-[11px] text-[var(--dex-text-muted)]">{itemDesc}</span>
                 )}
               </div>
             )}
@@ -523,13 +543,14 @@ export function TeamMemberDrawer({
                     type="button"
                     title={it.shortDesc}
                     onClick={() => onUpdateSlot(slotIndex, { ...slot, item: it.nameZh })}
-                    className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                       active
                         ? 'border-emerald-500/65 bg-emerald-500/18 text-emerald-900 dark:text-emerald-100'
                         : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 text-[var(--dex-text)] hover:border-sky-400/60'
                     }`}
                   >
-                    {it.nameZh}
+                    <ItemIcon itemName={it.nameZh} category="battle" size="xs" />
+                    <span>{it.nameZh}</span>
                   </button>
                 )
               })}

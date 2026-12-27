@@ -12,6 +12,7 @@ export interface QuickPageScrubberProps {
   page: number
   totalPages: number
   getPageRangeLabel: (targetPage: number) => string
+  rangeTitlePrefix?: string
   onPreviewPageChange?: (previewPage: number | null) => void
   onPageChange: (nextPage: number) => void
 }
@@ -22,6 +23,7 @@ export function QuickPageScrubber({
   page,
   totalPages,
   getPageRangeLabel,
+  rangeTitlePrefix = '宝可梦编号范围',
   onPreviewPageChange,
   onPageChange,
 }: QuickPageScrubberProps) {
@@ -185,7 +187,7 @@ export function QuickPageScrubber({
             className="h-3 w-px shrink-0 bg-[var(--dex-border)]/80"
           />
           <span
-            title={`第 ${displayPage} 页宝可梦编号范围 ${rangeLabel}`}
+            title={`第 ${displayPage} 页${rangeTitlePrefix} ${rangeLabel}`}
             className={`lg-num shrink-0 font-mono text-[11px] font-semibold tracking-tight transition-colors ${
               isDragging
                 ? 'text-red-600 dark:text-red-400'

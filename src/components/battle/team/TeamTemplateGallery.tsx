@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { BookOpen, Check, Copy, Search, Sparkles, X } from 'lucide-react'
+import { useItemDialog } from '@/components/ItemDetailDialog'
+import { ItemIcon } from '@/components/ItemIcon'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { TEAM_TEMPLATES } from '@/data/teamTemplates'
@@ -58,6 +60,7 @@ export function TeamTemplateGallery({
   caughtSet,
   onApplyTemplate,
 }: TeamTemplateGalleryProps) {
+  const { openItem } = useItemDialog()
   const [query, setQuery] = useState('')
   const [scene, setScene] = useState<SceneFilter>('all')
   const [diff, setDiff] = useState<'all' | TeamTemplateDifficulty>('all')
@@ -377,7 +380,15 @@ export function TeamTemplateGallery({
                           </div>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--dex-text-muted)]">
                             <span>特性：{m.ability}</span>
-                            <span title={itemDesc ?? undefined}>道具：{m.item}</span>
+                            <button
+                              type="button"
+                              onClick={() => openItem(m.item)}
+                              title={itemDesc ? `${itemDesc}（点击查看道具详情）` : `查看「${m.item}」道具详情`}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 transition-colors hover:border-emerald-500/70 hover:bg-emerald-500/18 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] dark:border-emerald-400/35 dark:bg-emerald-500/15 dark:text-emerald-200 dark:hover:bg-emerald-500/25"
+                            >
+                              <ItemIcon itemName={m.item} category="battle" size="xs" />
+                              <span>道具：{m.item}</span>
+                            </button>
                           </div>
                           <div className="flex flex-wrap gap-1">
                             {m.moves.map((mv) => (

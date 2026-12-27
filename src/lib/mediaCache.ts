@@ -5,7 +5,7 @@ import type {
   MediaPackImportResult,
   MediaPackStats,
   MediaVariant,
-} from '@/types/pokemon'
+} from '../types/pokemon.ts'
 import {
   clearBrowserImportedPack,
   getBrowserImportedPackStats,
@@ -13,7 +13,7 @@ import {
   importMediaPackToBrowserCache,
   resolveBrowserImportedAssetBlobUrl,
   resolveBrowserImportedBlobUrl,
-} from '@/lib/zipBrowserImporter'
+} from './zipBrowserImporter.ts'
 
 const BROWSER_CACHE_NAME = 'pokedex-media-v1'
 const objectUrlCache = new Map<string, string>()
@@ -57,7 +57,7 @@ function normalizeNumericId(id: number | string): string {
   return Number.isFinite(num) && num > 0 ? String(num) : '1'
 }
 
-export type AssetMediaCategory = 'trainer' | 'badge'
+export type AssetMediaCategory = 'trainer' | 'badge' | 'item'
 
 const ASSET_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 
@@ -82,9 +82,9 @@ export function buildMediaUrl(
 }
 
 /**
- * 构造受控训练家立绘或主题徽章代理 URL（仅接受小写字母/数字/连字符 slug，不合法时返回空串）。
+ * 构造受控训练家立绘、主题徽章或道具图标代理 URL（仅接受小写字母/数字/连字符 slug，不合法时返回空串）。
  * 当纯静态部署无本地媒体代理时，上层组件通过 img onError 与降级视觉优雅兜底；
- * 预留 packVersion 与 subscribeMediaPackVersion 联动，便于未来并入离线包后自动热刷新。
+ * 预留 packVersion 与 subscribeMediaPackVersion 联动，便于导入离线包后自动热刷新。
  */
 export function buildAssetMediaUrl(
   category: AssetMediaCategory,

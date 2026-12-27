@@ -12,17 +12,24 @@ export type NavIconKey =
   | 'book-open'
   | 'swords'
   | 'sparkles'
+  | 'backpack'
+  | 'git-branch'
   | 'grid-3x3'
   | 'shield'
   | 'layers'
+  | 'egg'
   | 'git-compare'
   | 'target'
+  | 'map'
   | 'gamepad'
   | 'archive-restore'
   | 'database'
   | 'trophy'
   | 'crosshair'
   | 'crown'
+  | 'disc'
+  | 'box'
+  | 'calculator'
 
 export interface NavSubLink {
   id: string
@@ -77,17 +84,17 @@ export const NAV_GROUPS: readonly NavGroupMeta[] = [
   {
     id: 'encyclopedia',
     title: '百科词典',
-    subtitle: '图鉴、招式、特性与性格薄荷',
+    subtitle: '图鉴、招式、特性、道具进化与性格',
   },
   {
     id: 'workshop',
     title: '对战与培育工坊',
-    subtitle: '克制配队、反查、对比与捕获测算',
+    subtitle: '克制配队、反查、培育 EV/IV 与捕获',
   },
   {
     id: 'collection',
     title: '收集与趣味',
-    subtitle: '图鉴猜谜与全站存档安全备份',
+    subtitle: '地区图鉴盒位、猜谜与存档备份',
   },
 ] as const
 
@@ -143,7 +150,7 @@ export const BATTLE_SUB_LINKS: readonly NavSubLink[] = [
 ] as const
 
 export const NAV_ENTRIES: readonly NavEntry[] = [
-  // 1. 百科词典
+  // 1. 百科词典（6 项）
   {
     id: 'home',
     group: 'encyclopedia',
@@ -183,6 +190,81 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     pinyinHints: ['tx', 'txbk', 'txzl', 'texing', 'texingbaike'],
   },
   {
+    id: 'items',
+    group: 'encyclopedia',
+    title: '道具与招式机',
+    shortLabel: '道具百科',
+    description: '723 道具树果详解与 1,329 条全世代招式机',
+    icon: 'backpack',
+    to: '/items',
+    badge: '723 道具',
+    inLauncherRoutes: true,
+    matchPrefixes: ['/items'],
+    keywords: [
+      '道具',
+      '物品',
+      '道具百科',
+      '树果',
+      '精灵球',
+      '招式机',
+      '招式学习器',
+      '技能机',
+      '秘传机',
+      'tm',
+      'tr',
+      'hm',
+      'items',
+      'berry',
+    ],
+    pinyinHints: [
+      'dj',
+      'djbk',
+      'wp',
+      'sg',
+      'zsj',
+      'tm',
+      'daoju',
+      'daojubaike',
+      'shuguo',
+      'zhaoshiji',
+    ],
+  },
+  {
+    id: 'evolutions',
+    group: 'encyclopedia',
+    title: '特殊进化总览',
+    shortLabel: '特殊进化',
+    description: '13 类特殊进化反查、进化道具与免通讯方案',
+    icon: 'git-branch',
+    to: '/evolutions',
+    badge: '206 特殊',
+    inLauncherRoutes: true,
+    matchPrefixes: ['/evolutions'],
+    keywords: [
+      '进化',
+      '特殊进化',
+      '进化条件',
+      '通讯进化',
+      '通信进化',
+      '进化石',
+      '亲密度',
+      '联系绳',
+      '单机进化',
+      'evolutions',
+      'evo',
+    ],
+    pinyinHints: [
+      'jh',
+      'tsjh',
+      'jhtj',
+      'txjh',
+      'jhs',
+      'jinhua',
+      'teshujinhua',
+      'tongxunjinhua',
+    ],
+  },
+  {
     id: 'nature-matrix',
     group: 'encyclopedia',
     title: '性格与薄荷矩阵',
@@ -195,7 +277,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     pinyinHints: ['xg', 'bh', 'bohe', 'xgb', 'xgbh', 'xgybhjz', 'xingge', 'juzhen', 'kouwei'],
   },
 
-  // 2. 对战与培育工坊
+  // 2. 对战与培育工坊（5 项）
   {
     id: 'battle',
     group: 'workshop',
@@ -222,6 +304,45 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     matchQuery: { key: 'tab', value: 'combo' },
     keywords: ['多招式反查', '招式反查', '反查', '组合', '蛋亲本', '遗传', '抓宠工具人', 'combo'],
     pinyinHints: ['zsfc', 'dzsfc', 'fc', 'dqb', 'fancha', 'zhaoshifancha', 'duozhaoshifancha'],
+  },
+  {
+    id: 'breeding',
+    group: 'workshop',
+    title: '培育与 EV/IV',
+    shortLabel: '培育与 EV/IV',
+    description: '努力值刷点预算、个体值逆推、孵蛋步数与遗传',
+    icon: 'egg',
+    to: '/breeding',
+    badge: 'EV / IV',
+    inLauncherRoutes: true,
+    matchPrefixes: ['/breeding'],
+    keywords: [
+      '培育',
+      '孵蛋',
+      '生蛋',
+      '努力值',
+      '基础点数',
+      '个体值',
+      '个体值逆推',
+      '洗点',
+      '红线',
+      'ev',
+      'iv',
+      'breeding',
+    ],
+    pinyinHints: [
+      'py',
+      'fd',
+      'sd',
+      'nlz',
+      'gtz',
+      'ev',
+      'iv',
+      'peiyu',
+      'fudan',
+      'nulizhi',
+      'getizhi',
+    ],
   },
   {
     id: 'compare',
@@ -252,7 +373,52 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     pinyinHints: ['bh', 'bhl', 'bhlmnq', 'zc', 'buhuo', 'buhuolv', 'zhuachong', 'jinglingqiu'],
   },
 
-  // 3. 收集与趣味
+  // 3. 收集与趣味（3 项）
+  {
+    id: 'collection',
+    group: 'collection',
+    title: '地区图鉴与盒位',
+    shortLabel: '地区图鉴',
+    description: '24 份官方地区图鉴、版本限定换宠与活体盒位',
+    icon: 'map',
+    to: '/collection',
+    badge: '24 地区',
+    inLauncherRoutes: true,
+    matchPrefixes: ['/collection'],
+    keywords: [
+      '地区图鉴',
+      '版本限定',
+      '双版本限定',
+      '换宠',
+      '换宠清单',
+      '活体图鉴',
+      '活体盒位',
+      '盒位',
+      '盒子',
+      '闪光',
+      '异色',
+      '收集中心',
+      'collection',
+      'box',
+      'shiny',
+    ],
+    pinyinHints: [
+      'dqtj',
+      'bbxd',
+      'hc',
+      'hthw',
+      'httj',
+      'hz',
+      'sg',
+      'ys',
+      'diqutujian',
+      'banbenxianding',
+      'huanchong',
+      'huotihewei',
+      'hezi',
+      'shanguang',
+    ],
+  },
   {
     id: 'quiz',
     group: 'collection',
@@ -271,7 +437,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     group: 'collection',
     title: '全站存档备份与恢复',
     shortLabel: '存档备份',
-    description: '图鉴进度、24 支队伍与猜谜战绩 JSON 导入导出',
+    description: '图鉴异色进度、游玩版本、24 支队伍与战绩导出',
     icon: 'archive-restore',
     actionId: 'open-backup-restore',
     keywords: ['备份', '存档', '恢复', '导出', '导入', 'json', '迁移', 'backup', 'restore'],
@@ -291,7 +457,101 @@ export interface NavCommandEntry {
   pinyinHints: readonly string[]
 }
 
-/** 命令搜索全量注册表（10 主入口 + 4 对战子模块 + 离线图包与缓存管理） */
+/** 高频子板块快捷直达命令（支持搜索「招式机 / 个体值 / 努力值 / 活体盒位 / 版本限定 / 通讯进化」一步到达对应子视图） */
+const EXTRA_SUB_COMMANDS: readonly NavCommandEntry[] = [
+  {
+    id: 'items-tm',
+    label: '道具与招式机 · 招式机总库',
+    description: '全世代 1,329 条 TM / TR / HM 编号、对应招式与获取地点',
+    groupLabel: '百科词典直达',
+    icon: 'disc',
+    to: '/items?tab=tm',
+    keywords: ['招式机', '招式学习器', '技能机', '秘传机', '招式记录', 'tm', 'tr', 'hm'],
+    pinyinHints: ['zsj', 'tm', 'tr', 'hm', 'zsxxq', 'jnj', 'zhaoshiji'],
+  },
+  {
+    id: 'items-berry',
+    label: '道具与招式机 · 树果大全',
+    description: '73 种树果口味、自然之恩属性与半血混乱性格避坑',
+    groupLabel: '百科词典直达',
+    icon: 'backpack',
+    to: '/items?tab=items&cat=berry',
+    keywords: ['树果', '果子', '半血果', '降努力值果', '混乱果', 'berry'],
+    pinyinHints: ['sg', 'shuguo', 'guozi', 'banxueguo'],
+  },
+  {
+    id: 'evolutions-single-player',
+    label: '特殊进化 · 单机免通讯替代',
+    description: '联系绳、阿尔宙斯直用道具与美纳斯美丽度免联机进化汇总',
+    groupLabel: '百科词典直达',
+    icon: 'git-branch',
+    to: '/evolutions?singlePlayer=1',
+    keywords: ['通讯进化', '通信进化', '联机进化', '单机进化', '联系绳', '免通讯'],
+    pinyinHints: ['txjh', 'ljjh', 'djjh', 'lxs', 'tongxunjinhua', 'danji'],
+  },
+  {
+    id: 'breeding-ev',
+    label: '培育工坊 · 刷努力值（EV）地点',
+    description: '按 6 维精准筛选纯产出刷点与各版本代表出没地',
+    groupLabel: '培育工坊直达',
+    icon: 'egg',
+    to: '/breeding?tab=ev',
+    keywords: ['努力值', '刷努力值', '努力值刷点', '基础点数', 'ev', 'ev刷点'],
+    pinyinHints: ['nlz', 'snlz', 'ev', 'jcds', 'nulizhi', 'shuadian'],
+  },
+  {
+    id: 'breeding-plan',
+    label: '培育工坊 · 努力值预算与洗点',
+    description: '营养饮料+羽毛省钱配比、力量护具+宝可病毒战次与树果洗点',
+    groupLabel: '培育工坊直达',
+    icon: 'calculator',
+    to: '/breeding?tab=plan',
+    keywords: ['洗点', '洗努力值', '营养饮料', '羽毛', '力量护具', '宝可病毒', '努力值预算'],
+    pinyinHints: ['xd', 'xnlz', 'yyyl', 'llhj', 'xidian', 'nulizhiyusuan'],
+  },
+  {
+    id: 'breeding-iv',
+    label: '培育工坊 · 个体值（IV）逆推',
+    description: '输入等级、性格、努力值与实数面板，秒算六维个体值区间',
+    groupLabel: '培育工坊直达',
+    icon: 'calculator',
+    to: '/breeding?tab=iv',
+    keywords: ['个体值', '个体值逆推', '逆推', 'iv', 'iv计算器', '31v', '6v', '王冠'],
+    pinyinHints: ['gtz', 'gtznt', 'iv', 'nt', 'getizhi', 'nitui'],
+  },
+  {
+    id: 'breeding-hatch',
+    label: '培育工坊 · 孵蛋步数与遗传速查',
+    description: 'Gen 2–9 孵化周期步数、火焰之躯提速与红线/不变之石遗传规则',
+    groupLabel: '培育工坊直达',
+    icon: 'egg',
+    to: '/breeding?tab=hatch',
+    keywords: ['孵蛋', '生蛋', '孵化步数', '火焰之躯', '红线', '不变之石', '遗传规则'],
+    pinyinHints: ['fd', 'sd', 'fhbs', 'hyzq', 'hx', 'fudan', 'shengdan'],
+  },
+  {
+    id: 'collection-exclusives',
+    label: '收集中心 · 双版本限定与换宠清单',
+    description: '20 组双版本及 DLC 限定对照与一键复制发群换宠清单',
+    groupLabel: '收集中心直达',
+    icon: 'map',
+    to: '/collection?tab=exclusives',
+    keywords: ['版本限定', '双版本限定', '限定宝可梦', '换宠', '换宠清单', '朱紫限定', '剑盾限定'],
+    pinyinHints: ['bbxd', 'sbbxd', 'hc', 'hcqd', 'banbenxianding', 'huanchong'],
+  },
+  {
+    id: 'collection-boxes',
+    label: '收集中心 · 活体图鉴盒位与闪光',
+    description: '30 格 6×5 盒位规划（Box 1–35）、常规与异色闪光视图一键打卡',
+    groupLabel: '收集中心直达',
+    icon: 'box',
+    to: '/collection?tab=boxes',
+    keywords: ['活体图鉴', '活体盒位', '盒位', '盒子', '箱子', '闪光', '异色', '刷闪', 'box', 'shiny'],
+    pinyinHints: ['ht', 'httj', 'hthw', 'hw', 'hz', 'sg', 'ys', 'huoti', 'hewei', 'hezi', 'shanguang', 'yise'],
+  },
+] as const
+
+/** 命令搜索全量注册表（14 主入口 + 4 对战子模块 + 9 百科/培育/收集子直达 + 离线图包与缓存管理） */
 export const NAV_COMMAND_ITEMS: readonly NavCommandEntry[] = [
   ...NAV_ENTRIES.map((entry) => {
     const groupMeta = NAV_GROUPS.find((g) => g.id === entry.group)
@@ -317,6 +577,7 @@ export const NAV_COMMAND_ITEMS: readonly NavCommandEntry[] = [
     keywords: [sub.label, sub.shortLabel, ...sub.keywords],
     pinyinHints: sub.pinyinHints,
   })),
+  ...EXTRA_SUB_COMMANDS,
   {
     id: 'media-cache',
     label: '离线图包与缓存管理',
@@ -344,6 +605,19 @@ const BATTLE_TAB_TITLES: Record<string, string> = {
   boss: '对战工坊 · Boss 攻坚',
   coverage: '对战工坊 · 打击面体检',
   team: '对战工坊 · 冠军配队',
+}
+
+const BREEDING_TAB_META: Record<string, { title: string; shortLabel: string }> = {
+  ev: { title: '培育工坊 · 刷努力值地点', shortLabel: '培育与 EV/IV' },
+  plan: { title: '培育工坊 · 努力值预算与洗点', shortLabel: '努力值预算' },
+  iv: { title: '培育工坊 · 个体值逆推', shortLabel: '个体值逆推' },
+  hatch: { title: '培育工坊 · 孵蛋与遗传速查', shortLabel: '孵蛋与遗传' },
+}
+
+const COLLECTION_TAB_META: Record<string, { title: string; shortLabel: string }> = {
+  dex: { title: '地区图鉴与盒位', shortLabel: '地区图鉴' },
+  exclusives: { title: '双版本限定与换宠', shortLabel: '版本限定' },
+  boxes: { title: '活体图鉴盒位', shortLabel: '活体图鉴盒位' },
 }
 
 /**
@@ -411,6 +685,60 @@ export function resolveRouteLocation(
       title: '特性百科',
       shortLabel: '特性百科',
       subtitleText: '当前 · 特性百科',
+      isHome: false,
+      isLauncherPage: true,
+    }
+  }
+
+  if (cleanPath === '/items' || cleanPath.startsWith('/items/')) {
+    const isTm = params.get('tab') === 'tm'
+    const title = isTm ? '招式机总库' : '道具与招式机'
+    const shortLabel = isTm ? '招式机总库' : '道具百科'
+    return {
+      id: isTm ? 'items-tm' : 'items',
+      title,
+      shortLabel,
+      subtitleText: `当前 · ${title}`,
+      isHome: false,
+      isLauncherPage: true,
+    }
+  }
+
+  if (cleanPath === '/evolutions' || cleanPath.startsWith('/evolutions/')) {
+    return {
+      id: 'evolutions',
+      title: '特殊进化总览',
+      shortLabel: '特殊进化',
+      subtitleText: '当前 · 特殊进化总览',
+      isHome: false,
+      isLauncherPage: true,
+    }
+  }
+
+  if (cleanPath === '/breeding' || cleanPath.startsWith('/breeding/')) {
+    const tab = (params.get('tab') ?? '').trim()
+    const meta = BREEDING_TAB_META[tab] ?? {
+      title: '培育与 EV/IV 工坊',
+      shortLabel: '培育与 EV/IV',
+    }
+    return {
+      id: tab && BREEDING_TAB_META[tab] ? `breeding-${tab}` : 'breeding',
+      title: meta.title,
+      shortLabel: meta.shortLabel,
+      subtitleText: `当前 · ${meta.title}`,
+      isHome: false,
+      isLauncherPage: true,
+    }
+  }
+
+  if (cleanPath === '/collection' || cleanPath.startsWith('/collection/')) {
+    const tab = (params.get('tab') ?? '').trim()
+    const meta = COLLECTION_TAB_META[tab] ?? COLLECTION_TAB_META.dex
+    return {
+      id: tab && COLLECTION_TAB_META[tab] ? `collection-${tab}` : 'collection',
+      title: meta.title,
+      shortLabel: meta.shortLabel,
+      subtitleText: `当前 · ${meta.title}`,
       isHome: false,
       isLauncherPage: true,
     }

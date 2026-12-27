@@ -1,3 +1,10 @@
+import { GAME_VERSION_MAP } from '../data/gameVersions.ts'
+import {
+  GAME_CONTEXT_STORAGE_KEY,
+  getGameContextSnapshot,
+  setSelectedGameVersion,
+  syncGameContextFromStorage,
+} from './gameContext.ts'
 import {
   getProgressSnapshot,
   restoreProgress,
@@ -44,12 +51,15 @@ export const BACKUP_STORAGE_KEYS = {
   quizPrefs: 'pokedex-quiz-prefs-v1',
   theme: THEME_STORAGE_KEY,
   bossDefeated: 'pokedex-boss-defeated-v1',
+  gameContext: GAME_CONTEXT_STORAGE_KEY,
 } as const
 
 export interface BackupSummary {
   caughtCount: number
   seenCount: number
   favoritesCount: number
+  shinyCaughtCount: number
+  formCaughtCount: number
   compareCount: number
   teamCount: number
   nonEmptyTeamCount: number
@@ -59,6 +69,7 @@ export interface BackupSummary {
   quizTotalCorrect: number
   quizBestStreak: number
   bossDefeatedCount: number
+  selectedVersionId: string | null
   theme: ThemeMode
 }
 
@@ -69,6 +80,7 @@ export interface FullBackupData {
   quizPrefs: QuizPreferences
   theme: ThemeMode
   bossDefeatedIds?: string[]
+  selectedVersionId?: string | null
 }
 
 export interface FullBackupSnapshot {
@@ -192,6 +204,68 @@ function normalizeFormKey(raw: unknown): string | null {
   return trimmed
 }
 
+const VALID_COLLECTION_FORM_KEY_RE = /^[a-zA-Z0-9_-]+$/
+
+function normalizeCollectionKey(raw: unknown): string | null {
+  if (typeof raw === 'number') {
+    return Number.isInteger(raw) && raw >= 1 && raw <= 10000 ? String(raw) : null
+  }
+  if (typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+
+  const colonIdx = trimmed.indexOf(':')
+  if (colonIdx < 0) {
+    if (!/^\d+$/.test(trimmed)) return null
+    const id = Number.parseInt(trimmed, 10)
+    if (!Number.isInteger(id) || id < 1 || id > 10000) return null
+    return String(id)
+  }
+
+  const idPart = trimmed.slice(0, colonIdx).trim()
+  const formPart = trimmed.slice(colonIdx + 1).trim()
+  if (!/^\d+$/.test(idPart)) return null
+  const id = Number.parseInt(idPart, 10)
+  if (!Number.isInteger(id) || id < 1 || id > 10000) return null
+  if (!formPart || formPart === 'default') return String(id)
+  if (!VALID_COLLECTION_FORM_KEY_RE.test(formPart)) return null
+  return `${id}:${formPart}`
+}
+
+function compareCollectionKeys(a: string, b: string): number {
+  const colonA = a.indexOf(':')
+  const colonB = b.indexOf(':')
+  const idA = Number.parseInt(colonA < 0 ? a : a.slice(0, colonA), 10)
+  const idB = Number.parseInt(colonB < 0 ? b : b.slice(0, colonB), 10)
+  if (idA !== idB) return idA - idB
+  const formA = colonA < 0 ? '' : a.slice(colonA + 1)
+  const formB = colonB < 0 ? '' : b.slice(colonB + 1)
+  if (formA === formB) return 0
+  if (!formA) return -1
+  if (!formB) return 1
+  return formA.localeCompare(formB)
+}
+
+function sanitizeCollectionKeyList(
+  raw: unknown,
+  counters?: { filtered: number },
+): string[] {
+  if (!Array.isArray(raw)) {
+    if (counters) counters.filtered += 1
+    return []
+  }
+  const unique = new Set<string>()
+  for (const item of raw) {
+    const normalized = normalizeCollectionKey(item)
+    if (normalized) {
+      unique.add(normalized)
+    } else if (counters) {
+      counters.filtered += 1
+    }
+  }
+  return Array.from(unique).sort(compareCollectionKeys)
+}
+
 function sanitizeIdList(
   raw: unknown,
   counters?: { filtered: number },
@@ -248,12 +322,23 @@ function sanitizeProgressState(
   }
 
   const compareForms: CompareFormsTuple = [forms[0] ?? null, forms[1] ?? null]
+  const shinyCaught =
+    raw.shinyCaught !== undefined
+      ? sanitizeCollectionKeyList(raw.shinyCaught, counters)
+      : undefined
+  const formCaught =
+    raw.formCaught !== undefined
+      ? sanitizeCollectionKeyList(raw.formCaught, counters)
+      : undefined
+
   return {
     favorites,
     seen,
     caught,
     compareIds,
     compareForms,
+    ...(shinyCaught !== undefined ? { shinyCaught } : {}),
+    ...(formCaught !== undefined ? { formCaught } : {}),
   }
 }
 
@@ -515,6 +600,8 @@ function cloneProgress(state: TrainerProgressState): TrainerProgressState {
     caught: [...state.caught],
     compareIds: [...state.compareIds],
     compareForms: [state.compareForms[0] ?? null, state.compareForms[1] ?? null],
+    ...(state.shinyCaught !== undefined ? { shinyCaught: [...state.shinyCaught] } : {}),
+    ...(state.formCaught !== undefined ? { formCaught: [...state.formCaught] } : {}),
   }
 }
 
@@ -639,6 +726,8 @@ export function summarizeBackupData(data: FullBackupData): BackupSummary {
     caughtCount: data.progress.caught.length,
     seenCount: data.progress.seen.length,
     favoritesCount: data.progress.favorites.length,
+    shinyCaughtCount: data.progress.shinyCaught?.length ?? 0,
+    formCaughtCount: data.progress.formCaught?.length ?? 0,
     compareCount: data.progress.compareIds.length,
     teamCount: data.teams.teams.length,
     nonEmptyTeamCount,
@@ -648,6 +737,7 @@ export function summarizeBackupData(data: FullBackupData): BackupSummary {
     quizTotalCorrect,
     quizBestStreak,
     bossDefeatedCount: data.bossDefeatedIds?.length ?? 0,
+    selectedVersionId: data.selectedVersionId ?? null,
     theme: data.theme,
   }
 }
@@ -663,6 +753,7 @@ export function createFullBackupSnapshot(): FullBackupSnapshot {
   const quizPrefs = readQuizPrefsFromStorage()
   const theme = getThemeSnapshot()
   const bossDefeatedIds = readBossDefeatedFromStorage()
+  const selectedVersionId = getGameContextSnapshot().selectedVersionId
 
   const data: FullBackupData = {
     progress,
@@ -670,6 +761,7 @@ export function createFullBackupSnapshot(): FullBackupSnapshot {
     quizStats,
     quizPrefs,
     theme,
+    selectedVersionId,
     ...(bossDefeatedIds.length > 0 ? { bossDefeatedIds } : {}),
   }
 
@@ -773,7 +865,8 @@ export function parseAndValidateBackup(rawText: string): ParseBackupResult {
     isPlainObject(rawData.teams) ||
     isPlainObject(rawData.quizStats) ||
     rawData.theme === 'light' ||
-    rawData.theme === 'dark'
+    rawData.theme === 'dark' ||
+    typeof rawData.selectedVersionId === 'string'
 
   if (!hasAnySection) {
     return { ok: false, error: '备份文件 data 中未包含可恢复的有效存档区块。' }
@@ -795,6 +888,26 @@ export function parseAndValidateBackup(rawText: string): ParseBackupResult {
     warnings.push('备份中的主题字段无效，已忽略并回退默认浅色主题。')
   }
 
+  let selectedVersionId: string | null | undefined
+  if (rawData.selectedVersionId !== undefined) {
+    if (rawData.selectedVersionId === null || rawData.selectedVersionId === '') {
+      selectedVersionId = null
+    } else if (typeof rawData.selectedVersionId === 'string') {
+      const trimmed = rawData.selectedVersionId.trim()
+      if (!trimmed) {
+        selectedVersionId = null
+      } else if (GAME_VERSION_MAP.has(trimmed)) {
+        selectedVersionId = trimmed
+      } else {
+        counters.filtered += 1
+        warnings.push(`备份中的游玩版本标识「${trimmed}」未识别，已自动忽略。`)
+      }
+    } else {
+      counters.filtered += 1
+      warnings.push('备份中的游玩版本字段格式无效，已自动忽略。')
+    }
+  }
+
   const bossDefeatedIds =
     rawData.bossDefeatedIds !== undefined
       ? sanitizeBossDefeatedIds(rawData.bossDefeatedIds, counters)
@@ -810,6 +923,7 @@ export function parseAndValidateBackup(rawText: string): ParseBackupResult {
     quizStats,
     quizPrefs,
     theme,
+    ...(selectedVersionId !== undefined ? { selectedVersionId } : {}),
     ...(bossDefeatedIds !== undefined ? { bossDefeatedIds } : {}),
   }
 
@@ -850,6 +964,12 @@ function unionNumbers(a: readonly number[], b: readonly number[]): number[] {
   return Array.from(set)
 }
 
+function unionCollectionKeys(a: readonly string[], b: readonly string[]): string[] {
+  const set = new Set<string>(a)
+  for (const key of b) set.add(key)
+  return Array.from(set).sort(compareCollectionKeys)
+}
+
 function mergeProgress(
   current: TrainerProgressState,
   incoming: TrainerProgressState,
@@ -858,6 +978,8 @@ function mergeProgress(
   const caught = unionNumbers(current.caught, incoming.caught)
   const seenSet = new Set<number>([...current.seen, ...incoming.seen, ...caught])
   const seen = Array.from(seenSet)
+  const shinyCaught = unionCollectionKeys(current.shinyCaught ?? [], incoming.shinyCaught ?? [])
+  const formCaught = unionCollectionKeys(current.formCaught ?? [], incoming.formCaught ?? [])
 
   const useCurrentCompare = current.compareIds.length > 0
   return {
@@ -868,6 +990,8 @@ function mergeProgress(
     compareForms: useCurrentCompare
       ? [current.compareForms[0] ?? null, current.compareForms[1] ?? null]
       : [incoming.compareForms[0] ?? null, incoming.compareForms[1] ?? null],
+    shinyCaught,
+    formCaught,
   }
 }
 
@@ -1093,17 +1217,32 @@ export function applyFullBackup(
   const prevQuizPrefs = readQuizPrefsFromStorage()
   const prevTheme = getThemeSnapshot()
   const prevBossDefeated = readBossDefeatedFromStorage()
+  const prevGameContext = getGameContextSnapshot()
 
   const incoming = incomingSnapshot.data
 
   let nextData: FullBackupData
   if (mode === 'replace') {
+    const nextProgress = cloneProgress(incoming.progress)
+    // 向后兼容 v1.2 旧备份：缺少新字段时不误清空本地异色与形态收集数据
+    if (nextProgress.shinyCaught === undefined) {
+      nextProgress.shinyCaught = [...(prevProgress.shinyCaught ?? [])]
+    }
+    if (nextProgress.formCaught === undefined) {
+      nextProgress.formCaught = [...(prevProgress.formCaught ?? [])]
+    }
+    const nextSelectedVersionId =
+      incoming.selectedVersionId !== undefined
+        ? incoming.selectedVersionId
+        : prevGameContext.selectedVersionId
+
     nextData = {
-      progress: cloneProgress(incoming.progress),
+      progress: nextProgress,
       teams: cloneTeamsState(incoming.teams),
       quizStats: cloneQuizStats(incoming.quizStats),
       quizPrefs: sanitizeQuizPreferences(incoming.quizPrefs),
       theme: incoming.theme,
+      selectedVersionId: nextSelectedVersionId,
       bossDefeatedIds: incoming.bossDefeatedIds ? [...incoming.bossDefeatedIds] : [],
     }
   } else {
@@ -1111,6 +1250,8 @@ export function applyFullBackup(
       incoming.bossDefeatedIds !== undefined
         ? Array.from(new Set([...prevBossDefeated, ...incoming.bossDefeatedIds]))
         : prevBossDefeated
+    const mergedVersionId =
+      prevGameContext.selectedVersionId ?? incoming.selectedVersionId ?? null
     nextData = {
       progress: mergeProgress(prevProgress, incoming.progress),
       teams: mergeTeams(prevTeams, incoming.teams),
@@ -1119,6 +1260,7 @@ export function applyFullBackup(
         ? prevQuizPrefs
         : sanitizeQuizPreferences(incoming.quizPrefs),
       theme: hasStoredTheme() ? prevTheme : incoming.theme,
+      selectedVersionId: mergedVersionId,
       bossDefeatedIds: mergedBoss,
     }
   }
@@ -1129,6 +1271,9 @@ export function applyFullBackup(
     const quizStatsJson = JSON.stringify(nextData.quizStats)
     const quizPrefsJson = JSON.stringify(nextData.quizPrefs)
     const bossJson = JSON.stringify(nextData.bossDefeatedIds ?? [])
+    const gameContextJson = JSON.stringify({
+      selectedVersionId: nextData.selectedVersionId ?? null,
+    })
 
     // 显式写入本地存储：任一写入抛出配额或权限异常时立即进入回滚
     if (typeof window !== 'undefined') {
@@ -1137,6 +1282,7 @@ export function applyFullBackup(
       window.localStorage.setItem(BACKUP_STORAGE_KEYS.quizStats, quizStatsJson)
       window.localStorage.setItem(BACKUP_STORAGE_KEYS.quizPrefs, quizPrefsJson)
       window.localStorage.setItem(BACKUP_STORAGE_KEYS.theme, nextData.theme)
+      window.localStorage.setItem(BACKUP_STORAGE_KEYS.gameContext, gameContextJson)
       if (mode === 'replace' && (!nextData.bossDefeatedIds || nextData.bossDefeatedIds.length === 0)) {
         window.localStorage.removeItem(BACKUP_STORAGE_KEYS.bossDefeated)
       } else if (nextData.bossDefeatedIds && nextData.bossDefeatedIds.length > 0) {
@@ -1146,6 +1292,8 @@ export function applyFullBackup(
 
     // 触发所有存储模块的订阅通知与内存缓存刷新
     restoreProgress(nextData.progress)
+    setSelectedGameVersion(nextData.selectedVersionId ?? null)
+    syncGameContextFromStorage()
     syncTeamStoreFromStorage(teamsJson, prevRawStorage[BACKUP_STORAGE_KEYS.teams] ?? null)
     dispatchStorageSyncEvent(
       BACKUP_STORAGE_KEYS.quizStats,
@@ -1162,6 +1310,11 @@ export function applyFullBackup(
       nextData.bossDefeatedIds && nextData.bossDefeatedIds.length > 0 ? bossJson : null,
       prevRawStorage[BACKUP_STORAGE_KEYS.bossDefeated] ?? null,
     )
+    dispatchStorageSyncEvent(
+      BACKUP_STORAGE_KEYS.gameContext,
+      gameContextJson,
+      prevRawStorage[BACKUP_STORAGE_KEYS.gameContext] ?? null,
+    )
     applyGlassTheme(nextData.theme)
 
     return {
@@ -1175,6 +1328,11 @@ export function applyFullBackup(
     restoreRawStorageSnapshot(prevRawStorage)
     try {
       restoreProgress(prevProgress)
+    } catch {
+      // 忽略二次错误
+    }
+    try {
+      syncGameContextFromStorage()
     } catch {
       // 忽略二次错误
     }
@@ -1197,6 +1355,11 @@ export function applyFullBackup(
       dispatchStorageSyncEvent(
         BACKUP_STORAGE_KEYS.bossDefeated,
         prevRawStorage[BACKUP_STORAGE_KEYS.bossDefeated] ?? null,
+        null,
+      )
+      dispatchStorageSyncEvent(
+        BACKUP_STORAGE_KEYS.gameContext,
+        prevRawStorage[BACKUP_STORAGE_KEYS.gameContext] ?? null,
         null,
       )
     } catch {

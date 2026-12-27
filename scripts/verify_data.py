@@ -8,6 +8,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote, urlparse
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT_DIR / "public" / "data"
@@ -23,6 +24,30 @@ STANDARD_TYPES = {
 JUNK_RE = re.compile(r"(\{\{\{|\}\}\}|表达式错误|表達式錯誤|#invoke:|UNIQ--)")
 SPOT_CHECK_IDS = ["0001", "0025", "0037", "0133", "0384", "0658", "1025"]
 EXPECTED_TOTAL = 1025
+
+# v1.3 自动化回归校验门禁正则（模板残渣与严格纯繁体字符集）
+V13_TEMPLATE_JUNK_RE = re.compile(
+    r"(\{\{\{|\}\}\}|\{\{|\}\}|\[\[|\]\]|-\{|\}-|#invoke:|UNIQ--|表达式错误|表達式錯誤)"
+)
+V13_FORBIDDEN_TRAD_RE = re.compile(
+    r"[並乾亂亞來個們偉側偽傑傘備傳債傷傾僅僑僕價儀億儉償優儲兌兒內兩冊凍凜凱別刪則剎剛剝創劃劇劉劍劑勁動務勝勞勢勳勵勸區協卻厭參員唸問啞喚喪喬單嗎嘆嘗嘯噴嚇嚴囉國圍園圓圖團執堅報場塊塵墜墮壇壓壘壞壟壯壺壽夠夢夥夾奧奪奮妝娛婦媽嬌嬰孫學宮實寧審寫寬寵寶將專尋對導屆層屬岡峯島峽嵐嶄嶺嶼嶽巖帥師帳帶幣幫幬幹幾庫廁廚廟廠廢廣廳張強彈彌彎彙彥彫後徑從復徵徹恆恥悅悶惡惱愛態慘慚慟慣慮慶憂憑憤憮憲憶懇應懲懶懷懸懼戀戰戲拋捨捲掃採揚換揮損搖搗搶摳撐撥撫撲撿擇擊擋擔據擠擬擰擱擲擴擺擾攏攔攙攜攝攢攤攪攬敗敘敵數斂斃斬斷於昇時晝暈暢暫曆曉曠曬書會朧東條楊楓業極構槍樂樓標樣樹橋機檔檢櫃櫻欄權歐歡歲歷歸殘殺殼毀氈氣氫決沒沖況洩洶涼淨淵淺渦測渾湊湧湯準溝溫溼滄滅滌滯滲滾滿漁漢漬漲漸潑潔潛潤潰澀澆澤澱濁濃濕濟濤濫濱濺濾瀉瀋瀏瀕瀝瀟瀧瀾灑灘灣災為無煉煙煢煥煩熒熱熾燈燒燙營燦燭燴燼燿爍爐爛爭爺爾牆牘牠牽犖犧狀猶獄獅獎獨獰獲獵獸獻現瑣瑤瑩瑪環瓊甦畢畫異當疇疊痺瘋瘡療癒癡癢癱發皚皺盜盡監盤盧盪眞眥眾睜矯砲確碼磚礎礙礦礪礫祕禍禎禦禪禮禱種稱積穩穫窩窮窯窺竄竅竈競筆箏節範築篤篩簡簫簽簾籃籌籠籤籬粵糞糧糰糾紀約紅紋納純紙級紛紡紮細紳紹終組絆結絕絞給統絲綁經綜綠維網綴緊緒線緝緣編緩練緻縛縫縮縱總績織繞繩繪繫繭繼續纏纖纜罰罷羅羈義習翹聖聞聯聰聲聳職聽聾肅脅脈脫脹腎腦腫腳腸膚膠膩膽臉臟臥臨臺與興舉舊艙艦艷莖華萬葉葦蒼蓋薩藍藝藥蘆蘇蘋蘭處虛號虧蝕蝦螞蟲蟻蠅蠍蠑蠟蠱蠻術衛衝裏補裝裡製複褲襖襪襯襲見規視親覺覽觀觸訂計訊討訓託記訟訣訪設許訴診註評詛詞詠詢試詩詭話該詳誇誌認誕誘語誠誤說誰課調談請論諦諸諾謀謁謂謎講謝謠謳謹證識譜譯議護譽讀變讓讚豔豬貓貝負財貢貧貨販貪貫責貯貴貶買貸費貼貽貿賀資賈賊賓賜賞賠賢賣賦質賭賴賺購賽贈贊贏贖趕趙趨跡踐蹤躍軀車軌軍軒軟軸較載輔輕輛輝輩輪輯輸輻轉轟辦辭農迴這連週進遊運過達違遙遜遞遠適遲選遺遼邁還邊邏郵鄉鄰醜醫釀釋釐釘針鈴鈷鉛鉢鉤銀銅銳鋁鋏鋒鋪鋼錄錘錢錦錫錯錳錶鍋鍍鍛鍵鍾鎖鎚鎧鎩鎮鏈鏟鏡鏢鏵鏽鐘鐮鐵鑄鑑鑰鑽鑿長門閃閉開閑閒間閘閣閥閩閱闆闇闊關闡闢陣陰陳陸陽隊階隕際隨險隱隻雖雙雜雞離難雲電霧靈靜韓響頁頂項順須預頑頓頗領頭頸頻顆題額顎顏願顛類顧顯顱風飄飛飢飯飲飼飽飾餃餅養餌餓餘館馬馭馮馳馴駁駐駕駛駝駭駱騎騙騰騷驀驅驕驗驚驛驟驢髒體髮鬆鬚鬥鬧鬱魘魚魯鮑鮮鯉鯊鯛鯨鯰鰭鰻鱗鱷鱸鳥鳳鳴鴉鴨鴻鴿鵑鵝鶴鷹鷺鸚鹹鹼鹽麗麥麵麼黃點黨齊齒龍龐龔龜]"
+)
+
+
+def scan_regex(obj, pattern: re.Pattern[str], path: str = "", skip_keys: tuple[str, ...] = ()) -> list[str]:
+    hits: list[str] = []
+    if isinstance(obj, str):
+        if pattern.search(obj):
+            hits.append(f"{path}: {obj[:80]!r}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            if k in skip_keys:
+                continue
+            hits.extend(scan_regex(v, pattern, f"{path}.{k}", skip_keys))
+    elif isinstance(obj, list):
+        for idx, item in enumerate(obj):
+            hits.extend(scan_regex(item, pattern, f"{path}[{idx}]", skip_keys))
+    return hits
 
 
 def scan_junk(obj, path="") -> list[str]:
@@ -888,6 +913,607 @@ def main() -> int:
             and len(bad_mints) == 0
             and len(bad_backref) == 0,
             f"natures.json 21 薄荷结构与性格双向引用 100% 一致 (中性=1, 修正={len(mint_pairs)}), 异常={(bad_mints + bad_backref)[:5]}",
+        )
+
+    # 8. v1.3 源数据修复回归门禁（profile.expAt100 100% & battle.heldItems 零脏行）
+    print("-" * 68)
+    print("v1.3 源数据修复回归门禁 (expAt100 & battle.heldItems):")
+    exp100_ok = 0
+    exp100_missing: list[str] = []
+    forms_exp100_total = 0
+    forms_exp100_missing: list[str] = []
+    held_species_cnt = 0
+    held_total_rows = 0
+    dirty_held_rows: list[str] = []
+    spinoff_ver_tokens = ("计步器", "对战变革", "牧场", "竞技场", "暗之旋风", "红 绿 蓝")
+
+    for it in index_data:
+        pid_str = it["paddedId"]
+        d = _load(pid_str)
+        p_exp = (d.get("profile") or {}).get("expAt100")
+        if isinstance(p_exp, str) and p_exp.strip() and not V13_TEMPLATE_JUNK_RE.search(p_exp):
+            exp100_ok += 1
+        else:
+            exp100_missing.append(f"#{pid_str} {it['nameZh']}")
+
+        for fm in d.get("forms") or []:
+            forms_exp100_total += 1
+            f_exp = fm.get("expAt100")
+            if not isinstance(f_exp, str) or not f_exp.strip() or V13_TEMPLATE_JUNK_RE.search(f_exp):
+                forms_exp100_missing.append(f"#{pid_str}:{fm.get('key')}")
+
+        h_rows = (d.get("battle") or {}).get("heldItems") or []
+        if h_rows:
+            held_species_cnt += 1
+            held_total_rows += len(h_rows)
+        for row in h_rows:
+            v = str(row.get("versions") or "")
+            item_s = str(row.get("item") or "")
+            ch = str(row.get("chance") or "")
+            reason = ""
+            if not v.strip() or not item_s.strip() or not ch.strip():
+                reason = "empty_field"
+            elif V13_TEMPLATE_JUNK_RE.search(v) or V13_TEMPLATE_JUNK_RE.search(item_s) or V13_TEMPLATE_JUNK_RE.search(ch):
+                reason = "template_junk"
+            elif "可能没有" in v or "仅代表游戏数据" in v or v == item_s:
+                reason = "disclaimer"
+            elif "活动赠送" in v or "活动赠送" in item_s:
+                reason = "event_gift"
+            elif "阿尔宙斯" in v or "经验糖果" in item_s or "精通种子" in item_s:
+                reason = "legends_arceus"
+            elif any(tok in v for tok in spinoff_ver_tokens) or v.strip() == "皮卡丘":
+                reason = "spinoff_or_gen1"
+            elif not re.fullmatch(r"\d+%", ch.strip()):
+                reason = "column_shift_or_bad_chance"
+            elif re.search(r"[（(]\d+%[）)]", item_s):
+                reason = "unparsed_chance_in_item"
+            if reason and len(dirty_held_rows) < 12:
+                dirty_held_rows.append(f"#{pid_str}[{reason}]: {row!r}")
+
+    _assert(
+        exp100_ok == EXPECTED_TOTAL,
+        f"profile.expAt100 全库覆盖率 {exp100_ok / EXPECTED_TOTAL * 100:.2f}% ({exp100_ok}/{EXPECTED_TOTAL}), 缺失={exp100_missing[:8]}",
+    )
+    _assert(
+        len(forms_exp100_missing) == 0,
+        f"全部 forms[].expAt100 无缺漏 (共 {forms_exp100_total} 形态), 缺失={forms_exp100_missing[:8]}",
+    )
+    _assert(
+        len(dirty_held_rows) == 0 and held_total_rows > 0,
+        f"battle.heldItems 零脏行/错位/模板残渣 (有效物种={held_species_cnt}, 总行={held_total_rows}), 异常={dirty_held_rows[:5]}",
+    )
+
+    # 9. v1.3 新增 6 份离线数据集完整性与 100% 外键断言
+    print("-" * 68)
+    print("v1.3 新增离线数据集完整性与外键门禁 (6 份):")
+
+    valid_forms_by_id: dict[int, set[str]] = {
+        it["id"]: {f["key"] for f in it.get("forms", [])}
+        for it in index_data
+    }
+    v13_moves_by_id: dict[int, dict] = {}
+    v13_move_names: set[str] = set()
+    if moves_path.exists():
+        _v13_moves = json.loads(moves_path.read_text(encoding="utf-8"))
+        v13_moves_by_id = {m["id"]: m for m in _v13_moves if isinstance(m.get("id"), int)}
+        v13_move_names = {m["nameZh"] for m in _v13_moves if isinstance(m.get("nameZh"), str)}
+
+    # 9.1 public/data/items.json
+    items_path = DATA_DIR / "items.json"
+    v13_item_names: set[str] = set()
+    v13_item_ids: set[str] = set()
+    if not items_path.exists():
+        errors.append("缺少 public/data/items.json")
+        print("  [FAIL] 缺少 public/data/items.json")
+    else:
+        items_data = json.loads(items_path.read_text(encoding="utf-8"))
+        items_list = items_data.get("items") or []
+        valid_item_cats = {
+            "pokeball", "berry", "battle", "evolution",
+            "breeding", "medicine", "vitamin", "treasure", "other",
+        }
+        items_tpl_hits = scan_regex(items_data, V13_TEMPLATE_JUNK_RE, "items")
+        items_trad_hits = scan_regex(items_data, V13_FORBIDDEN_TRAD_RE, "items", skip_keys=("nameJa", "nameEn"))
+
+        seen_item_ids: set[str] = set()
+        seen_item_zh: set[str] = set()
+        bad_item_fields: list[str] = []
+        bad_wild_holders: list[str] = []
+        actual_item_cat_counts: dict[str, int] = {c: 0 for c in valid_item_cats}
+        wild_holder_total = 0
+
+        for it in items_list:
+            iid = it.get("id")
+            nzh = it.get("nameZh")
+            nen = it.get("nameEn")
+            nja = it.get("nameJa")
+            cat = it.get("category")
+            desc = it.get("desc")
+            gen = it.get("gen")
+
+            if not isinstance(iid, str) or not iid.strip() or iid in seen_item_ids:
+                bad_item_fields.append(f"id异常:{iid!r}")
+            else:
+                seen_item_ids.add(iid)
+                v13_item_ids.add(iid)
+            if not isinstance(nzh, str) or not nzh.strip() or nzh in seen_item_zh:
+                bad_item_fields.append(f"nameZh异常:{nzh!r}")
+            else:
+                seen_item_zh.add(nzh)
+                v13_item_names.add(nzh)
+            if not isinstance(nen, str) or not nen.strip() or not isinstance(nja, str):
+                bad_item_fields.append(f"{nzh}:缺nameEn/nameJa")
+            if cat not in valid_item_cats:
+                bad_item_fields.append(f"{nzh}:非法category={cat!r}")
+            else:
+                actual_item_cat_counts[cat] += 1
+            if not isinstance(desc, str) or not desc.strip():
+                bad_item_fields.append(f"{nzh}:缺desc")
+            if type(gen) is not int or not (1 <= gen <= 9):
+                bad_item_fields.append(f"{nzh}:非法gen={gen!r}")
+
+            for wh in it.get("wildHolders") or []:
+                wild_holder_total += 1
+                wpid = wh.get("pokemonId")
+                wfk = wh.get("formKey")
+                wver = wh.get("versions")
+                wch = wh.get("chance")
+                if type(wpid) is not int or wpid not in idx_by_id:
+                    bad_wild_holders.append(f"{nzh}:pid={wpid!r}")
+                elif wfk is not None and wfk not in valid_forms_by_id.get(wpid, set()):
+                    bad_wild_holders.append(f"{nzh}:#{wpid}:{wfk!r}")
+                if not isinstance(wver, str) or not wver.strip() or not isinstance(wch, str) or not re.fullmatch(r"\d+%", wch.strip()):
+                    bad_wild_holders.append(f"{nzh}:格式异常={wh!r}")
+
+        cat_counts_ok = items_data.get("categoryCounts") == actual_item_cat_counts
+        _assert(
+            items_data.get("version") == 1
+            and items_data.get("itemCount") == len(items_list)
+            and len(items_list) >= 700
+            and cat_counts_ok
+            and len(bad_item_fields) == 0,
+            f"items.json 结构与必需字段完整 (数量={len(items_list)} ≥700, 体积={items_path.stat().st_size / 1024:.1f} KB, 分类汇总一致={cat_counts_ok}), 异常={bad_item_fields[:5]}",
+        )
+        _assert(
+            len(items_tpl_hits) == 0 and len(items_trad_hits) == 0,
+            f"items.json 零模板残渣且零常见繁体残余 (模板={len(items_tpl_hits)}, 繁体={len(items_trad_hits)}), 样本={(items_tpl_hits + items_trad_hits)[:5]}",
+        )
+        _assert(
+            len(bad_wild_holders) == 0 and wild_holder_total > 0,
+            f"items.json wildHolders 100% 外键命中 pokedex-index.json (共 {wild_holder_total} 条), 异常={bad_wild_holders[:5]}",
+        )
+
+    # 9.2 public/data/tm-catalog.json
+    tm_path = DATA_DIR / "tm-catalog.json"
+    if not tm_path.exists():
+        errors.append("缺少 public/data/tm-catalog.json")
+        print("  [FAIL] 缺少 public/data/tm-catalog.json")
+    else:
+        tm_data = json.loads(tm_path.read_text(encoding="utf-8"))
+        tm_entries = tm_data.get("entries") or []
+        tm_gens = tm_data.get("generations") or []
+        tm_tpl_hits = scan_regex(tm_data, V13_TEMPLATE_JUNK_RE, "tm-catalog")
+        tm_trad_hits = scan_regex(tm_data, V13_FORBIDDEN_TRAD_RE, "tm-catalog")
+
+        seen_tm_ids: set[str] = set()
+        bad_tm_entries: list[str] = []
+        bad_tm_move_fk: list[str] = []
+        empty_tm_obtain: list[str] = []
+        valid_tm_kinds = {"TM", "TR", "HM"}
+
+        for entry in tm_entries:
+            eid = entry.get("id")
+            gen = entry.get("gen")
+            kind = entry.get("kind")
+            code = entry.get("code")
+            num = entry.get("number")
+            mid = entry.get("moveId")
+            mzh = entry.get("moveNameZh")
+            obt = entry.get("obtain")
+
+            if not isinstance(eid, str) or not eid.strip() or eid in seen_tm_ids:
+                bad_tm_entries.append(f"id异常:{eid!r}")
+            else:
+                seen_tm_ids.add(eid)
+            if type(gen) is not int or not (1 <= gen <= 9):
+                bad_tm_entries.append(f"{eid}:gen={gen!r}")
+            if kind not in valid_tm_kinds or not isinstance(code, str) or not re.fullmatch(r"(TM|TR|HM)\d{2,3}", code):
+                bad_tm_entries.append(f"{eid}:kind/code={kind!r}/{code!r}")
+            if type(num) is not int or num < 0:
+                bad_tm_entries.append(f"{eid}:number={num!r}")
+            if not isinstance(obt, str) or not obt.strip():
+                empty_tm_obtain.append(str(eid))
+
+            mv_ref = v13_moves_by_id.get(mid) if type(mid) is int else None
+            if not mv_ref or mzh != mv_ref.get("nameZh"):
+                bad_tm_move_fk.append(f"{eid}:moveId={mid!r}/name={mzh!r}")
+
+        gen_sum_ok = sum(g.get("count", 0) for g in tm_gens) == len(tm_entries)
+        gens_cover_all = {g.get("gen") for g in tm_gens} == set(range(1, 10))
+        _assert(
+            tm_data.get("version") == 1
+            and tm_data.get("entryCount") == len(tm_entries)
+            and len(tm_entries) >= 1300
+            and gen_sum_ok
+            and gens_cover_all
+            and len(bad_tm_entries) == 0,
+            f"tm-catalog.json 结构完整且覆盖 Gen 1–9 (条数={len(tm_entries)} ≥1300, 组数={len(tm_gens)}, 体积={tm_path.stat().st_size / 1024:.1f} KB), 异常={bad_tm_entries[:5]}",
+        )
+        _assert(
+            len(tm_tpl_hits) == 0 and len(tm_trad_hits) == 0,
+            f"tm-catalog.json 零模板残渣且零常见繁体残余 (模板={len(tm_tpl_hits)}, 繁体={len(tm_trad_hits)}), 样本={(tm_tpl_hits + tm_trad_hits)[:5]}",
+        )
+        _assert(
+            len(bad_tm_move_fk) == 0 and len(empty_tm_obtain) == 0,
+            f"tm-catalog.json 100% 外键命中 moves.json 且无空 obtain (外键异常={len(bad_tm_move_fk)}, 空obtain={len(empty_tm_obtain)}), 样本={(bad_tm_move_fk + empty_tm_obtain)[:5]}",
+        )
+
+    # 9.3 public/data/regional-dexes.json
+    reg_dex_path = DATA_DIR / "regional-dexes.json"
+    v13_dex_ids: set[str] = set()
+    if not reg_dex_path.exists():
+        errors.append("缺少 public/data/regional-dexes.json")
+        print("  [FAIL] 缺少 public/data/regional-dexes.json")
+    else:
+        reg_data = json.loads(reg_dex_path.read_text(encoding="utf-8"))
+        dexes = reg_data.get("dexes") or []
+        reg_tpl_hits = scan_regex(reg_data, V13_TEMPLATE_JUNK_RE, "regional-dexes")
+        reg_trad_hits = scan_regex(reg_data, V13_FORBIDDEN_TRAD_RE, "regional-dexes")
+
+        dex_by_id: dict[str, dict] = {}
+        bad_dex_order: list[str] = []
+        bad_dex_fk: list[str] = []
+        total_reg_entries = 0
+
+        for dex in dexes:
+            did = dex.get("id")
+            if not isinstance(did, str) or not did.strip() or did in dex_by_id:
+                bad_dex_order.append(f"重复或空dexId:{did!r}")
+                continue
+            dex_by_id[did] = dex
+            v13_dex_ids.add(did)
+
+            entries = dex.get("entries") or []
+            if dex.get("totalCount") != len(entries) or not entries:
+                bad_dex_order.append(f"{did}:totalCount={dex.get('totalCount')}!=len={len(entries)}")
+            if type(dex.get("gen")) is not int or not (1 <= dex["gen"] <= 9):
+                bad_dex_order.append(f"{did}:非法gen={dex.get('gen')!r}")
+
+            prev_num: int | None = None
+            for e in entries:
+                total_reg_entries += 1
+                dnum = e.get("dexNumber")
+                pid = e.get("pokemonId")
+                fk = e.get("formKey")
+                if type(dnum) is not int or (prev_num is not None and dnum <= prev_num):
+                    bad_dex_order.append(f"{did}:非严格递增 {prev_num}->{dnum}")
+                prev_num = dnum if type(dnum) is int else prev_num
+
+                if type(pid) is not int or pid not in idx_by_id:
+                    bad_dex_fk.append(f"{did}#{dnum}:pid={pid!r}")
+                elif fk is not None and fk not in valid_forms_by_id.get(pid, set()):
+                    bad_dex_fk.append(f"{did}#{dnum}:#{pid}:{fk!r}")
+
+        core_dex_rules = [
+            ("paldea", "==", 400),
+            ("kitakami", "==", 200),
+            ("blueberry", ">=", 240),
+            ("galar", "==", 400),
+            ("isle-of-armor", ">=", 210),
+            ("crown-tundra", "==", 210),
+            ("hisui", "==", 242),
+        ]
+        bad_core_counts: list[str] = []
+        for cid, op, target in core_dex_rules:
+            cd = dex_by_id.get(cid)
+            cnt = cd.get("totalCount") if cd else None
+            ok = (cnt == target) if op == "==" else (isinstance(cnt, int) and cnt >= target)
+            if not ok:
+                bad_core_counts.append(f"{cid}={cnt}(期望{op}{target})")
+
+        _assert(
+            len(dexes) >= 20 and len(bad_dex_order) == 0,
+            f"regional-dexes.json 图鉴数量={len(dexes)} (≥20) 且全部编号严格递增无撞号 (总条目={total_reg_entries}, 体积={reg_dex_path.stat().st_size / 1024:.1f} KB), 异常={bad_dex_order[:5]}",
+        )
+        _assert(
+            len(bad_core_counts) == 0,
+            f"regional-dexes.json 7 大核心图鉴计数防回归通过 (帕底亚={dex_by_id.get('paldea', {}).get('totalCount')}, 北上={dex_by_id.get('kitakami', {}).get('totalCount')}, 蓝莓={dex_by_id.get('blueberry', {}).get('totalCount')}, 伽勒尔={dex_by_id.get('galar', {}).get('totalCount')}, 铠岛={dex_by_id.get('isle-of-armor', {}).get('totalCount')}, 雪原={dex_by_id.get('crown-tundra', {}).get('totalCount')}, 洗翠={dex_by_id.get('hisui', {}).get('totalCount')}), 异常={bad_core_counts}",
+        )
+        _assert(
+            len(bad_dex_fk) == 0 and len(reg_tpl_hits) == 0 and len(reg_trad_hits) == 0,
+            f"regional-dexes.json 100% 外键命中 pokedex-index.json 且零模板/繁体残余 (外键异常={len(bad_dex_fk)}, 模板={len(reg_tpl_hits)}, 繁体={len(reg_trad_hits)})",
+        )
+
+    # 9.4 public/data/version-exclusives.json
+    ver_excl_path = DATA_DIR / "version-exclusives.json"
+    if not ver_excl_path.exists():
+        errors.append("缺少 public/data/version-exclusives.json")
+        print("  [FAIL] 缺少 public/data/version-exclusives.json")
+    else:
+        ve_data = json.loads(ver_excl_path.read_text(encoding="utf-8"))
+        pairs = ve_data.get("pairs") or []
+        ve_tpl_hits = scan_regex(ve_data, V13_TEMPLATE_JUNK_RE, "version-exclusives")
+        ve_trad_hits = scan_regex(ve_data, V13_FORBIDDEN_TRAD_RE, "version-exclusives")
+
+        seen_pair_ids: set[str] = set()
+        bad_ve_dex_fk: list[str] = []
+        bad_ve_poke_fk: list[str] = []
+        bad_ve_struct: list[str] = []
+        total_ve_records = 0
+
+        for pair in pairs:
+            pr_id = pair.get("id")
+            dex_id = pair.get("dexId")
+            vers = pair.get("versions") or []
+            excl_map = pair.get("exclusivesByVersion") or {}
+
+            if not isinstance(pr_id, str) or not pr_id.strip() or pr_id in seen_pair_ids:
+                bad_ve_struct.append(f"重复或空pairId:{pr_id!r}")
+            else:
+                seen_pair_ids.add(pr_id)
+            if dex_id not in v13_dex_ids:
+                bad_ve_dex_fk.append(f"{pr_id}:dexId={dex_id!r}")
+            if len(vers) < 2:
+                bad_ve_struct.append(f"{pr_id}:versions不足2")
+
+            for ver in vers:
+                vid = ver.get("id")
+                vlist = excl_map.get(vid)
+                if not isinstance(vlist, list) or not vlist:
+                    bad_ve_struct.append(f"{pr_id}.{vid}:空限定列表")
+                    continue
+                seen_v_keys: set[tuple[int, str]] = set()
+                for rec in vlist:
+                    total_ve_records += 1
+                    pid = rec.get("pokemonId")
+                    fk = rec.get("formKey")
+                    if type(pid) is not int or pid not in idx_by_id:
+                        bad_ve_poke_fk.append(f"{pr_id}.{vid}:pid={pid!r}")
+                    elif fk is not None and fk not in valid_forms_by_id.get(pid, set()):
+                        bad_ve_poke_fk.append(f"{pr_id}.{vid}:#{pid}:{fk!r}")
+                    else:
+                        dk = (pid, fk or "")
+                        if dk in seen_v_keys:
+                            bad_ve_struct.append(f"{pr_id}.{vid}:重复{dk}")
+                        seen_v_keys.add(dk)
+
+        _assert(
+            len(pairs) >= 18 and len(bad_ve_struct) == 0,
+            f"version-exclusives.json 双版本对照组数={len(pairs)} (≥18, 总记录={total_ve_records}, 体积={ver_excl_path.stat().st_size / 1024:.1f} KB), 结构异常={bad_ve_struct[:5]}",
+        )
+        _assert(
+            len(bad_ve_dex_fk) == 0 and len(bad_ve_poke_fk) == 0 and len(ve_tpl_hits) == 0 and len(ve_trad_hits) == 0,
+            f"version-exclusives.json 100% 命中 regional-dexes 与 pokedex-index 且零模板/繁体残余 (dex异常={len(bad_ve_dex_fk)}, 精灵异常={len(bad_ve_poke_fk)}, 模板={len(ve_tpl_hits)}, 繁体={len(ve_trad_hits)})",
+        )
+
+    # 9.5 public/data/evolution-index.json
+    evo_idx_path = DATA_DIR / "evolution-index.json"
+    if not evo_idx_path.exists():
+        errors.append("缺少 public/data/evolution-index.json")
+        print("  [FAIL] 缺少 public/data/evolution-index.json")
+    else:
+        evo_data = json.loads(evo_idx_path.read_text(encoding="utf-8"))
+        edges = evo_data.get("edges") or []
+        evo_tpl_hits = scan_regex(evo_data, V13_TEMPLATE_JUNK_RE, "evolution-index")
+        evo_trad_hits = scan_regex(evo_data, V13_FORBIDDEN_TRAD_RE, "evolution-index")
+
+        seen_edge_ids: set[str] = set()
+        bad_evo_edges: list[str] = []
+        bad_evo_items: list[str] = []
+        bad_evo_moves: list[str] = []
+        mentioned_item_refs = 0
+        mentioned_move_refs = 0
+        actual_evo_cat_counts: dict[str, int] = {}
+        actual_special_cnt = 0
+
+        for edge in edges:
+            eid = edge.get("id")
+            fid = edge.get("fromId")
+            tid = edge.get("toId")
+            cats = edge.get("categories") or []
+            cond = edge.get("condition")
+
+            if not isinstance(eid, str) or not eid.strip() or eid in seen_edge_ids:
+                bad_evo_edges.append(f"id异常:{eid!r}")
+            else:
+                seen_edge_ids.add(eid)
+            if type(fid) is not int or not (1 <= fid <= EXPECTED_TOTAL) or type(tid) is not int or not (1 <= tid <= EXPECTED_TOTAL):
+                bad_evo_edges.append(f"{eid}:from/to越界({fid}->{tid})")
+            else:
+                if fid == tid and (edge.get("fromForm") or "") == (edge.get("toForm") or ""):
+                    bad_evo_edges.append(f"{eid}:自环")
+                if edge.get("fromNameZh") != idx_by_id[fid]["nameZh"] or edge.get("toNameZh") != idx_by_id[tid]["nameZh"]:
+                    bad_evo_edges.append(f"{eid}:名称与图鉴不符")
+            if not isinstance(cond, str) or not cond.strip() or not isinstance(cats, list) or not cats:
+                bad_evo_edges.append(f"{eid}:缺condition/categories")
+            else:
+                for c in cats:
+                    actual_evo_cat_counts[c] = actual_evo_cat_counts.get(c, 0) + 1
+                expected_sp = not (len(cats) == 1 and cats[0] == "level")
+                if edge.get("isSpecial") is not expected_sp:
+                    bad_evo_edges.append(f"{eid}:isSpecial不一致")
+                if expected_sp:
+                    actual_special_cnt += 1
+
+            for mi in edge.get("mentionedItems") or []:
+                mentioned_item_refs += 1
+                if mi not in v13_item_names:
+                    bad_evo_items.append(f"{eid}:{mi!r}")
+            for mm in edge.get("mentionedMoves") or []:
+                mentioned_move_refs += 1
+                if mm not in v13_move_names:
+                    bad_evo_moves.append(f"{eid}:{mm!r}")
+
+        evo_meta_ok = (
+            evo_data.get("version") == 1
+            and evo_data.get("totalEdges") == len(edges)
+            and evo_data.get("specialEdgesCount") == actual_special_cnt
+            and evo_data.get("categoryCounts") == actual_evo_cat_counts
+        )
+        _assert(
+            len(edges) >= 500 and evo_meta_ok and len(bad_evo_edges) == 0,
+            f"evolution-index.json 结构与计数自洽 (进化边={len(edges)} ≥500, 特殊进化={actual_special_cnt}, 体积={evo_idx_path.stat().st_size / 1024:.1f} KB), 异常={bad_evo_edges[:5]}",
+        )
+        _assert(
+            len(bad_evo_items) == 0 and len(bad_evo_moves) == 0 and len(evo_tpl_hits) == 0 and len(evo_trad_hits) == 0,
+            f"evolution-index.json mentionedItems({mentioned_item_refs}次) 与 mentionedMoves({mentioned_move_refs}次) 100% 外键命中且零模板/繁体残余 (道具异常={bad_evo_items[:4]}, 招式异常={bad_evo_moves[:4]})",
+        )
+
+    # 9.6 public/data/ev-yields.json
+    ev_path = DATA_DIR / "ev-yields.json"
+    if not ev_path.exists():
+        errors.append("缺少 public/data/ev-yields.json")
+        print("  [FAIL] 缺少 public/data/ev-yields.json")
+    else:
+        ev_data = json.loads(ev_path.read_text(encoding="utf-8"))
+        ev_records = ev_data.get("records") or []
+        ev_tpl_hits = scan_regex(ev_data, V13_TEMPLATE_JUNK_RE, "ev-yields")
+        ev_stat_keys = ("hp", "atk", "def", "spa", "spd", "spe")
+
+        base_species_ids: set[int] = set()
+        form_variant_cnt = 0
+        pure_cnt = 0
+        bad_ev_rows: list[str] = []
+
+        for r in ev_records:
+            rid = r.get("id")
+            fk = r.get("formKey")
+            ev_map = r.get("evYield")
+            if type(rid) is not int or rid not in idx_by_id:
+                bad_ev_rows.append(f"非法id:{rid!r}")
+                continue
+            if fk is None:
+                if rid in base_species_ids:
+                    bad_ev_rows.append(f"重复基础物种:#{rid}")
+                base_species_ids.add(rid)
+            else:
+                form_variant_cnt += 1
+                if fk not in valid_forms_by_id.get(rid, set()):
+                    bad_ev_rows.append(f"#{rid}:非法formKey={fk!r}")
+
+            if not isinstance(ev_map, dict) or set(ev_map.keys()) != set(ev_stat_keys):
+                bad_ev_rows.append(f"#{rid}:evYield键异常")
+                continue
+            vals = [ev_map[k] for k in ev_stat_keys]
+            if any(type(v) is not int or v < 0 for v in vals):
+                bad_ev_rows.append(f"#{rid}:非负整数异常={ev_map!r}")
+                continue
+            ev_sum = sum(vals)
+            nonzero = [k for k in ev_stat_keys if ev_map[k] > 0]
+            if ev_sum <= 0 or r.get("totalEv") != ev_sum:
+                bad_ev_rows.append(f"#{rid}:totalEv异常({r.get('totalEv')} vs {ev_sum})")
+            expected_pure = len(nonzero) == 1
+            if r.get("isPure") is not expected_pure:
+                bad_ev_rows.append(f"#{rid}:isPure异常({r.get('isPure')} vs {expected_pure})")
+            if expected_pure:
+                pure_cnt += 1
+            pstat = r.get("primaryStat")
+            if pstat not in ev_stat_keys or ev_map[pstat] != max(vals):
+                bad_ev_rows.append(f"#{rid}:primaryStat异常({pstat})")
+
+        ev_meta_ok = (
+            ev_data.get("version") == 1
+            and ev_data.get("totalRecords") == len(ev_records)
+            and ev_data.get("baseSpeciesCount") == len(base_species_ids)
+            and ev_data.get("formVariantCount") == form_variant_cnt
+            and ev_data.get("pureCount") == pure_cnt
+        )
+        _assert(
+            len(ev_records) >= EXPECTED_TOTAL
+            and base_species_ids == set(range(1, EXPECTED_TOTAL + 1))
+            and ev_meta_ok,
+            f"ev-yields.json 覆盖全部 1,025 基础物种 + 独立形态 (总条数={len(ev_records)} ≥1025, 形态={form_variant_cnt}, 纯单维={pure_cnt}, 体积={ev_path.stat().st_size / 1024:.1f} KB)",
+        )
+        _assert(
+            len(bad_ev_rows) == 0 and len(ev_tpl_hits) == 0,
+            f"ev-yields.json 六维产出非负整数且 >0、isPure/totalEv/formKey 一致且零模板残渣 (异常={len(bad_ev_rows)}, 模板={len(ev_tpl_hits)}), 样本={(bad_ev_rows + ev_tpl_hits)[:5]}",
+        )
+
+    # 9.7 public/data/item-media-manifest.json
+    item_manifest_path = DATA_DIR / "item-media-manifest.json"
+    if not item_manifest_path.exists():
+        errors.append("缺少 public/data/item-media-manifest.json")
+        print("  [FAIL] 缺少 public/data/item-media-manifest.json")
+    else:
+        im_data = json.loads(item_manifest_path.read_text(encoding="utf-8"))
+        im_hosts = im_data.get("allowedHosts")
+        im_map = im_data.get("item")
+        im_slug_re = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+        allowed_host_pool = {"media.52poke.com", "cdn.jsdelivr.net", "raw.githubusercontent.com"}
+        valid_exts = {"png", "webp", "gif", "jpg", "jpeg"}
+        placeholder_tokens = ("Bag_未知_Sprite", "Bag_无_SV_Sprite", "Bag_None_Sprite", "/None.png")
+
+        hosts_ok = (
+            isinstance(im_hosts, list)
+            and len(im_hosts) >= 1
+            and all(isinstance(h, str) and h in allowed_host_pool for h in im_hosts)
+            and len(set(im_hosts)) == len(im_hosts)
+        )
+        im_host_set = set(im_hosts) if hosts_ok else set()
+        im_struct_ok = (
+            im_data.get("version") == 1
+            and hosts_ok
+            and isinstance(im_map, dict)
+            and im_data.get("itemCount") == len(im_map)
+        )
+
+        bad_im_slugs: list[str] = []
+        orphan_im_slugs: list[str] = []
+        bad_im_urls: list[str] = []
+        bad_im_exts: list[str] = []
+        im_placeholder_hits: list[str] = []
+        total_im_urls = 0
+
+        if isinstance(im_map, dict):
+            for slug, entry in im_map.items():
+                if not isinstance(slug, str) or not im_slug_re.fullmatch(slug):
+                    bad_im_slugs.append(repr(slug))
+                    continue
+                if v13_item_ids and slug not in v13_item_ids:
+                    orphan_im_slugs.append(slug)
+                if not isinstance(entry, dict):
+                    bad_im_urls.append(f"{slug}:非对象")
+                    continue
+                urls = entry.get("urls")
+                ext = entry.get("ext")
+                if ext not in valid_exts:
+                    bad_im_exts.append(f"{slug}:{ext!r}")
+                if not isinstance(urls, list) or not (1 <= len(urls) <= 4) or len(set(urls)) != len(urls):
+                    bad_im_urls.append(f"{slug}:urls数量/去重异常({len(urls) if isinstance(urls, list) else type(urls).__name__})")
+                    continue
+                for u in urls:
+                    total_im_urls += 1
+                    if not isinstance(u, str) or not u or len(u) > 1024 or any(ch.isspace() for ch in u):
+                        bad_im_urls.append(f"{slug}:非法URL字符")
+                        continue
+                    parsed_u = urlparse(u)
+                    host = (parsed_u.hostname or "").lower()
+                    if parsed_u.scheme != "https" or parsed_u.username or parsed_u.password or host not in im_host_set:
+                        bad_im_urls.append(f"{slug}:越权域名或协议({u[:80]})")
+                        continue
+                    dec_path = unquote(parsed_u.path)
+                    if any(tok in dec_path for tok in placeholder_tokens):
+                        im_placeholder_hits.append(f"{slug}:{dec_path}")
+
+        im_cov_total = len(v13_item_ids)
+        im_cov_hit = len(set(im_map.keys()) & v13_item_ids) if isinstance(im_map, dict) else 0
+        im_cov_rate = (im_cov_hit / im_cov_total * 100.0) if im_cov_total else 0.0
+        # 历史无独立官方图标的第 2 世代道具上限为 4 项（berserk-gene / pink-bow / polkadot-bow / brick-piece）
+        im_missing = sorted(v13_item_ids - set(im_map.keys())) if isinstance(im_map, dict) else []
+        im_expected_no_icon = {"berserk-gene", "pink-bow", "polkadot-bow", "brick-piece"}
+        unexpected_im_missing = [s for s in im_missing if s not in im_expected_no_icon]
+
+        _assert(
+            im_struct_ok and len(bad_im_slugs) == 0 and len(orphan_im_slugs) == 0 and len(bad_im_exts) == 0,
+            f"item-media-manifest.json 结构、slug 规范与 items.json 外键一致 (条目={len(im_map) if isinstance(im_map, dict) else 0}, 体积={item_manifest_path.stat().st_size / 1024:.1f} KB), 异常={bad_im_slugs[:3] + orphan_im_slugs[:3] + bad_im_exts[:3]}",
+        )
+        _assert(
+            im_cov_total > 0 and im_cov_rate >= 99.0 and len(unexpected_im_missing) == 0,
+            f"item-media-manifest.json 覆盖 items.json {im_cov_hit}/{im_cov_total} ({im_cov_rate:.2f}% ≥99%, 仅缺官方无图历史道具={im_missing}), 意外缺失={unexpected_im_missing[:5]}",
+        )
+        _assert(
+            len(bad_im_urls) == 0 and len(im_placeholder_hits) == 0 and total_im_urls > 0,
+            f"item-media-manifest.json 全部 {total_im_urls} 条 URL 均通过 HTTPS 域名白名单且零占位图 (URL异常={len(bad_im_urls)}, 占位图={len(im_placeholder_hits)}), 样本={(bad_im_urls + im_placeholder_hits)[:5]}",
         )
 
     print("=" * 68)

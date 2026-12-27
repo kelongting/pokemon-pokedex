@@ -2,16 +2,17 @@ import {
   findSpeciesForm,
   getSpeciesForms,
   matchesAbilityOnForm,
-} from '@/lib/pokemonSearch'
-import { normalizeTypeZh } from '@/lib/typeColors'
+} from './pokemonSearch.ts'
+import { normalizeTypeZh } from './typeColors.ts'
 import type {
   EggParentsMap,
+  MoveEntryDict,
   MoveLearnsetData,
   MoveMethodBucket,
   PokemonAbilityGroup,
   PokemonIndexItem,
   PokemonTypeZh,
-} from '@/types/pokemon'
+} from '../types/pokemon.ts'
 
 export const METHOD_BIT: Record<MoveMethodBucket, number> = {
   levelUp: 1,
@@ -695,5 +696,550 @@ export function queryEggParents(
     wild,
     picnicMirrorHerbEligible: gen >= 9,
     parents,
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 2–3 步跨蛋群遗传链 BFS 查找（findMultiStepEggChains）
+// ---------------------------------------------------------------------------
+
+export interface EggChainNode {
+  pid: number
+  paddedId: string
+  nameZh: string
+  types: PokemonTypeZh[]
+  eggGroups: string[]
+  genderRatio: string
+  role: 'source' | 'bridge' | 'target'
+  methodMask: number
+  methods: MoveMethodBucket[]
+  hint: string
+  easeScore: number
+}
+
+export interface EggChainEdge {
+  fromPid: number
+  toPid: number
+  sharedEggGroups: string[]
+  primaryEggGroup: string
+  isOfficialParent: boolean
+}
+
+export interface MultiStepEggChainPath {
+  /** 遗传步数：1=直系亲本，2=1只双蛋群桥梁，3=2只双蛋群桥梁 */
+  steps: 1 | 2 | 3
+  /** 物种链：[起始亲本, ...中间桥接亲本, 目标子代] */
+  nodes: EggChainNode[]
+  /** 逐步交配边（长度等于 steps） */
+  edges: EggChainEdge[]
+  /** 依次跨越的蛋群轨迹，如 ['不定形', '水中1', '怪兽'] */
+  eggGroupTrail: string[]
+  /** 综合便捷度评分（越小越推荐） */
+  score: number
+  /** 一句话可读路径摘要 */
+  summary: string
+}
+
+export interface FindMultiStepEggChainsOptions {
+  /** 目标世代（1–9） */
+  gen: number
+  learnsets: MoveLearnsetData
+  indexItems: PokemonIndexItem[]
+  eggParents?: EggParentsMap
+  /** 当 moveName 为中文招式名时提供招式词典用于映射 moveId */
+  moves?: ReadonlyArray<Pick<MoveEntryDict, 'id' | 'nameZh'> & { aliases?: string[] }>
+  /** 显式传入 moveId（优先级高于 moveName 文本查表） */
+  moveId?: number
+  /** 最大搜索步数（1..3，默认 3） */
+  maxDepth?: 1 | 2 | 3
+  /** 最多返回的高可行性推荐路径数（默认 12） */
+  maxPaths?: number
+  /** 找到更短步数后是否只返回最短步数路径（默认 true） */
+  shortestOnly?: boolean
+  /** 是否跳过 1 步直系，强制仅搜索 2–3 步跨蛋群链（默认 false） */
+  multiStepOnly?: boolean
+}
+
+export interface MultiStepEggChainsResult {
+  targetPid: number
+  targetNameZh: string
+  moveId: number | null
+  moveName: string
+  gen: number
+  targetEggGroups: string[]
+  canBreedEggMove: boolean
+  blockedReason?: string
+  minStepsFound: 1 | 2 | 3 | null
+  directParentCount: number
+  picnicMirrorHerbEligible: boolean
+  paths: MultiStepEggChainPath[]
+}
+
+function getBreedableEggGroups(eggGroups?: string[]): string[] {
+  if (!eggGroups || eggGroups.length === 0) return []
+  return eggGroups.filter((eg) => eg && !eg.includes('未发现') && !eg.includes('百变怪'))
+}
+
+function intersectStrings(a: readonly string[], b: readonly string[]): string[] {
+  if (a.length === 0 || b.length === 0) return []
+  const setB = new Set(b)
+  return a.filter((x) => setB.has(x))
+}
+
+function resolveMoveIdAndName(
+  moveNameOrId: string | number,
+  options: FindMultiStepEggChainsOptions,
+): { moveId: number | null; moveName: string } {
+  const moves = options.moves ?? []
+
+  if (typeof options.moveId === 'number' && Number.isFinite(options.moveId) && options.moveId > 0) {
+    const found = moves.find((m) => m.id === options.moveId)
+    const label =
+      typeof moveNameOrId === 'string' && moveNameOrId.trim()
+        ? moveNameOrId.trim()
+        : found?.nameZh ?? `#${options.moveId}`
+    return { moveId: options.moveId, moveName: label }
+  }
+
+  if (typeof moveNameOrId === 'number' && Number.isFinite(moveNameOrId) && moveNameOrId > 0) {
+    const found = moves.find((m) => m.id === moveNameOrId)
+    return { moveId: moveNameOrId, moveName: found?.nameZh ?? `#${moveNameOrId}` }
+  }
+
+  const raw = String(moveNameOrId ?? '').trim()
+  if (!raw) return { moveId: null, moveName: '' }
+
+  if (/^\d+$/.test(raw)) {
+    const parsedId = Number(raw)
+    const found = moves.find((m) => m.id === parsedId)
+    return { moveId: parsedId, moveName: found?.nameZh ?? `#${parsedId}` }
+  }
+
+  const exact = moves.find((m) => m.nameZh === raw)
+  if (exact) return { moveId: exact.id, moveName: exact.nameZh }
+
+  const byAlias = moves.find((m) => m.aliases?.includes(raw))
+  if (byAlias) return { moveId: byAlias.id, moveName: byAlias.nameZh }
+
+  return { moveId: null, moveName: raw }
+}
+
+/**
+ * 2–3 步跨蛋群遗传链 BFS 查找算法：
+ * - 基于物种 `eggGroups` 构建双蛋群桥梁图，在指定世代内执行最深 3 步反向分层 BFS；
+ * - 严格校验：
+ *   1) 起始亲本必须能以非蛋招式直接学会该招且可为雄性、非未发现/百变怪群；
+ *   2) 中间桥接亲本必须自身在该世代能遗传该蛋招、拥有双性别（可母可公）且具备双蛋群桥接能力；
+ *   3) 单调扩展可达蛋群，彻底排除无性别/未发现非法桥梁、环路与同蛋群无效绕路；
+ * - 结合官方 `egg-parents.json` 背书与习得省事度评分排序，按桥梁多样性精选高可行性推荐路径。
+ */
+export function findMultiStepEggChains(
+  targetPokemonId: number,
+  moveName: string | number,
+  options: FindMultiStepEggChainsOptions,
+): MultiStepEggChainsResult {
+  const { gen, learnsets, indexItems, eggParents } = options
+  const maxDepth = options.maxDepth ?? 3
+  const maxPaths = Math.max(1, options.maxPaths ?? 12)
+  const shortestOnly = options.shortestOnly !== false
+  const multiStepOnly = Boolean(options.multiStepOnly)
+
+  const indexMap = new Map<number, PokemonIndexItem>()
+  for (const it of indexItems) indexMap.set(it.id, it)
+
+  const target = indexMap.get(targetPokemonId)
+  const { moveId, moveName: resolvedMoveName } = resolveMoveIdAndName(moveName, options)
+  const targetEggGroups = target?.eggGroups ?? []
+  const targetValidGroups = getBreedableEggGroups(targetEggGroups)
+  const picnicMirrorHerbEligible = gen >= 9
+
+  const makeBlocked = (reason: string): MultiStepEggChainsResult => ({
+    targetPid: targetPokemonId,
+    targetNameZh: target?.nameZh ?? `#${targetPokemonId}`,
+    moveId,
+    moveName: resolvedMoveName,
+    gen,
+    targetEggGroups,
+    canBreedEggMove: false,
+    blockedReason: reason,
+    minStepsFound: null,
+    directParentCount: 0,
+    picnicMirrorHerbEligible,
+    paths: [],
+  })
+
+  if (!target) {
+    return makeBlocked(`未找到全国图鉴 #${targetPokemonId} 对应的宝可梦。`)
+  }
+  if (!moveId) {
+    return makeBlocked(`未能在招式词典中定位招式「${resolvedMoveName || String(moveName)}」。`)
+  }
+
+  const targetGender = parseGenderFlags(target.genderRatio ?? '')
+  if (targetValidGroups.length === 0) {
+    return makeBlocked('目标宝可梦属于「未发现」或不可跨物种遗传蛋群，无法通过蛋群遗传链生蛋继承。')
+  }
+  if (targetGender.isGenderless) {
+    return makeBlocked('目标宝可梦为无性别，仅能与百变怪孵蛋，无法通过蛋群遗传链继承蛋招式。')
+  }
+
+  // 聚合该招式在指定世代的所有习得者（按 pid 合并）
+  const learnerByPid = new Map<number, { mask: number; hints: string[] }>()
+  for (const tup of learnsets.byMove[String(moveId)] ?? []) {
+    const [pid, _formIdx, tGen, mask, hint] = tup
+    if (tGen !== gen) continue
+    const prev = learnerByPid.get(pid)
+    if (!prev) {
+      const hints: string[] = []
+      appendHints(hints, hint)
+      learnerByPid.set(pid, { mask, hints })
+    } else {
+      prev.mask |= mask
+      appendHints(prev.hints, hint)
+    }
+  }
+
+  const getOfficialParentsSet = (pid: number): Set<number> => {
+    const rec = eggParents?.[String(pid)]?.[`${gen}:${moveId}`]
+    return new Set(rec?.parents ?? [])
+  }
+
+  const targetLearn = learnerByPid.get(targetPokemonId)
+  const targetOfficialRecord = eggParents?.[String(targetPokemonId)]?.[`${gen}:${moveId}`]
+  const targetCanLearnAsEgg =
+    Boolean(targetOfficialRecord) ||
+    Boolean(targetLearn && (targetLearn.mask & METHOD_BIT.egg) !== 0)
+
+  if (!targetCanLearnAsEgg) {
+    if (targetLearn && hasNonEggMethodMask(targetLearn.mask)) {
+      return makeBlocked(`「${target.nameZh}」在第 ${gen} 世代可直接习得「${resolvedMoveName}」，无需蛋群遗传链。`)
+    }
+    return makeBlocked(`「${resolvedMoveName}」不是「${target.nameZh}」在第 ${gen} 世代可遗传的蛋招式。`)
+  }
+
+  if (targetGender.isMaleOnly && !targetOfficialRecord) {
+    return makeBlocked('纯雄性宝可梦仅能与百变怪孵蛋，无法从公方亲本继承蛋招式。')
+  }
+
+  // 预先计算每个相关物种的有效蛋群与性别能力
+  const validGroupsByPid = new Map<number, string[]>()
+  const genderByPid = new Map<number, ReturnType<typeof parseGenderFlags>>()
+  const getValidGroups = (pid: number): string[] => {
+    let g = validGroupsByPid.get(pid)
+    if (!g) {
+      g = getBreedableEggGroups(indexMap.get(pid)?.eggGroups)
+      validGroupsByPid.set(pid, g)
+    }
+    return g
+  }
+  const getGender = (pid: number) => {
+    let f = genderByPid.get(pid)
+    if (!f) {
+      f = parseGenderFlags(indexMap.get(pid)?.genderRatio ?? '')
+      genderByPid.set(pid, f)
+    }
+    return f
+  }
+
+  // 1. 收集所有合法「直接会该招的可公方起始亲本」与「合法双蛋群中间桥接亲本」
+  const directSourcePids: number[] = []
+  const directSourceSet = new Set<number>()
+  const bridgePids: number[] = []
+  const bridgeSet = new Set<number>()
+
+  for (const [pid, learn] of learnerByPid.entries()) {
+    if (pid === targetPokemonId) continue
+    const pItem = indexMap.get(pid)
+    if (!pItem) continue
+    const vGroups = getValidGroups(pid)
+    if (vGroups.length === 0) continue
+    const gf = getGender(pid)
+    if (gf.isGenderless) continue
+
+    // 起始亲本：能以非蛋招式直接学会 + 可为雄性
+    if (hasNonEggMethodMask(learn.mask) && !gf.isFemaleOnly) {
+      directSourcePids.push(pid)
+      directSourceSet.add(pid)
+    }
+
+    // 双蛋群桥接亲本：能以蛋招式学会 + 双性别（非纯雄非纯雌非无性别）+ 至少 2 个可繁殖蛋群
+    const hasEgg =
+      (learn.mask & METHOD_BIT.egg) !== 0 ||
+      Boolean(eggParents?.[String(pid)]?.[`${gen}:${moveId}`])
+    if (hasEgg && !gf.isFemaleOnly && !gf.isMaleOnly && vGroups.length >= 2) {
+      bridgePids.push(pid)
+      bridgeSet.add(pid)
+    }
+  }
+
+  // 同时补录只出现在 eggParents 中（但未出现在 learnsets.egg）的双蛋群桥梁（极少数边缘场景）
+  if (eggParents) {
+    const key = `${gen}:${moveId}`
+    for (const [pidStr, recMap] of Object.entries(eggParents)) {
+      if (!recMap[key]) continue
+      const pid = Number(pidStr)
+      if (!Number.isFinite(pid) || pid === targetPokemonId || bridgeSet.has(pid)) continue
+      const pItem = indexMap.get(pid)
+      if (!pItem) continue
+      const vGroups = getValidGroups(pid)
+      const gf = getGender(pid)
+      if (vGroups.length >= 2 && !gf.isFemaleOnly && !gf.isMaleOnly && !gf.isGenderless) {
+        bridgePids.push(pid)
+        bridgeSet.add(pid)
+      }
+    }
+  }
+
+  const buildNode = (pid: number, role: 'source' | 'bridge' | 'target'): EggChainNode => {
+    const item = indexMap.get(pid)!
+    const learn = learnerByPid.get(pid)
+    const mask = learn?.mask ?? (role === 'source' ? 0 : METHOD_BIT.egg)
+    const hints = learn?.hints ?? []
+    return {
+      pid,
+      paddedId: item.paddedId,
+      nameZh: item.nameZh,
+      types: item.types,
+      eggGroups: item.eggGroups ?? [],
+      genderRatio: item.genderRatio ?? '',
+      role,
+      methodMask: mask,
+      methods: parseMethodMask(mask),
+      hint: hints.slice(0, 2).join(' / ') || (role === 'target' ? '目标蛋招式' : '蛋招式继承'),
+      easeScore: getEaseScore(mask),
+    }
+  }
+
+  const buildChainPath = (
+    pidSequence: number[],
+    chosenEggGroups: string[],
+  ): MultiStepEggChainPath => {
+    const steps = (pidSequence.length - 1) as 1 | 2 | 3
+    const nodes: EggChainNode[] = pidSequence.map((pid, idx) => {
+      const role =
+        idx === 0 ? 'source' : idx === pidSequence.length - 1 ? 'target' : 'bridge'
+      return buildNode(pid, role)
+    })
+
+    const edges: EggChainEdge[] = []
+    let officialHits = 0
+    for (let i = 0; i < steps; i++) {
+      const fromPid = pidSequence[i]
+      const toPid = pidSequence[i + 1]
+      const shared = intersectStrings(getValidGroups(fromPid), getValidGroups(toPid))
+      const primaryEggGroup = chosenEggGroups[i] || shared[0] || ''
+      const isOfficialParent = getOfficialParentsSet(toPid).has(fromPid)
+      if (isOfficialParent) officialHits++
+      edges.push({
+        fromPid,
+        toPid,
+        sharedEggGroups: shared,
+        primaryEggGroup,
+        isOfficialParent,
+      })
+    }
+
+    const sourceEase = nodes[0].easeScore
+    const pidTieBreak = pidSequence.reduce((acc, id) => acc + id, 0) * 0.0001
+    const score = steps * 100 + sourceEase * 10 - officialHits * 5 + pidTieBreak
+
+    const summaryParts: string[] = [nodes[0].nameZh]
+    for (let i = 0; i < edges.length; i++) {
+      summaryParts.push(`-[${edges[i].primaryEggGroup}]→ ${nodes[i + 1].nameZh}`)
+    }
+
+    return {
+      steps,
+      nodes,
+      edges,
+      eggGroupTrail: edges.map((e) => e.primaryEggGroup),
+      score,
+      summary: summaryParts.join(' '),
+    }
+  }
+
+  // 按蛋群建立倒排表加速 BFS 邻接查询
+  const sourcesByGroup = new Map<string, number[]>()
+  for (const sid of directSourcePids) {
+    for (const g of getValidGroups(sid)) {
+      let arr = sourcesByGroup.get(g)
+      if (!arr) {
+        arr = []
+        sourcesByGroup.set(g, arr)
+      }
+      arr.push(sid)
+    }
+  }
+
+  const bridgesByGroup = new Map<string, number[]>()
+  for (const bid of bridgePids) {
+    for (const g of getValidGroups(bid)) {
+      let arr = bridgesByGroup.get(g)
+      if (!arr) {
+        arr = []
+        bridgesByGroup.set(g, arr)
+      }
+      arr.push(bid)
+    }
+  }
+
+  // ---- 第 1 步（直系亲本：S → T） ----
+  const targetGroupSet = new Set(targetValidGroups)
+  const step1Paths: MultiStepEggChainPath[] = []
+  const directStep1Sources = new Set<number>()
+
+  for (const g of targetValidGroups) {
+    for (const sid of sourcesByGroup.get(g) ?? []) {
+      if (directStep1Sources.has(sid)) continue
+      directStep1Sources.add(sid)
+      const shared = intersectStrings(getValidGroups(sid), targetValidGroups)
+      step1Paths.push(buildChainPath([sid, targetPokemonId], [shared[0] ?? g]))
+    }
+  }
+
+  const directParentCount = directStep1Sources.size
+  const collectedPaths: MultiStepEggChainPath[] = []
+
+  if (!multiStepOnly && step1Paths.length > 0) {
+    collectedPaths.push(...step1Paths)
+  }
+
+  // ---- 第 2 步（单桥跨蛋群：S → B1 → T） ----
+  const shouldSearchStep2 =
+    maxDepth >= 2 && (multiStepOnly || step1Paths.length === 0 || !shortestOnly)
+
+  const step2Paths: MultiStepEggChainPath[] = []
+  const step2SeenKey = new Set<string>()
+  const step2ReachableSources = new Set<number>()
+  // 记录与目标 T 一步相连的桥梁 B1（供第 3 步作为尾桥 B2 复用）
+  const tailBridges: Array<{ pid: number; groupToTarget: string; newGroups: string[] }> = []
+
+  if (shouldSearchStep2 || maxDepth >= 3) {
+    const tailSeen = new Set<number>()
+    for (const gToT of targetValidGroups) {
+      for (const bPid of bridgesByGroup.get(gToT) ?? []) {
+        if (tailSeen.has(bPid) || directSourceSet.has(bPid)) {
+          // 若 bPid 本身已能直接学会该招，则它本身就是 1 步直系亲本，无需作为需再遗传的桥梁
+          continue
+        }
+        tailSeen.add(bPid)
+        const bGroups = getValidGroups(bPid)
+        const newGroups = bGroups.filter((bg) => !targetGroupSet.has(bg))
+        if (newGroups.length === 0) continue
+        tailBridges.push({ pid: bPid, groupToTarget: gToT, newGroups })
+      }
+    }
+  }
+
+  if (shouldSearchStep2) {
+    for (const tb of tailBridges) {
+      for (const g1 of tb.newGroups) {
+        for (const sid of sourcesByGroup.get(g1) ?? []) {
+          if (sid === tb.pid || sid === targetPokemonId) continue
+          // 避免把本来 1 步就能直传的起始亲本绕成 2 步
+          if (directStep1Sources.has(sid)) continue
+          const pathKey = `${sid}>${tb.pid}>${targetPokemonId}`
+          if (step2SeenKey.has(pathKey)) continue
+          step2SeenKey.add(pathKey)
+          step2ReachableSources.add(sid)
+          step2Paths.push(buildChainPath([sid, tb.pid, targetPokemonId], [g1, tb.groupToTarget]))
+        }
+      }
+    }
+    if (step2Paths.length > 0) {
+      collectedPaths.push(...step2Paths)
+    }
+  }
+
+  // ---- 第 3 步（双桥跨蛋群：S → B1 → B2 → T） ----
+  const hasShorterResult =
+    (!multiStepOnly && step1Paths.length > 0) || step2Paths.length > 0
+  const shouldSearchStep3 = maxDepth >= 3 && (!hasShorterResult || !shortestOnly)
+
+  const step3Paths: MultiStepEggChainPath[] = []
+  if (shouldSearchStep3 && tailBridges.length > 0) {
+    const step3SeenKey = new Set<string>()
+    for (const b2 of tailBridges) {
+      const knownGroupsBeforeB2 = new Set<string>([...targetValidGroups, ...b2.newGroups])
+      for (const g2 of b2.newGroups) {
+        for (const b1Pid of bridgesByGroup.get(g2) ?? []) {
+          if (b1Pid === b2.pid || b1Pid === targetPokemonId) continue
+          if (directSourceSet.has(b1Pid)) continue
+          const b1Groups = getValidGroups(b1Pid)
+          // B1 必须进一步开拓出 T 与 B2 均未覆盖的新蛋群，彻底杜绝环路和同群绕远
+          const b1NewGroups = b1Groups.filter((bg) => !knownGroupsBeforeB2.has(bg))
+          if (b1NewGroups.length === 0) continue
+
+          for (const g1 of b1NewGroups) {
+            for (const sid of sourcesByGroup.get(g1) ?? []) {
+              if (sid === b1Pid || sid === b2.pid || sid === targetPokemonId) continue
+              if (directStep1Sources.has(sid) || step2ReachableSources.has(sid)) continue
+              const pathKey = `${sid}>${b1Pid}>${b2.pid}>${targetPokemonId}`
+              if (step3SeenKey.has(pathKey)) continue
+              step3SeenKey.add(pathKey)
+              step3Paths.push(
+                buildChainPath(
+                  [sid, b1Pid, b2.pid, targetPokemonId],
+                  [g1, g2, b2.groupToTarget],
+                ),
+              )
+            }
+          }
+        }
+      }
+    }
+    if (step3Paths.length > 0) {
+      collectedPaths.push(...step3Paths)
+    }
+  }
+
+  // 排序与多样性精选：优先最短步数与最优便捷度，并平衡不同中间桥梁
+  collectedPaths.sort((a, b) => a.score - b.score)
+
+  const selected: MultiStepEggChainPath[] = []
+  const overflow: MultiStepEggChainPath[] = []
+  const bridgeSkeletonCount = new Map<string, number>()
+
+  for (const path of collectedPaths) {
+    if (selected.length >= maxPaths) break
+    const skeleton =
+      path.steps === 1
+        ? `direct:${path.eggGroupTrail[0]}`
+        : path.nodes
+            .slice(1, -1)
+            .map((n) => n.pid)
+            .join('>')
+    const capPerSkeleton = path.steps === 1 ? maxPaths : 2
+    const used = bridgeSkeletonCount.get(skeleton) ?? 0
+    if (used < capPerSkeleton) {
+      selected.push(path)
+      bridgeSkeletonCount.set(skeleton, used + 1)
+    } else {
+      overflow.push(path)
+    }
+  }
+
+  for (const extra of overflow) {
+    if (selected.length >= maxPaths) break
+    selected.push(extra)
+  }
+
+  const minStepsFound: 1 | 2 | 3 | null =
+    selected.length > 0
+      ? (Math.min(...selected.map((p) => p.steps)) as 1 | 2 | 3)
+      : null
+
+  return {
+    targetPid: targetPokemonId,
+    targetNameZh: target.nameZh,
+    moveId,
+    moveName: resolvedMoveName,
+    gen,
+    targetEggGroups,
+    canBreedEggMove: true,
+    minStepsFound,
+    directParentCount,
+    picnicMirrorHerbEligible,
+    paths: selected,
   }
 }

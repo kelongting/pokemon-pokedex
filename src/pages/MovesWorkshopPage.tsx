@@ -227,16 +227,16 @@ export function MovesWorkshopPage({ items }: MovesWorkshopPageProps) {
             <Link to="/">返回图鉴</Link>
           </GlassButton>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-lg font-bold tracking-tight sm:text-xl">招式工坊</h1>
               {movesList.length > 0 && (
                 <span className="lg-num rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
-                  收录 {movesList.length} 招
+                  全世代 {movesList.length} 招（独立招式）
                 </span>
               )}
             </div>
             <p className="text-xs text-[var(--dex-text-muted)]">
-              检索全量招式百科，或按多招式组合反查习得宝可梦与孵蛋遗传亲本
+              按独立招式检索全世代 {movesList.length > 0 ? movesList.length : 935} 招（属性、威力、机制与习得），或按多招式组合反查宝可梦与遗传亲本
             </p>
           </div>
         </div>

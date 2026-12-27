@@ -1,0 +1,1816 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import {
+  ArrowLeft,
+  Backpack,
+  BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Disc3,
+  Flame,
+  LayoutGrid,
+  Leaf,
+  List,
+  Package,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Swords,
+  Trophy,
+  X,
+} from 'lucide-react'
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from '@/components/liquid-glass'
+import { GlassSelect, type GlassSelectOption } from '@/components/liquid-glass/glass-select'
+import {
+  ItemDetailDialog,
+  useHasItemDialogProvider,
+  useItemDialog,
+} from '@/components/ItemDetailDialog'
+import { ItemIcon } from '@/components/ItemIcon'
+import { ItemListPreview } from '@/components/items/ItemListPreview'
+import { useMoveDialog } from '@/components/MoveDetailDialog'
+import { QuickPageScrubber } from '@/components/QuickPageScrubber'
+import { TypeBadge } from '@/components/TypeBadge'
+import { loadMovesList } from '@/lib/dataLoader'
+import { useGameContext } from '@/lib/gameContext'
+import {
+  formatItemPageRangeLabel,
+  ITEMS_GRID_PAGE_SIZE,
+  ITEMS_LIST_PAGE_SIZE,
+  readStoredItemsViewMode,
+  writeStoredItemsViewMode,
+  type ItemSortKey,
+  type ItemsViewMode,
+} from '@/lib/itemListHelpers'
+import {
+  findMoveForTm,
+  getTmGameGroupForVersion,
+  ITEM_CATEGORY_LABELS,
+  ITEM_CATEGORY_ORDER,
+  ITEM_CATEGORY_VISUALS,
+  loadItemsDataset,
+  loadTmCatalogDataset,
+  matchesTmGameVersion,
+  scoreItemSearch,
+  scoreTmSearch,
+  type ItemCategory,
+  type ItemEntry,
+  type ItemsDataset,
+  type TmCatalogDataset,
+  type TmCatalogEntry,
+  type TmKind,
+} from '@/lib/itemsLoader'
+import { getCategoryStyle, getGenLabel, getGenRegion } from '@/lib/typeColors'
+import type { MoveEntryDict } from '@/types/pokemon'
+
+type ItemsPageTab = 'items' | 'tm'
+type ItemCategoryFilter = 'all' | ItemCategory
+type ItemFeatureFilter = 'all' | 'wild' | 'boss' | 'berry' | 'evolution'
+type TmKindFilter = 'all' | TmKind
+
+interface ItemsPageUrlState {
+  tab: ItemsPageTab
+  view: ItemsViewMode
+  hasExplicitView: boolean
+  q: string
+  cat: ItemCategoryFilter
+  feature: ItemFeatureFilter
+  gen: string
+  group: string
+  kind: TmKindFilter
+  tmId: string
+  sort: ItemSortKey
+  page: number
+}
+
+const TM_PAGE_SIZE = 50
+
+const VALID_CATEGORIES = new Set<string>(['all', ...ITEM_CATEGORY_ORDER])
+const VALID_FEATURES = new Set<string>(['all', 'wild', 'boss', 'berry', 'evolution'])
+const VALID_SORTS = new Set<string>([
+  'default',
+  'wild-desc',
+  'boss-desc',
+  'fling-desc',
+  'gen-asc',
+  'gen-desc',
+])
+const VALID_TM_KINDS = new Set<string>(['all', 'TM', 'TR', 'HM'])
+
+const ITEM_SORT_OPTIONS: GlassSelectOption[] = [
+  { value: 'default', label: '分类默认排序' },
+  { value: 'boss-desc', label: 'Boss 常用频次最高' },
+  { value: 'wild-desc', label: '野生携带记录最多' },
+  { value: 'fling-desc', label: '投掷威力最高' },
+  { value: 'gen-asc', label: '初登场世代从早到新' },
+  { value: 'gen-desc', label: '初登场世代从新到早' },
+]
+
+interface FeatureFilterMeta {
+  value: ItemFeatureFilter
+  label: string
+  title: string
+  icon?: ReactNode
+}
+
+const ITEM_FEATURE_OPTIONS: FeatureFilterMeta[] = [
+  { value: 'all', label: '全部', title: '显示当前分类下所有道具' },
+  {
+    value: 'wild',
+    label: '野生可刷',
+    title: '野生宝可梦有概率携带、可通过小偷/渴望/复眼刷取的道具',
+    icon: <Backpack className="size-3.5" />,
+  },
+  {
+    value: 'boss',
+    label: 'Boss 常用',
+    title: '历代道馆馆主、四天王与冠军等重要 Boss 携带的实战道具',
+    icon: <Trophy className="size-3.5" />,
+  },
+  {
+    value: 'berry',
+    label: '树果详解',
+    title: '含口味、成熟时长、产量、自然之恩与半血混乱预警参数的树果',
+    icon: <Leaf className="size-3.5" />,
+  },
+  {
+    value: 'evolution',
+    label: '进化相关',
+    title: '进化石、通信/携带进化道具、超级石与 Z 纯晶',
+    icon: <Sparkles className="size-3.5" />,
+  },
+]
+
+const TM_KIND_BADGE_CLASS: Readonly<Record<TmKind, string>> = {
+  TM: 'border-sky-300/85 bg-sky-50 text-sky-800 dark:border-sky-500/40 dark:bg-sky-500/18 dark:text-sky-200',
+  TR: 'border-violet-300/85 bg-violet-50 text-violet-800 dark:border-violet-500/40 dark:bg-violet-500/18 dark:text-violet-200',
+  HM: 'border-amber-300/85 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/18 dark:text-amber-200',
+}
+
+function parseUrlState(params: URLSearchParams): ItemsPageUrlState {
+  const rawTab = (params.get('tab') ?? '').trim().toLowerCase()
+  const tab: ItemsPageTab = rawTab === 'tm' ? 'tm' : 'items'
+
+  const rawView = (params.get('view') ?? '').trim().toLowerCase()
+  const hasExplicitView = rawView === 'grid' || rawView === 'list'
+  const view: ItemsViewMode = hasExplicitView
+    ? (rawView as ItemsViewMode)
+    : readStoredItemsViewMode()
+
+  const q = params.get('q') ?? ''
+
+  const rawCat = (params.get('cat') ?? '').trim().toLowerCase()
+  const cat: ItemCategoryFilter = VALID_CATEGORIES.has(rawCat)
+    ? (rawCat as ItemCategoryFilter)
+    : 'all'
+
+  const rawFeature = (params.get('feature') ?? '').trim().toLowerCase()
+  const feature: ItemFeatureFilter = VALID_FEATURES.has(rawFeature)
+    ? (rawFeature as ItemFeatureFilter)
+    : 'all'
+
+  const rawGen = (params.get('gen') ?? '').trim()
+  const genNum = Number.parseInt(rawGen, 10)
+  const gen = Number.isFinite(genNum) && genNum >= 1 && genNum <= 9 && String(genNum) === rawGen
+    ? rawGen
+    : 'all'
+
+  const group = (params.get('group') ?? '').trim() || 'all'
+
+  const rawKind = (params.get('kind') ?? '').trim().toUpperCase()
+  const kind: TmKindFilter = VALID_TM_KINDS.has(rawKind) ? (rawKind as TmKindFilter) : 'all'
+
+  const tmId = (params.get('tmId') ?? '').trim()
+
+  const rawSort = (params.get('sort') ?? '').trim().toLowerCase()
+  const sort: ItemSortKey = VALID_SORTS.has(rawSort) ? (rawSort as ItemSortKey) : 'default'
+
+  const rawPage = Number.parseInt(params.get('page') ?? '', 10)
+  const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1
+
+  return { tab, view, hasExplicitView, q, cat, feature, gen, group, kind, tmId, sort, page }
+}
+
+function buildUrlParams(state: Omit<ItemsPageUrlState, 'hasExplicitView'>): URLSearchParams {
+  const params = new URLSearchParams()
+  if (state.tab !== 'items') params.set('tab', state.tab)
+  const trimmedQ = state.q.trim()
+  if (trimmedQ) params.set('q', trimmedQ)
+  if (state.gen !== 'all') params.set('gen', state.gen)
+
+  if (state.tab === 'items') {
+    if (state.view === 'list') params.set('view', 'list')
+    if (state.cat !== 'all') params.set('cat', state.cat)
+    if (state.feature !== 'all') params.set('feature', state.feature)
+    if (state.sort !== 'default') params.set('sort', state.sort)
+  } else {
+    if (state.group !== 'all') params.set('group', state.group)
+    if (state.kind !== 'all') params.set('kind', state.kind)
+    if (state.tmId) params.set('tmId', state.tmId)
+  }
+
+  if (state.page > 1) params.set('page', String(state.page))
+  return params
+}
+
+function formatMoveMetric(raw: string | undefined): string {
+  const cleaned = (raw ?? '').trim()
+  if (!cleaned || cleaned === '-' || cleaned === '—' || cleaned === '变化') return '—'
+  return cleaned
+}
+
+function countUniqueTmMoves(entries: readonly TmCatalogEntry[]): number {
+  if (entries.length === 0) return 0
+  const seen = new Set<string>()
+  for (const entry of entries) {
+    if (entry.moveId > 0) {
+      seen.add(`id:${entry.moveId}`)
+    } else if (entry.moveNameZh) {
+      seen.add(`name:${entry.moveNameZh}`)
+    }
+  }
+  return seen.size
+}
+
+function matchesItemFeature(item: ItemEntry, feature: ItemFeatureFilter): boolean {
+  switch (feature) {
+    case 'wild':
+      return Boolean(item.wildHolders && item.wildHolders.length > 0)
+    case 'boss':
+      return Boolean(item.usedByBossCount && item.usedByBossCount > 0)
+    case 'berry':
+      return item.category === 'berry' || Boolean(item.berryInfo)
+    case 'evolution':
+      return item.category === 'evolution'
+    default:
+      return true
+  }
+}
+
+export function ItemsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const { openItem } = useItemDialog()
+  const hasItemProvider = useHasItemDialogProvider()
+  const { openMove } = useMoveDialog()
+  const { versionInfo: currentGameVersion } = useGameContext()
+
+  const initial = useMemo(() => parseUrlState(searchParams), [])
+  const [tab, setTab] = useState<ItemsPageTab>(initial.tab)
+  const [viewMode, setViewMode] = useState<ItemsViewMode>(initial.view)
+  const [listShowAll, setListShowAll] = useState<boolean>(false)
+  const [query, setQuery] = useState<string>(initial.q)
+  const [catFilter, setCatFilter] = useState<ItemCategoryFilter>(initial.cat)
+  const [featureFilter, setFeatureFilter] = useState<ItemFeatureFilter>(initial.feature)
+  const [genFilter, setGenFilter] = useState<string>(initial.gen)
+  const [groupFilter, setGroupFilter] = useState<string>(initial.group)
+  const [tmKindFilter, setTmKindFilter] = useState<TmKindFilter>(initial.kind)
+  const [highlightedTmId, setHighlightedTmId] = useState<string>(initial.tmId)
+  const [highlightScrollNonce, setHighlightScrollNonce] = useState<number>(initial.tmId ? 1 : 0)
+  const [sortBy, setSortBy] = useState<ItemSortKey>(initial.sort)
+  const [page, setPage] = useState<number>(initial.page)
+  const [pagePickerOpen, setPagePickerOpen] = useState(false)
+
+  // 外层未挂载全局 Provider 时的局部兜底弹窗状态
+  const [fallbackDialogOpen, setFallbackDialogOpen] = useState(false)
+  const [fallbackItemQuery, setFallbackItemQuery] = useState<string | null>(null)
+
+  const [itemsDataset, setItemsDataset] = useState<ItemsDataset | null>(null)
+  const [tmDataset, setTmDataset] = useState<TmCatalogDataset | null>(null)
+  const [movesList, setMovesList] = useState<MoveEntryDict[] | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const lastSearchRef = useRef<string>(searchParams.toString())
+  const skipNextUrlWriteRef = useRef<boolean>(false)
+  const pagePickerRef = useRef<HTMLElement>(null)
+  const highlightedRowRef = useRef<HTMLTableRowElement | null>(null)
+  const locatedHighlightKeyRef = useRef<string>('')
+  const scrolledHighlightKeyRef = useRef<string>('')
+
+  const currentTmGroupRef = useMemo(
+    () => getTmGameGroupForVersion(currentGameVersion),
+    [currentGameVersion],
+  )
+
+  const loadData = useCallback(async (force = false) => {
+    setLoading(true)
+    setError(null)
+    try {
+      const [itemsData, tmData] = await Promise.all([
+        loadItemsDataset(force),
+        loadTmCatalogDataset(force),
+      ])
+      setItemsDataset(itemsData)
+      setTmDataset(tmData)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '道具与招式机百科数据加载失败，请重试。')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadData(false)
+  }, [loadData])
+
+  // Tab 2 懒加载招式百科数据，用于渲染「招式参数」合并列（不阻塞首屏）
+  useEffect(() => {
+    if (tab !== 'tm' || movesList !== null) return
+    let cancelled = false
+    loadMovesList()
+      .then((list) => {
+        if (!cancelled) setMovesList(list)
+      })
+      .catch(() => {
+        // 招式参数为增强展示，静默降级为占位符，不阻断招式机总库正常浏览
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [tab, movesList])
+
+  // 响应外部 URL 变更（如从招式详情弹窗点击单条招式机直达 /items?tab=tm&gen=9&group=...&q=TM149&tmId=...）
+  useEffect(() => {
+    const currentStr = searchParams.toString()
+    if (currentStr === lastSearchRef.current) return
+    lastSearchRef.current = currentStr
+    skipNextUrlWriteRef.current = true
+    const parsed = parseUrlState(searchParams)
+    setTab(parsed.tab)
+    if (parsed.hasExplicitView) {
+      setViewMode(parsed.view)
+      writeStoredItemsViewMode(parsed.view)
+    }
+    setQuery(parsed.q)
+    setCatFilter(parsed.cat)
+    setFeatureFilter(parsed.feature)
+    setGenFilter(parsed.gen)
+    setGroupFilter(parsed.group)
+    setTmKindFilter(parsed.kind)
+    setHighlightedTmId(parsed.tmId)
+    if (parsed.tmId) {
+      setHighlightScrollNonce((prev) => prev + 1)
+    }
+    setSortBy(parsed.sort)
+    setPage(parsed.page)
+    setPagePickerOpen(false)
+  }, [searchParams])
+
+  // 本地筛选状态双向同步回 URL
+  useEffect(() => {
+    if (skipNextUrlWriteRef.current) {
+      skipNextUrlWriteRef.current = false
+      return
+    }
+    const nextParams = buildUrlParams({
+      tab,
+      view: viewMode,
+      q: query,
+      cat: catFilter,
+      feature: featureFilter,
+      gen: genFilter,
+      group: groupFilter,
+      kind: tmKindFilter,
+      tmId: tab === 'tm' ? highlightedTmId : '',
+      sort: sortBy,
+      page,
+    })
+    const nextStr = nextParams.toString()
+    if (nextStr !== searchParams.toString()) {
+      lastSearchRef.current = nextStr
+      setSearchParams(nextParams, { replace: true })
+    }
+  }, [
+    tab,
+    viewMode,
+    query,
+    catFilter,
+    featureFilter,
+    genFilter,
+    groupFilter,
+    tmKindFilter,
+    highlightedTmId,
+    sortBy,
+    page,
+    searchParams,
+    setSearchParams,
+  ])
+
+  useEffect(() => {
+    if (!highlightedTmId) {
+      locatedHighlightKeyRef.current = ''
+      scrolledHighlightKeyRef.current = ''
+    }
+  }, [highlightedTmId])
+
+  // 分页弹层外部点击或 Esc 关闭
+  useEffect(() => {
+    if (!pagePickerOpen) return
+    const handlePointerDown = (e: MouseEvent) => {
+      if (pagePickerRef.current && !pagePickerRef.current.contains(e.target as Node)) {
+        setPagePickerOpen(false)
+      }
+    }
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPagePickerOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [pagePickerOpen])
+
+  const handleOpenItemDetail = useCallback(
+    (nameOrId: string) => {
+      if (hasItemProvider) {
+        openItem(nameOrId)
+      } else {
+        setFallbackItemQuery(nameOrId)
+        setFallbackDialogOpen(true)
+      }
+    },
+    [hasItemProvider, openItem],
+  )
+
+  const clearTmHighlight = useCallback(() => {
+    setHighlightedTmId('')
+  }, [])
+
+  const handleTabChange = useCallback((nextTab: ItemsPageTab) => {
+    setTab(nextTab)
+    setPage(1)
+    setPagePickerOpen(false)
+    if (nextTab !== 'tm') {
+      setHighlightedTmId('')
+    }
+  }, [])
+
+  const handleViewModeChange = useCallback((nextMode: ItemsViewMode) => {
+    setViewMode(nextMode)
+    writeStoredItemsViewMode(nextMode)
+    setPage(1)
+    setPagePickerOpen(false)
+  }, [])
+
+  const handleListSortChange = useCallback((nextSort: ItemSortKey) => {
+    setSortBy(nextSort)
+    setPage(1)
+  }, [])
+
+  const handleSelectCategoryQuick = useCallback((nextCat: ItemCategory) => {
+    setCatFilter(nextCat)
+    setPage(1)
+  }, [])
+
+  // ---------------- 世代选项（按口径拆分：道具初登场世代 vs 招式机作品版本世代） ----------------
+  const itemGenOptions = useMemo<GlassSelectOption[]>(() => {
+    const list: GlassSelectOption[] = [{ value: 'all', label: '初登场：全部世代' }]
+    for (let g = 1; g <= 9; g += 1) {
+      const region = getGenRegion(g)
+      list.push({
+        value: String(g),
+        label: region ? `初登场 · ${getGenLabel(g)}（${region}）` : `初登场 · ${getGenLabel(g)}`,
+      })
+    }
+    return list
+  }, [])
+
+  const tmGenOptions = useMemo<GlassSelectOption[]>(() => {
+    const list: GlassSelectOption[] = [{ value: 'all', label: '版本世代：全部' }]
+    for (let g = 1; g <= 9; g += 1) {
+      const region = getGenRegion(g)
+      list.push({
+        value: String(g),
+        label: region ? `版本 · ${getGenLabel(g)}（${region}）` : `版本 · ${getGenLabel(g)}`,
+      })
+    }
+    return list
+  }, [])
+
+  // ---------------- Tab 1：道具与树果筛选 ----------------
+  const allItems = itemsDataset?.items ?? []
+
+  // 先按搜索词 + 世代筛选，再计算分类与特征计数
+  const itemsBaseMatched = useMemo(() => {
+    const q = query.trim()
+    const out: Array<{ item: ItemEntry; score: number }> = []
+    for (const item of allItems) {
+      if (genFilter !== 'all' && String(item.gen ?? '') !== genFilter) continue
+      const score = q ? scoreItemSearch(item, q) : 1
+      if (score > 0) out.push({ item, score })
+    }
+    return out
+  }, [allItems, genFilter, query])
+
+  const categoryCounts = useMemo<Record<ItemCategoryFilter, number>>(() => {
+    const counts: Record<ItemCategoryFilter, number> = {
+      all: 0,
+      pokeball: 0,
+      berry: 0,
+      battle: 0,
+      evolution: 0,
+      breeding: 0,
+      vitamin: 0,
+      medicine: 0,
+      treasure: 0,
+      other: 0,
+    }
+    for (const { item } of itemsBaseMatched) {
+      if (!matchesItemFeature(item, featureFilter)) continue
+      counts.all += 1
+      counts[item.category] = (counts[item.category] ?? 0) + 1
+    }
+    return counts
+  }, [itemsBaseMatched, featureFilter])
+
+  const featureCounts = useMemo<Record<ItemFeatureFilter, number>>(() => {
+    let all = 0
+    let wild = 0
+    let boss = 0
+    let berry = 0
+    let evolution = 0
+    for (const { item } of itemsBaseMatched) {
+      if (catFilter !== 'all' && item.category !== catFilter) continue
+      all += 1
+      if (item.wildHolders && item.wildHolders.length > 0) wild += 1
+      if (item.usedByBossCount && item.usedByBossCount > 0) boss += 1
+      if (item.category === 'berry' || Boolean(item.berryInfo)) berry += 1
+      if (item.category === 'evolution') evolution += 1
+    }
+    return { all, wild, boss, berry, evolution }
+  }, [itemsBaseMatched, catFilter])
+
+  const categoryRank = useMemo(
+    () => new Map<ItemCategory, number>(ITEM_CATEGORY_ORDER.map((c, idx) => [c, idx])),
+    [],
+  )
+
+  const filteredItems = useMemo(() => {
+    const hasQuery = query.trim().length > 0
+    const list = itemsBaseMatched.filter(
+      ({ item }) =>
+        (catFilter === 'all' || item.category === catFilter) &&
+        matchesItemFeature(item, featureFilter),
+    )
+
+    list.sort((a, b) => {
+      if (hasQuery && sortBy === 'default' && b.score !== a.score) {
+        return b.score - a.score
+      }
+      const ia = a.item
+      const ib = b.item
+      switch (sortBy) {
+        case 'boss-desc': {
+          const diff = (ib.usedByBossCount ?? 0) - (ia.usedByBossCount ?? 0)
+          if (diff !== 0) return diff
+          return ia.nameZh.localeCompare(ib.nameZh, 'zh-Hans-CN')
+        }
+        case 'wild-desc': {
+          const diff = (ib.wildHolders?.length ?? 0) - (ia.wildHolders?.length ?? 0)
+          if (diff !== 0) return diff
+          return ia.nameZh.localeCompare(ib.nameZh, 'zh-Hans-CN')
+        }
+        case 'fling-desc': {
+          const diff = (ib.flingPower ?? -1) - (ia.flingPower ?? -1)
+          if (diff !== 0) return diff
+          return ia.nameZh.localeCompare(ib.nameZh, 'zh-Hans-CN')
+        }
+        case 'gen-asc': {
+          const diff = (ia.gen ?? 99) - (ib.gen ?? 99)
+          if (diff !== 0) return diff
+          return ia.nameZh.localeCompare(ib.nameZh, 'zh-Hans-CN')
+        }
+        case 'gen-desc': {
+          const diff = (ib.gen ?? 0) - (ia.gen ?? 0)
+          if (diff !== 0) return diff
+          return ia.nameZh.localeCompare(ib.nameZh, 'zh-Hans-CN')
+        }
+        case 'default':
+        default: {
+          const rankDiff =
+            (categoryRank.get(ia.category) ?? 99) - (categoryRank.get(ib.category) ?? 99)
+          if (rankDiff !== 0) return rankDiff
+          const bossDiff = (ib.usedByBossCount ?? 0) - (ia.usedByBossCount ?? 0)
+          if (bossDiff !== 0) return bossDiff
+          return ia.nameZh.localeCompare(ib.nameZh, 'zh-Hans-CN')
+        }
+      }
+    })
+
+    return list.map((row) => row.item)
+  }, [itemsBaseMatched, catFilter, featureFilter, sortBy, query, categoryRank])
+
+  // ---------------- Tab 2：全世代招式机筛选 ----------------
+  const allTmEntries = tmDataset?.entries ?? []
+  const allTmGroups = tmDataset?.generations ?? []
+
+  const visibleTmGroups = useMemo(() => {
+    if (genFilter === 'all') return allTmGroups
+    const gNum = Number.parseInt(genFilter, 10)
+    return allTmGroups.filter((g) => g.gen === gNum)
+  }, [allTmGroups, genFilter])
+
+  // 当切换世代导致当前 groupFilter 不在该世代中时，视觉与筛选自动降级为 'all'
+  const effectiveGroupFilter = useMemo(() => {
+    if (groupFilter === 'all') return 'all'
+    return visibleTmGroups.some((g) => g.gameGroup === groupFilter) ? groupFilter : 'all'
+  }, [groupFilter, visibleTmGroups])
+
+  const tmBaseMatched = useMemo(() => {
+    const q = query.trim()
+    const out: Array<{ entry: TmCatalogEntry; score: number }> = []
+    for (const entry of allTmEntries) {
+      if (genFilter !== 'all' && String(entry.gen) !== genFilter) continue
+      if (effectiveGroupFilter !== 'all' && entry.gameGroup !== effectiveGroupFilter) continue
+      const score = q ? scoreTmSearch(entry, q) : 1
+      if (score > 0) out.push({ entry, score })
+    }
+    return out
+  }, [allTmEntries, genFilter, effectiveGroupFilter, query])
+
+  const tmKindCounts = useMemo<Record<TmKindFilter, number>>(() => {
+    let tm = 0
+    let tr = 0
+    let hm = 0
+    for (const { entry } of tmBaseMatched) {
+      if (entry.kind === 'TM') tm += 1
+      else if (entry.kind === 'TR') tr += 1
+      else if (entry.kind === 'HM') hm += 1
+    }
+    return { all: tmBaseMatched.length, TM: tm, TR: tr, HM: hm }
+  }, [tmBaseMatched])
+
+  const filteredTmEntries = useMemo(() => {
+    const hasQuery = query.trim().length > 0
+    const list =
+      tmKindFilter === 'all'
+        ? [...tmBaseMatched]
+        : tmBaseMatched.filter(({ entry }) => entry.kind === tmKindFilter)
+
+    const kindRank: Record<TmKind, number> = { TM: 0, TR: 1, HM: 2 }
+    list.sort((a, b) => {
+      if (hasQuery && b.score !== a.score) return b.score - a.score
+      const ea = a.entry
+      const eb = b.entry
+      if (eb.gen !== ea.gen) return eb.gen - ea.gen
+      if (ea.gameGroup !== eb.gameGroup) return ea.gameGroup.localeCompare(eb.gameGroup, 'zh-Hans-CN')
+      if (kindRank[ea.kind] !== kindRank[eb.kind]) return kindRank[ea.kind] - kindRank[eb.kind]
+      if (ea.number !== eb.number) return ea.number - eb.number
+      return ea.code.localeCompare(eb.code)
+    })
+
+    return list.map((row) => row.entry)
+  }, [tmBaseMatched, tmKindFilter, query])
+
+  const totalUniqueMoveCount = useMemo(() => countUniqueTmMoves(allTmEntries), [allTmEntries])
+  const uniqueMoveCount = useMemo(
+    () => countUniqueTmMoves(filteredTmEntries),
+    [filteredTmEntries],
+  )
+
+  const isViewingCurrentGameGroup = Boolean(
+    currentTmGroupRef &&
+      genFilter === String(currentTmGroupRef.gen) &&
+      effectiveGroupFilter === currentTmGroupRef.gameGroup,
+  )
+
+  // ---------------- 统一分页计算 ----------------
+  const activeTotalCount = tab === 'items' ? filteredItems.length : filteredTmEntries.length
+  const effectiveItemsPageSize =
+    viewMode === 'list'
+      ? listShowAll
+        ? Math.max(1, filteredItems.length)
+        : ITEMS_LIST_PAGE_SIZE
+      : ITEMS_GRID_PAGE_SIZE
+  const pageSize = tab === 'items' ? effectiveItemsPageSize : TM_PAGE_SIZE
+  const totalPages = Math.max(1, Math.ceil(activeTotalCount / pageSize))
+  const safePage = Math.min(Math.max(1, page), totalPages)
+  const listOffsetIndex =
+    tab === 'items' && viewMode === 'list' && !listShowAll ? (safePage - 1) * pageSize : 0
+
+  const pagedItems = useMemo(() => {
+    if (tab !== 'items') return []
+    if (viewMode === 'list' && listShowAll) return filteredItems
+    const start = (safePage - 1) * effectiveItemsPageSize
+    return filteredItems.slice(start, start + effectiveItemsPageSize)
+  }, [tab, filteredItems, viewMode, listShowAll, safePage, effectiveItemsPageSize])
+
+  const getItemsPageRangeLabel = useCallback(
+    (targetPage: number) =>
+      formatItemPageRangeLabel(filteredItems, targetPage, effectiveItemsPageSize),
+    [filteredItems, effectiveItemsPageSize],
+  )
+
+  const pagedTms = useMemo(() => {
+    if (tab !== 'tm') return []
+    const start = (safePage - 1) * TM_PAGE_SIZE
+    return filteredTmEntries.slice(start, start + TM_PAGE_SIZE)
+  }, [tab, filteredTmEntries, safePage])
+
+  // 命中 URL tmId 时自动定位到所在页码（不干扰用户后续主动翻页）
+  useEffect(() => {
+    if (tab !== 'tm' || !highlightedTmId || loading || filteredTmEntries.length === 0) return
+    const locateKey = `${highlightedTmId}:${highlightScrollNonce}`
+    if (locatedHighlightKeyRef.current === locateKey) return
+    const targetIdx = filteredTmEntries.findIndex((entry) => entry.id === highlightedTmId)
+    locatedHighlightKeyRef.current = locateKey
+    if (targetIdx < 0) return
+    const targetPage = Math.floor(targetIdx / TM_PAGE_SIZE) + 1
+    if (page !== targetPage) {
+      setPage(targetPage)
+    }
+  }, [tab, highlightedTmId, highlightScrollNonce, loading, filteredTmEntries, page])
+
+  // 高亮行在当前页渲染就绪后平滑滚入视口中央
+  useEffect(() => {
+    if (tab !== 'tm' || !highlightedTmId || loading) return
+    const scrollKey = `${highlightedTmId}:${highlightScrollNonce}`
+    if (scrolledHighlightKeyRef.current === scrollKey) return
+    if (!pagedTms.some((entry) => entry.id === highlightedTmId)) return
+    const rowEl = highlightedRowRef.current
+    if (!rowEl) return
+    scrolledHighlightKeyRef.current = scrollKey
+    if (typeof rowEl.scrollIntoView === 'function') {
+      rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [tab, highlightedTmId, highlightScrollNonce, loading, pagedTms])
+
+  const hasActiveFilters =
+    tab === 'items'
+      ? Boolean(
+          query.trim() ||
+            catFilter !== 'all' ||
+            featureFilter !== 'all' ||
+            genFilter !== 'all' ||
+            sortBy !== 'default',
+        )
+      : Boolean(
+          query.trim() ||
+            genFilter !== 'all' ||
+            effectiveGroupFilter !== 'all' ||
+            tmKindFilter !== 'all',
+        )
+
+  const handleResetFilters = useCallback(() => {
+    setQuery('')
+    setGenFilter('all')
+    if (tab === 'items') {
+      setCatFilter('all')
+      setFeatureFilter('all')
+      setSortBy('default')
+    } else {
+      setGroupFilter('all')
+      setTmKindFilter('all')
+      setHighlightedTmId('')
+    }
+    setPage(1)
+    setPagePickerOpen(false)
+  }, [tab])
+
+  const handlePageChange = useCallback((nextPage: number) => {
+    setPage(nextPage)
+    setPagePickerOpen(false)
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }, [])
+
+  const handleScrubberPageChange = useCallback((nextPage: number) => {
+    setPage(nextPage)
+    setPagePickerOpen(false)
+  }, [])
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* 顶部紧凑概览头 + 双视图 GlassTabs */}
+      <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md">
+        <div className="flex items-center gap-3">
+          <GlassButton asChild size="lg" icon={<ArrowLeft />} iconPosition="start">
+            <Link to="/">返回图鉴</Link>
+          </GlassButton>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="inline-flex items-center gap-1.5 text-lg font-bold tracking-tight sm:text-xl">
+                <Package className="size-5 text-sky-600 dark:text-sky-400" />
+                <span>道具与招式机百科</span>
+              </h1>
+              {itemsDataset && tmDataset && (
+                <span className="lg-num rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+                  {itemsDataset.itemCount.toLocaleString('en-US')} 道具 ·{' '}
+                  {tmDataset.entryCount.toLocaleString('en-US')} 条历代招式机
+                </span>
+              )}
+              {!loading && !error && (
+                <span className="lg-num rounded-full border border-sky-300/80 bg-sky-50 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200">
+                  当前命中 {activeTotalCount.toLocaleString('en-US')}{' '}
+                  {tab === 'items' ? '项' : '条'}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
+              {tab === 'items'
+                ? '全世代精灵球、树果口味与混乱预警、野生可刷与 Boss 常用道具速查'
+                : '按历代作品整理的 TM 招式学习器 / TR 招式记录 / HM 秘传学习器编号与获取地点速查'}
+            </p>
+          </div>
+        </div>
+
+        <GlassTabs<ItemsPageTab>
+          aria-label="道具与招式机视图切换"
+          value={tab}
+          onValueChange={handleTabChange}
+          size="lg"
+          className="max-w-full [&_[role=radio]]:!gap-1.5 [&_[role=radio]]:!px-3 [&_[role=radio]]:!text-xs sm:[&_[role=radio]]:!gap-2 sm:[&_[role=radio]]:!px-4 sm:[&_[role=radio]]:!text-sm"
+          options={[
+            {
+              value: 'items',
+              label: (
+                <>
+                  <span>道具与树果</span>
+                  <span className="hidden sm:inline">
+                    {' '}
+                    ({(itemsDataset?.itemCount ?? 723).toLocaleString('en-US')})
+                  </span>
+                </>
+              ),
+              'aria-label': `道具与树果 (${(itemsDataset?.itemCount ?? 723).toLocaleString('en-US')})`,
+              icon: <BookOpen />,
+            },
+            {
+              value: 'tm',
+              label: (
+                <>
+                  <span>全世代招式机</span>
+                  <span className="hidden sm:inline">
+                    {' '}
+                    ({(tmDataset?.entryCount ?? 1329).toLocaleString('en-US')})
+                  </span>
+                </>
+              ),
+              'aria-label': `全世代招式机 (${(tmDataset?.entryCount ?? 1329).toLocaleString('en-US')})`,
+              icon: <Disc3 />,
+            },
+          ]}
+        />
+      </header>
+
+      {/* 加载中 / 错误 / 双视图内容 */}
+      {loading ? (
+        <section
+          aria-label="正在加载道具与招式机百科"
+          className="flex min-h-72 flex-col items-center justify-center gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/85 p-8 text-center"
+        >
+          <Package className="size-8 animate-pulse text-sky-500/80" />
+          <p className="text-sm font-semibold text-[var(--dex-text)]">
+            正在加载全世代道具、树果与招式机总库…
+          </p>
+          <p className="text-xs text-[var(--dex-text-muted)]">
+            首次加载后自动缓存在内存，后续检索与切换秒开。
+          </p>
+        </section>
+      ) : error ? (
+        <section
+          aria-label="道具与招式机百科加载失败"
+          className="flex min-h-64 flex-col items-center justify-center gap-3 rounded-3xl border border-rose-300/70 bg-rose-50/75 p-8 text-center dark:border-rose-500/40 dark:bg-rose-950/35"
+        >
+          <p className="text-sm font-bold text-rose-900 dark:text-rose-100">{error}</p>
+          <GlassButton icon={<RefreshCw />} onClick={() => void loadData(true)}>
+            重新加载
+          </GlassButton>
+        </section>
+      ) : tab === 'items' ? (
+        <>
+          {/* Tab 1：道具与树果多维筛选面板 */}
+          <section
+            aria-label="道具与树果筛选条件"
+            className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md"
+          >
+            {/* 搜索 + 世代 + 排序 */}
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-2 lg:grid-cols-[minmax(240px,1.5fr)_minmax(235px,1fr)_minmax(195px,1fr)] lg:items-center">
+              <div className="relative md:col-span-2 lg:col-span-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setPage(1)
+                  }}
+                  placeholder="搜中文 / 拼音（如 qspd、shengfan）/ 别名 / 英文 / 树果口味 / 效果"
+                  aria-label="搜索道具与树果百科"
+                  className="h-12 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-9 pl-10 text-sm text-[var(--dex-text)] outline-none placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:placeholder:text-slate-400"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('')
+                      setPage(1)
+                    }}
+                    aria-label="清空道具搜索词"
+                    className="absolute top-1/2 right-3 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] hover:bg-black/10 hover:text-[var(--dex-text)] dark:hover:bg-white/10"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <GlassSelect
+                label="道具初登场世代"
+                options={itemGenOptions}
+                value={genFilter}
+                onValueChange={(val) => {
+                  setGenFilter(val ?? 'all')
+                  setPage(1)
+                }}
+                className="w-full [&>*:first-child]:sr-only"
+              />
+
+              <GlassSelect
+                label="排序方式"
+                options={ITEM_SORT_OPTIONS}
+                value={sortBy}
+                onValueChange={(val) => {
+                  const next = (val as ItemSortKey) || 'default'
+                  setSortBy(VALID_SORTS.has(next) ? next : 'default')
+                  setPage(1)
+                }}
+                className="w-full [&>*:first-child]:sr-only"
+              />
+            </div>
+
+            {/* 9 大分类胶囊（附实时计数） */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="道具分类筛选">
+              <span className="mr-1 text-xs font-medium text-[var(--dex-text-muted)]">分类：</span>
+              <button
+                type="button"
+                aria-pressed={catFilter === 'all'}
+                onClick={() => {
+                  setCatFilter('all')
+                  setPage(1)
+                }}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                  catFilter === 'all'
+                    ? 'border-sky-500 bg-sky-500 text-white shadow-xs'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:border-sky-400/60 hover:text-[var(--dex-text)]'
+                }`}
+              >
+                <span>全部</span>
+                <span
+                  className={`lg-num rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                    catFilter === 'all'
+                      ? 'bg-white/20 text-white'
+                      : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                  }`}
+                >
+                  {categoryCounts.all}
+                </span>
+              </button>
+
+              {ITEM_CATEGORY_ORDER.map((cat) => {
+                const active = catFilter === cat
+                const visual = ITEM_CATEGORY_VISUALS[cat]
+                const count = categoryCounts[cat] ?? 0
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setCatFilter(active ? 'all' : cat)
+                      setPage(1)
+                    }}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                      active
+                        ? visual.activeChipClass
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:border-sky-400/60 hover:text-[var(--dex-text)]'
+                    }`}
+                  >
+                    {!active && <span className={`size-1.5 rounded-full ${visual.dotClass}`} />}
+                    <span>{ITEM_CATEGORY_LABELS[cat]}</span>
+                    <span
+                      className={`lg-num rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                        active
+                          ? 'bg-white/20 text-current'
+                          : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* 快捷特性筛胶囊 */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="快捷特性筛选">
+              <span className="mr-1 text-xs font-medium text-[var(--dex-text-muted)]">快捷筛选：</span>
+              {ITEM_FEATURE_OPTIONS.map((opt) => {
+                const active = featureFilter === opt.value
+                const count = featureCounts[opt.value]
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    title={opt.title}
+                    aria-pressed={active}
+                    onClick={() => {
+                      setFeatureFilter(active && opt.value !== 'all' ? 'all' : opt.value)
+                      setPage(1)
+                    }}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                      active
+                        ? 'border-sky-500 bg-sky-500 text-white shadow-xs'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:border-sky-400/60 hover:text-[var(--dex-text)]'
+                    }`}
+                  >
+                    {opt.icon}
+                    <span>{opt.label}</span>
+                    <span
+                      className={`lg-num rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                        active
+                          ? 'bg-white/20 text-white'
+                          : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* 筛选统计、快速跳页滑块与视图切换栏 */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--dex-border)]/60 pt-2.5 text-xs text-[var(--dex-text-muted)]">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="lg-num">
+                  共筛选出{' '}
+                  <strong className="text-[var(--dex-text)]">{filteredItems.length}</strong> /{' '}
+                  {allItems.length} 项道具
+                  {totalPages > 1
+                    ? ` · 第 ${safePage} / ${totalPages} 页`
+                    : viewMode === 'list' && listShowAll && filteredItems.length > ITEMS_LIST_PAGE_SIZE
+                      ? ' · 已展开全部'
+                      : ''}
+                </span>
+
+                {totalPages > 1 && (
+                  <QuickPageScrubber
+                    page={safePage}
+                    totalPages={totalPages}
+                    getPageRangeLabel={getItemsPageRangeLabel}
+                    rangeTitlePrefix="道具范围"
+                    onPageChange={handleScrubberPageChange}
+                  />
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 py-1 text-xs font-medium text-[var(--dex-text)] transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:hover:bg-white/10"
+                  >
+                    <RotateCcw className="size-3.5" />
+                    重置筛选
+                  </button>
+                )}
+
+                {viewMode === 'list' && filteredItems.length > ITEMS_LIST_PAGE_SIZE && (
+                  <div
+                    role="group"
+                    aria-label="列表显示密度"
+                    className="inline-flex items-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] p-0.5 text-[11px]"
+                  >
+                    <button
+                      type="button"
+                      aria-pressed={!listShowAll}
+                      onClick={() => {
+                        setListShowAll(false)
+                        setPage(1)
+                      }}
+                      className={`cursor-pointer rounded-full px-2.5 py-0.5 font-medium transition-colors ${
+                        !listShowAll
+                          ? 'bg-[var(--dex-panel-bg)] text-[var(--dex-text)] shadow-xs'
+                          : 'text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {ITEMS_LIST_PAGE_SIZE}/页
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={listShowAll}
+                      onClick={() => {
+                        setListShowAll(true)
+                        setPage(1)
+                      }}
+                      className={`lg-num cursor-pointer rounded-full px-2.5 py-0.5 font-medium transition-colors ${
+                        listShowAll
+                          ? 'bg-sky-500 text-white shadow-xs'
+                          : 'text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                      }`}
+                    >
+                      全部 ({filteredItems.length})
+                    </button>
+                  </div>
+                )}
+
+                <GlassTabs<ItemsViewMode>
+                  aria-label="道具视图模式切换"
+                  size="sm"
+                  value={viewMode}
+                  onValueChange={handleViewModeChange}
+                  className="max-w-full [&_[role=radio]]:!gap-1.5 [&_[role=radio]]:!px-2.5 [&_[role=radio]]:!text-xs"
+                  options={[
+                    { value: 'grid', label: '卡片', icon: <LayoutGrid /> },
+                    { value: 'list', label: '列表预览', icon: <List /> },
+                  ]}
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* 道具展示区：卡片画廊 / 双栏列表预览 */}
+          {filteredItems.length === 0 ? (
+            <section
+              aria-label="无匹配道具"
+              className="flex min-h-60 flex-col items-center justify-center gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-6 py-12 text-center backdrop-blur-md"
+            >
+              <Package className="size-8 text-[var(--dex-text-muted)]/60" />
+              <p className="text-sm font-semibold text-[var(--dex-text)]">
+                未找到符合条件的道具或树果
+              </p>
+              <p className="max-w-md text-xs text-[var(--dex-text-muted)]">
+                尝试更换关键词、拼音首字母或放宽分类与快捷筛选条件，也可一键恢复全部 {allItems.length} 项道具。
+              </p>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-sky-300/80 bg-sky-50 px-4 py-1.5 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25"
+              >
+                <RotateCcw className="size-3.5" />
+                清空全部筛选
+              </button>
+            </section>
+          ) : viewMode === 'list' ? (
+            <ItemListPreview
+              items={pagedItems}
+              totalMatchedCount={filteredItems.length}
+              offsetIndex={listOffsetIndex}
+              categoryTotalCounts={categoryCounts}
+              sortBy={sortBy}
+              hasQuery={Boolean(query.trim())}
+              onSortChange={handleListSortChange}
+              onOpenDetailDialog={handleOpenItemDetail}
+              onSelectCategory={handleSelectCategoryQuick}
+            />
+          ) : (
+            <section aria-label="道具与树果卡片网格">
+              <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                {pagedItems.map((item) => {
+                  const visual = ITEM_CATEGORY_VISUALS[item.category]
+                  const subName = [item.nameEn, item.nameJa].filter(Boolean).join(' · ')
+                  const wildCount = item.wildHolders?.length ?? 0
+                  const bossCount = item.usedByBossCount ?? 0
+
+                  return (
+                    <article
+                      key={item.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`查看道具 ${item.nameZh} 详情`}
+                      onClick={() => handleOpenItemDetail(item.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault()
+                          handleOpenItemDetail(item.id)
+                        }
+                      }}
+                      className="group relative flex h-full cursor-pointer flex-col gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 text-left backdrop-blur-md transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-400/75 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:hover:border-sky-400/55"
+                    >
+                      {/* 顶部：分类色标 + 子分类 + 世代 */}
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${visual.badgeClass}`}
+                          >
+                            <span className={`size-1.5 rounded-full ${visual.dotClass}`} />
+                            {ITEM_CATEGORY_LABELS[item.category]}
+                          </span>
+                          {item.subCategory &&
+                            item.subCategory !== ITEM_CATEGORY_LABELS[item.category] && (
+                              <span className="rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[10px] font-medium text-[var(--dex-text-muted)]">
+                                {item.subCategory}
+                              </span>
+                            )}
+                        </div>
+
+                        {item.gen && item.gen > 0 && (
+                          <span className="rounded-full border border-sky-300/80 bg-sky-50 px-2 py-0.5 text-[10.5px] font-medium text-sky-800 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200">
+                            {getGenLabel(item.gen)}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* 道具图标 + 标题与英/日副名 + 别名 */}
+                      <div className="flex items-center gap-3">
+                        <ItemIcon
+                          itemId={item.id}
+                          category={item.category}
+                          size="md"
+                          framed
+                          className="transition-transform duration-200 group-hover:scale-105"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-baseline gap-1.5">
+                            <h2 className="truncate text-base font-bold tracking-tight text-[var(--dex-text)] transition-colors group-hover:text-sky-700 dark:group-hover:text-sky-300">
+                              {item.nameZh}
+                            </h2>
+                            {item.aliases && item.aliases.length > 0 && (
+                              <span className="truncate text-[11px] font-medium text-[var(--dex-text-muted)]">
+                                （又称：{item.aliases.slice(0, 2).join(' / ')}）
+                              </span>
+                            )}
+                          </div>
+                          {subName && (
+                            <p className="mt-0.5 truncate text-xs text-[var(--dex-text-muted)]">
+                              {subName}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* 关键数值徽标条 */}
+                      {(typeof item.flingPower === 'number' ||
+                        wildCount > 0 ||
+                        bossCount > 0 ||
+                        item.berryInfo?.naturalGiftType) && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {typeof item.flingPower === 'number' && (
+                            <span className="lg-num inline-flex items-center gap-1 rounded-full border border-orange-300/80 bg-orange-50 px-2 py-0.5 text-[10.5px] font-semibold text-orange-800 dark:border-orange-500/35 dark:bg-orange-500/15 dark:text-orange-200">
+                              <Flame className="size-3" />
+                              投掷 {item.flingPower}
+                            </span>
+                          )}
+                          {wildCount > 0 && (
+                            <span className="lg-num inline-flex items-center gap-1 rounded-full border border-emerald-300/80 bg-emerald-50 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
+                              <Backpack className="size-3" />
+                              野生 {wildCount}
+                            </span>
+                          )}
+                          {bossCount > 0 && (
+                            <span className="lg-num inline-flex items-center gap-1 rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-900 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200">
+                              <Trophy className="size-3" />
+                              Boss ×{bossCount}
+                            </span>
+                          )}
+                          {item.berryInfo?.naturalGiftType && (
+                            <span className="inline-flex items-center gap-1">
+                              <TypeBadge type={item.berryInfo.naturalGiftType} size="sm" />
+                              {typeof item.berryInfo.naturalGiftPower === 'number' && (
+                                <span className="lg-num text-[10.5px] font-semibold text-[var(--dex-text-muted)]">
+                                  自然之恩 {item.berryInfo.naturalGiftPower}
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* 精炼效果描述 */}
+                      <p className="line-clamp-3 text-[13px] leading-relaxed text-[var(--dex-text-muted)]">
+                        {item.desc || item.battleEffect || '点击查看道具完整说明与关联信息。'}
+                      </p>
+
+                      {/* 底部引导行 */}
+                      <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--dex-border)]/60 pt-2.5 text-[11px]">
+                        <span className="truncate text-[var(--dex-text-muted)]">
+                          {item.berryInfo?.confusedNatures?.length
+                            ? `易混乱性格：${item.berryInfo.confusedNatures.join(' / ')}`
+                            : item.battleEffect
+                              ? '含对战实战详述'
+                              : item.id}
+                        </span>
+                        <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-medium text-sky-700 dark:text-sky-300">
+                          <span>详情</span>
+                          <ChevronRight className="size-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
+                        </span>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          )}
+        </>
+      ) : (
+        <>
+          {/* Tab 2：全世代招式机总库筛选面板 */}
+          <section
+            aria-label="招式机总库筛选条件"
+            className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md"
+          >
+            {/* 搜索 + 作品版本世代 */}
+            <div className="grid grid-cols-1 gap-2.5 md:grid-cols-[minmax(260px,1.8fr)_minmax(230px,1fr)] md:items-center">
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setPage(1)
+                    clearTmHighlight()
+                  }}
+                  placeholder="搜编号（如 TM149 / 149 / TR00 / HM01）、招式名（支持拼音如 dz / dizhen）或获取地点 / 材料"
+                  aria-label="搜索招式机总库"
+                  className="h-12 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-9 pl-10 text-sm text-[var(--dex-text)] outline-none placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:placeholder:text-slate-400"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('')
+                      setPage(1)
+                      clearTmHighlight()
+                    }}
+                    aria-label="清空招式机搜索词"
+                    className="absolute top-1/2 right-3 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] hover:bg-black/10 hover:text-[var(--dex-text)] dark:hover:bg-white/10"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <GlassSelect
+                label="按作品世代筛选招式机"
+                options={tmGenOptions}
+                value={genFilter}
+                onValueChange={(val) => {
+                  setGenFilter(val ?? 'all')
+                  setGroupFilter('all')
+                  setPage(1)
+                  clearTmHighlight()
+                }}
+                className="w-full [&>*:first-child]:sr-only"
+              />
+            </div>
+
+            {/* 版本分组（gameGroup）快捷胶囊 */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="按版本分组筛选">
+              <span className="mr-1 text-xs font-medium text-[var(--dex-text-muted)]">版本分组：</span>
+              <button
+                type="button"
+                aria-pressed={genFilter === 'all' && effectiveGroupFilter === 'all'}
+                onClick={() => {
+                  setGenFilter('all')
+                  setGroupFilter('all')
+                  setPage(1)
+                  clearTmHighlight()
+                }}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                  genFilter === 'all' && effectiveGroupFilter === 'all'
+                    ? 'border-sky-500 bg-sky-500 text-white shadow-xs'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:border-sky-400/60 hover:text-[var(--dex-text)]'
+                }`}
+              >
+                <span>全部版本</span>
+              </button>
+
+              {currentTmGroupRef && (
+                <button
+                  type="button"
+                  aria-pressed={isViewingCurrentGameGroup}
+                  title={
+                    currentGameVersion
+                      ? `按当前游玩版本《${currentGameVersion.name}》快捷筛选招式机`
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (isViewingCurrentGameGroup) {
+                      setGenFilter('all')
+                      setGroupFilter('all')
+                    } else {
+                      setGenFilter(String(currentTmGroupRef.gen))
+                      setGroupFilter(currentTmGroupRef.gameGroup)
+                    }
+                    setPage(1)
+                    clearTmHighlight()
+                  }}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                    isViewingCurrentGameGroup
+                      ? 'border-sky-500 bg-sky-500 text-white shadow-xs'
+                      : 'border-sky-300/80 bg-sky-50/90 text-sky-800 hover:border-sky-400 hover:bg-sky-100/80 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25'
+                  }`}
+                >
+                  <span
+                    aria-hidden
+                    className={`size-1.5 shrink-0 rounded-full ${
+                      isViewingCurrentGameGroup ? 'bg-white' : 'bg-sky-500 dark:bg-sky-400'
+                    }`}
+                  />
+                  <span>仅看当前游玩（{currentTmGroupRef.gameGroup}）</span>
+                </button>
+              )}
+
+              {visibleTmGroups.map((g) => {
+                const active = effectiveGroupFilter === g.gameGroup
+                const isCurrentGroup = Boolean(
+                  currentTmGroupRef &&
+                    g.gen === currentTmGroupRef.gen &&
+                    g.gameGroup === currentTmGroupRef.gameGroup,
+                )
+                return (
+                  <button
+                    key={`${g.gen}-${g.gameGroup}`}
+                    type="button"
+                    aria-pressed={active}
+                    title={
+                      isCurrentGroup && currentGameVersion
+                        ? `对应当前游玩版本《${currentGameVersion.name}》`
+                        : undefined
+                    }
+                    onClick={() => {
+                      if (active) {
+                        setGroupFilter('all')
+                      } else {
+                        setGroupFilter(g.gameGroup)
+                        setGenFilter(String(g.gen))
+                      }
+                      setPage(1)
+                      clearTmHighlight()
+                    }}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                      active
+                        ? 'border-sky-500 bg-sky-500 text-white shadow-xs'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:border-sky-400/60 hover:text-[var(--dex-text)]'
+                    }`}
+                  >
+                    {isCurrentGroup && (
+                      <span
+                        aria-hidden
+                        className={`size-1.5 shrink-0 rounded-full ${
+                          active ? 'bg-white' : 'bg-sky-500 dark:bg-sky-400'
+                        }`}
+                      />
+                    )}
+                    <span className="opacity-75">G{g.gen}</span>
+                    <span>{g.gameGroup}</span>
+                    <span
+                      className={`lg-num rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                        active
+                          ? 'bg-white/20 text-white'
+                          : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                      }`}
+                    >
+                      {g.count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* 类型胶囊：全部 / TM / TR / HM */}
+            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="学习器类型筛选">
+              <span className="mr-1 text-xs font-medium text-[var(--dex-text-muted)]">类型：</span>
+              {(
+                [
+                  { value: 'all' as const, label: '全部' },
+                  { value: 'TM' as const, label: 'TM 招式学习器' },
+                  { value: 'TR' as const, label: 'TR 招式记录' },
+                  { value: 'HM' as const, label: 'HM 秘传学习器' },
+                ] as const
+              ).map((opt) => {
+                const active = tmKindFilter === opt.value
+                const count = tmKindCounts[opt.value]
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      setTmKindFilter(active && opt.value !== 'all' ? 'all' : opt.value)
+                      setPage(1)
+                      clearTmHighlight()
+                    }}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                      active
+                        ? 'border-sky-500 bg-sky-500 text-white shadow-xs'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:border-sky-400/60 hover:text-[var(--dex-text)]'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={`lg-num rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                        active
+                          ? 'bg-white/20 text-white'
+                          : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* 统计行、操作区与一句话口径轻提示 */}
+            <div className="flex flex-col gap-1.5 border-t border-[var(--dex-border)]/60 pt-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--dex-text-muted)]">
+                <span className="lg-num">
+                  {!hasActiveFilters && filteredTmEntries.length === allTmEntries.length ? (
+                    <>
+                      共{' '}
+                      <strong className="text-[var(--dex-text)]">
+                        {allTmEntries.length.toLocaleString('en-US')}
+                      </strong>{' '}
+                      条（{allTmGroups.length} 套历代编号 · 涵盖 {totalUniqueMoveCount} 招）
+                    </>
+                  ) : (
+                    <>
+                      命中{' '}
+                      <strong className="text-[var(--dex-text)]">
+                        {filteredTmEntries.length.toLocaleString('en-US')}
+                      </strong>{' '}
+                      / {allTmEntries.length.toLocaleString('en-US')} 条（涵盖 {uniqueMoveCount}{' '}
+                      招）
+                    </>
+                  )}
+                  {filteredTmEntries.length > TM_PAGE_SIZE
+                    ? ` · 第 ${safePage} / ${totalPages} 页`
+                    : ''}
+                </span>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {hasActiveFilters && (
+                    <button
+                      type="button"
+                      onClick={handleResetFilters}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 py-1 text-xs font-medium text-[var(--dex-text)] transition-colors hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:hover:bg-white/10"
+                    >
+                      <RotateCcw className="size-3.5" />
+                      重置
+                    </button>
+                  )}
+                  <Link
+                    to="/moves?tab=catalog"
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 py-1 text-xs font-medium text-[var(--dex-text)] transition-colors hover:border-sky-400/60 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:hover:text-sky-300"
+                  >
+                    <Swords className="size-3.5 text-sky-600 dark:text-sky-400" />
+                    <span>招式百科</span>
+                  </Link>
+                </div>
+              </div>
+
+              <p className="text-[11px] leading-relaxed text-[var(--dex-text-muted)]/85">
+                仅收录历代做成 TM / TR / HM 的招式，同一招式在不同作品中会按各自编号分别列出。
+              </p>
+            </div>
+          </section>
+
+          {/* 招式机总表 */}
+          {filteredTmEntries.length === 0 ? (
+            <section
+              aria-label="无匹配招式机"
+              className="flex min-h-60 flex-col items-center justify-center gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-6 py-12 text-center backdrop-blur-md"
+            >
+              <Disc3 className="size-8 text-[var(--dex-text-muted)]/60" />
+              <p className="text-sm font-semibold text-[var(--dex-text)]">
+                未找到符合条件的招式机记录
+              </p>
+              <p className="max-w-md text-xs text-[var(--dex-text-muted)]">
+                可尝试搜索编号（如 TM149、149、TR00、HM01）、招式名或拼音首字母，或放宽世代/版本筛选。
+              </p>
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="mt-1 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-sky-300/80 bg-sky-50 px-4 py-1.5 text-xs font-semibold text-sky-800 transition-colors hover:bg-sky-100 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200 dark:hover:bg-sky-500/25"
+              >
+                <RotateCcw className="size-3.5" />
+                清空全部筛选
+              </button>
+            </section>
+          ) : (
+            <section
+              aria-label="全世代招式机列表"
+              className="overflow-hidden rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 backdrop-blur-md"
+            >
+              <div className="dex-table-scroll dex-scroll">
+                <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/80 text-xs font-semibold text-[var(--dex-text-muted)]">
+                      <th className="px-4 py-3 whitespace-nowrap">编号</th>
+                      <th className="px-4 py-3 whitespace-nowrap">招式（点击查详情）</th>
+                      <th className="px-4 py-3 whitespace-nowrap">招式参数</th>
+                      <th className="px-4 py-3 whitespace-nowrap">世代与版本</th>
+                      <th className="px-4 py-3">获取方式 / 制作材料</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--dex-border)]">
+                    {pagedTms.map((entry) => {
+                      const isHighlighted = highlightedTmId === entry.id
+                      const move = findMoveForTm(entry, movesList)
+                      const isCurrentVersionEntry = matchesTmGameVersion(entry, currentGameVersion)
+                      const powerText =
+                        !move || move.category === '变化' ? '—' : formatMoveMetric(move.power)
+                      const accuracyText = move ? formatMoveMetric(move.accuracy) : '—'
+                      const ppText = move ? formatMoveMetric(move.pp) : '—'
+                      const moveParamTitle = move
+                        ? `${move.type} · ${move.category}｜威力 ${powerText} / 命中 ${accuracyText} / PP ${ppText}`
+                        : undefined
+
+                      return (
+                        <tr
+                          key={entry.id}
+                          ref={isHighlighted ? highlightedRowRef : undefined}
+                          data-highlighted={isHighlighted ? 'true' : undefined}
+                          className={
+                            isHighlighted
+                              ? 'bg-sky-50/90 ring-1 ring-inset ring-sky-400/70 transition-colors dark:bg-sky-500/15 dark:ring-sky-400/50'
+                              : 'bg-transparent transition-colors hover:bg-[var(--dex-panel-subtle)]/55'
+                          }
+                        >
+                          <td className="px-4 py-3 align-top whitespace-nowrap">
+                            <span
+                              className={`lg-num inline-flex items-center rounded-full border px-2.5 py-0.5 font-mono text-xs font-bold ${TM_KIND_BADGE_CLASS[entry.kind]}`}
+                            >
+                              {entry.code}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 align-top whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openMove(entry.moveId || entry.moveNameZh, { gen: entry.gen })
+                              }
+                              title={`打开「${entry.moveNameZh}」招式百科与习得名单`}
+                              className="inline-flex cursor-pointer items-center gap-1.5 text-left text-sm font-bold text-[var(--dex-text)] underline decoration-[var(--dex-text-muted)]/45 decoration-dotted underline-offset-4 transition-colors hover:text-sky-700 hover:decoration-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:hover:text-sky-300"
+                            >
+                              <Swords className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                              <span>{entry.moveNameZh}</span>
+                            </button>
+                          </td>
+                          <td
+                            className="px-4 py-3 align-top whitespace-nowrap"
+                            title={moveParamTitle}
+                          >
+                            {move ? (
+                              <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                <TypeBadge type={move.type} size="sm" />
+                                <span
+                                  className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium leading-4 whitespace-nowrap ${getCategoryStyle(move.category)}`}
+                                >
+                                  {move.category}
+                                </span>
+                                <span
+                                  className={`lg-num inline-block w-8 text-right text-xs font-semibold whitespace-nowrap ${
+                                    powerText === '—'
+                                      ? 'text-[var(--dex-text-muted)]'
+                                      : 'text-[var(--dex-text)]'
+                                  }`}
+                                >
+                                  {powerText}
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-xs text-[var(--dex-text-muted)]">—</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 align-top whitespace-nowrap">
+                            <div className="flex flex-col gap-0.5">
+                              <div className="inline-flex items-center gap-1.5">
+                                <span className="text-xs font-semibold text-[var(--dex-text)]">
+                                  {entry.gameGroup}
+                                </span>
+                                {isCurrentVersionEntry && (
+                                  <span
+                                    title={
+                                      currentGameVersion
+                                        ? `匹配当前游玩版本《${currentGameVersion.name}》`
+                                        : '当前游玩版本'
+                                    }
+                                    className="inline-flex shrink-0 items-center rounded-full border border-sky-300/80 bg-sky-50 px-1.5 py-0 text-[10px] font-semibold leading-4 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/18 dark:text-sky-200"
+                                  >
+                                    当前
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-[var(--dex-text-muted)]">
+                                {getGenLabel(entry.gen)}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 align-top text-xs leading-relaxed text-[var(--dex-text-muted)]">
+                            {entry.obtain}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+        </>
+      )}
+
+      {/* 公共紧凑分页条（双视图复用） */}
+      {!loading && !error && activeTotalCount > pageSize && (
+        <nav
+          ref={pagePickerRef}
+          aria-label={tab === 'items' ? '道具百科分页' : '招式机总库分页'}
+          className="relative flex flex-wrap items-center justify-center gap-3 pt-3"
+        >
+          {pagePickerOpen && (
+            <div
+              role="dialog"
+              aria-label="选择跳转页数"
+              className="absolute bottom-full left-1/2 z-30 mb-2.5 w-60 -translate-x-1/2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3 shadow-xl backdrop-blur-xl"
+            >
+              <div className="mb-2 flex items-center justify-between px-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+                <span>跳转页数</span>
+                <span className="lg-num">共 {totalPages} 页</span>
+              </div>
+              <div className="dex-scroll grid max-h-52 grid-cols-5 gap-1.5 overflow-y-auto">
+                {Array.from({ length: totalPages }, (_, idx) => {
+                  const target = idx + 1
+                  const active = target === safePage
+                  return (
+                    <button
+                      key={target}
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => handlePageChange(target)}
+                      className={`lg-num h-8 cursor-pointer rounded-xl text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                        active
+                          ? 'bg-sky-500 text-white shadow-sm'
+                          : 'text-[var(--dex-text)] hover:bg-black/6 dark:hover:bg-white/10'
+                      }`}
+                    >
+                      {target}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
+          <GlassButtonGroup size="md" aria-label="翻页控制">
+            <GlassButtonGroupItem
+              disabled={safePage <= 1}
+              onClick={() => handlePageChange(Math.max(1, safePage - 1))}
+            >
+              <ChevronLeft />
+              上一页
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem
+              aria-haspopup="dialog"
+              aria-expanded={pagePickerOpen}
+              aria-label={`当前第 ${safePage} 页，共 ${totalPages} 页，点击选择页数`}
+              onClick={() => setPagePickerOpen((prev) => !prev)}
+              className="lg-num gap-1 px-3 text-sm font-medium"
+            >
+              <span>
+                {safePage} / {totalPages}
+              </span>
+              <ChevronDown
+                className={`size-3.5 opacity-65 transition-transform duration-150 ${
+                  pagePickerOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </GlassButtonGroupItem>
+            <GlassButtonGroupSeparator />
+            <GlassButtonGroupItem
+              disabled={safePage >= totalPages}
+              onClick={() => handlePageChange(Math.min(totalPages, safePage + 1))}
+            >
+              下一页
+              <ChevronRight />
+            </GlassButtonGroupItem>
+          </GlassButtonGroup>
+        </nav>
+      )}
+
+      {/* 外层未挂载全局 ItemDialogProvider 时的安全兜底弹窗 */}
+      {!hasItemProvider && (
+        <ItemDetailDialog
+          open={fallbackDialogOpen}
+          itemQuery={fallbackItemQuery}
+          onOpenChange={setFallbackDialogOpen}
+        />
+      )}
+    </div>
+  )
+}
+
+export default ItemsPage

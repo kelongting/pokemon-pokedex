@@ -17,6 +17,8 @@ import {
 import { GlassButton, GlassCounter } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { RangeSlider } from '@/components/liquid-glass-safe-controls'
+import { useItemDialog } from '@/components/ItemDetailDialog'
+import { ItemIcon } from '@/components/ItemIcon'
 import {
   NatureMatrixDialog,
   useHasNatureDialogProvider,
@@ -157,6 +159,7 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
   ])
 
   const { openNatureMatrix } = useNatureDialog()
+  const { openItem } = useItemDialog()
   const hasNatureProvider = useHasNatureDialogProvider()
   const [fallbackDialogOpen, setFallbackDialogOpen] = useState(false)
 
@@ -726,7 +729,19 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
                         {entry.versions || '—'}
                       </td>
                       <td className="px-3.5 py-2.5 text-xs font-semibold text-[var(--dex-text)]">
-                        {entry.item || '—'}
+                        {entry.item && entry.item.trim() && entry.item.trim() !== '—' && entry.item.trim() !== '无' ? (
+                          <button
+                            type="button"
+                            onClick={() => openItem(entry.item)}
+                            title={`查看「${entry.item}」道具详情`}
+                            className="inline-flex cursor-pointer items-center gap-1.5 text-left underline decoration-[var(--dex-text-muted)]/45 decoration-dotted underline-offset-4 transition-colors hover:text-sky-700 hover:decoration-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:hover:text-sky-300"
+                          >
+                            <ItemIcon itemName={entry.item} size="xs" />
+                            <span>{entry.item}</span>
+                          </button>
+                        ) : (
+                          entry.item || '—'
+                        )}
                       </td>
                       <td className="px-3.5 py-2.5 text-xs text-[var(--dex-text-muted)]">
                         {entry.chance || '—'}

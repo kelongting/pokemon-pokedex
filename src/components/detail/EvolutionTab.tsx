@@ -1,10 +1,22 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowDown, ArrowRight, Check, GitBranch, Layers } from 'lucide-react'
+import {
+  ArrowDown,
+  ArrowRight,
+  Check,
+  GitBranch,
+  Layers,
+  ShieldCheck,
+  Zap,
+} from 'lucide-react'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
+import { useItemDialog } from '@/components/ItemDetailDialog'
+import { ItemIcon } from '@/components/ItemIcon'
+import { useMoveDialog } from '@/components/MoveDetailDialog'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { usePokedexIndex } from '@/hooks/usePokedexData'
+import { loadEvolutionIndex, type EvolutionEdge } from '@/lib/breedingEngine'
 import { padPokemonId } from '@/lib/dataLoader'
 import {
   buildFormDetailUrl,
@@ -204,6 +216,112 @@ function resolveEvolutionNodeForm(
   }
 }
 
+const EVOLUTION_STONE_NAMES: ReadonlySet<string> = new Set([
+  '火之石',
+  '水之石',
+  '雷之石',
+  '叶之石',
+  '月之石',
+  '日之石',
+  '光之石',
+  '暗之石',
+  '觉醒之石',
+  '冰之石',
+])
+
+interface NodeEvolutionHints {
+  items: string[]
+  moves: string[]
+  singlePlayerAlt?: string
+}
+
+const EMPTY_NODE_HINTS: NodeEvolutionHints = { items: [], moves: [] }
+
+function resolveNodeEvolutionHints(
+  node: PokemonEvolutionNode,
+  resolvedTargetId: number | undefined,
+  prevStageIds: ReadonlySet<number>,
+  edgesByToId: Map<number, EvolutionEdge[]>,
+  knownItemsDesc: readonly string[],
+  knownMovesDesc: readonly string[],
+): NodeEvolutionHints {
+  const cond = node.conditionFromPrev?.trim()
+  if (!cond) return EMPTY_NODE_HINTS
+
+  const normCond = normalizePokemonSearchText(cond)
+  if (!normCond) return EMPTY_NODE_HINTS
+
+  if (resolvedTargetId) {
+    const rawCandidates = edgesByToId.get(resolvedTargetId) ?? []
+    if (rawCandidates.length > 0) {
+      const prevFiltered =
+        prevStageIds.size > 0
+          ? rawCandidates.filter((e) => prevStageIds.has(e.fromId))
+          : []
+      const candidates = prevFiltered.length > 0 ? prevFiltered : rawCandidates
+      const normNodeForm = normalizePokemonSearchText(node.form ?? '')
+
+      let bestEdge: EvolutionEdge | null = null
+      let bestScore = -999
+
+      for (const edge of candidates) {
+        const normEdgeCond = normalizePokemonSearchText(edge.condition)
+        const normEdgeForm = normalizePokemonSearchText(edge.toForm ?? '')
+        let score = 0
+
+        if (normEdgeCond && normCond === normEdgeCond) {
+          score += 100
+        } else if (
+          normEdgeCond.length >= 4 &&
+          (normCond.includes(normEdgeCond) || normEdgeCond.includes(normCond))
+        ) {
+          score += 70
+        } else if (
+          edge.mentionedItems.some((it) => normCond.includes(normalizePokemonSearchText(it))) ||
+          edge.mentionedMoves.some((mv) => normCond.includes(normalizePokemonSearchText(mv)))
+        ) {
+          score += 40
+        } else if (
+          (edge.mentionedItems.length > 0 || edge.mentionedMoves.length > 0) &&
+          !normCond.includes('糖饰')
+        ) {
+          score -= 50
+        }
+
+        if (normNodeForm === normEdgeForm) {
+          score += 20
+        }
+
+        if (score > bestScore) {
+          bestScore = score
+          bestEdge = edge
+        }
+      }
+
+      if (bestEdge && bestScore > 0) {
+        return {
+          items: bestEdge.mentionedItems,
+          moves: bestEdge.mentionedMoves,
+          singlePlayerAlt: bestEdge.singlePlayerAlt,
+        }
+      }
+    }
+  }
+
+  // 兜底：当目标编号缺失或源条件文本有细微差异时，基于离线索引词汇表精准扫描道具与招式
+  const fallbackItems = knownItemsDesc.filter((name) =>
+    normCond.includes(normalizePokemonSearchText(name)),
+  )
+  const fallbackMoves = knownMovesDesc.filter((name) =>
+    normCond.includes(normalizePokemonSearchText(name)),
+  )
+
+  if (fallbackItems.length === 0 && fallbackMoves.length === 0) {
+    return EMPTY_NODE_HINTS
+  }
+  return { items: fallbackItems, moves: fallbackMoves }
+}
+
 export function EvolutionTab({
   detail,
   forms,
@@ -212,10 +330,51 @@ export function EvolutionTab({
 }: EvolutionTabProps) {
   const location = useLocation()
   const { openAbility } = useAbilityDialog()
+  const { openItem } = useItemDialog()
+  const { openMove } = useMoveDialog()
   const { items: indexItems } = usePokedexIndex()
   const nodes = detail.evolution?.nodes ?? []
   const note = detail.evolution?.note?.trim() ?? ''
   const defaultFormKey = forms[0]?.key ?? 'default'
+
+  const hasConditionNodes = useMemo(
+    () => nodes.some((node) => Boolean(node.conditionFromPrev?.trim())),
+    [nodes],
+  )
+  const [evolutionEdges, setEvolutionEdges] = useState<EvolutionEdge[]>([])
+
+  useEffect(() => {
+    if (!hasConditionNodes) return
+    let cancelled = false
+    loadEvolutionIndex()
+      .then((data) => {
+        if (!cancelled) setEvolutionEdges(data.edges)
+      })
+      .catch(() => {
+        // 离线进化索引不可用时静默降级，不干扰原有进化链展示
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [hasConditionNodes])
+
+  const { edgesByToId, knownItemsDesc, knownMovesDesc } = useMemo(() => {
+    const byTo = new Map<number, EvolutionEdge[]>()
+    const itemSet = new Set<string>()
+    const moveSet = new Set<string>()
+    for (const edge of evolutionEdges) {
+      const bucket = byTo.get(edge.toId) ?? []
+      bucket.push(edge)
+      byTo.set(edge.toId, bucket)
+      for (const it of edge.mentionedItems) itemSet.add(it)
+      for (const mv of edge.mentionedMoves) moveSet.add(mv)
+    }
+    return {
+      edgesByToId: byTo,
+      knownItemsDesc: Array.from(itemSet).sort((a, b) => b.length - a.length),
+      knownMovesDesc: Array.from(moveSet).sort((a, b) => b.length - a.length),
+    }
+  }, [evolutionEdges])
 
   const { indexById, indexByNormName } = useMemo(() => {
     const byId = new Map<number, PokemonIndexItem>()
@@ -273,146 +432,223 @@ export function EvolutionTab({
         {stages.length > 0 ? (
           <div className="rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-4">
             <div className="flex flex-col items-stretch gap-3 lg:flex-row lg:items-center lg:gap-2">
-              {stages.map(([stageNum, stageNodes], stageIdx) => (
-                <div
-                  key={stageNum}
-                  className="flex flex-1 flex-col items-stretch gap-3 lg:flex-row lg:items-center lg:gap-2"
-                >
-                  {stageIdx > 0 && (
-                    <div
-                      aria-hidden
-                      className="flex shrink-0 items-center justify-center text-[var(--dex-text-muted)]"
-                    >
-                      <ArrowDown className="size-5 lg:hidden" />
-                      <ArrowRight className="hidden size-5 lg:block" />
-                    </div>
-                  )}
+              {stages.map(([stageNum, stageNodes], stageIdx) => {
+                const prevStageIds = new Set<number>()
+                if (stageIdx > 0) {
+                  const prevNodes = stages[stageIdx - 1][1]
+                  for (const pn of prevNodes) {
+                    const pid = resolveNodeTargetId(pn, indexByNormName)
+                    if (pid) prevStageIds.add(pid)
+                  }
+                }
 
-                  <div className="flex min-w-0 flex-1 flex-col gap-2.5">
-                    <div className="text-center text-[11px] font-semibold tracking-wider text-[var(--dex-text-muted)] uppercase">
-                      阶段 {stageIdx + 1}
-                    </div>
-                    {stageNodes.map((node, nodeIdx) => {
-                      const resolvedTargetId = resolveNodeTargetId(node, indexByNormName)
-                      const targetIndex = resolvedTargetId ? indexById.get(resolvedTargetId) : undefined
-                      const nodeForm = resolveEvolutionNodeForm(
-                        node,
-                        resolvedTargetId,
-                        detail,
-                        forms,
-                        targetIndex,
-                      )
-                      const padded = safePad(resolvedTargetId)
-                      const isCurrentSpecies = resolvedTargetId === detail.id
-                      const isCurrent =
-                        isCurrentSpecies &&
-                        (currentSpeciesNodeCount <= 1 ||
-                          (nodeForm.isDefaultForm
-                            ? activeForm.key === defaultFormKey
-                            : activeForm.key === nodeForm.formKey))
-                      const canSwitchLocalForm = isCurrentSpecies && !isCurrent && forms.length > 1
-                      const cardClass = `group flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition-colors ${
-                        isCurrent
-                          ? 'border-red-500 bg-red-50/70 dark:border-red-400 dark:bg-red-950/35'
-                          : padded || canSwitchLocalForm
-                            ? 'cursor-pointer border-[var(--dex-border)] bg-[var(--dex-panel-bg)] hover:border-sky-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500'
-                            : 'border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80'
-                      }`
+                return (
+                  <div
+                    key={stageNum}
+                    className="flex flex-1 flex-col items-stretch gap-3 lg:flex-row lg:items-center lg:gap-2"
+                  >
+                    {stageIdx > 0 && (
+                      <div
+                        aria-hidden
+                        className="flex shrink-0 items-center justify-center text-[var(--dex-text-muted)]"
+                      >
+                        <ArrowDown className="size-5 lg:hidden" />
+                        <ArrowRight className="hidden size-5 lg:block" />
+                      </div>
+                    )}
 
-                      const inner = (
-                        <>
-                          {node.conditionFromPrev && (
+                    <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+                      <div className="text-center text-[11px] font-semibold tracking-wider text-[var(--dex-text-muted)] uppercase">
+                        阶段 {stageIdx + 1}
+                      </div>
+                      {stageNodes.map((node, nodeIdx) => {
+                        const resolvedTargetId = resolveNodeTargetId(node, indexByNormName)
+                        const targetIndex = resolvedTargetId
+                          ? indexById.get(resolvedTargetId)
+                          : undefined
+                        const nodeForm = resolveEvolutionNodeForm(
+                          node,
+                          resolvedTargetId,
+                          detail,
+                          forms,
+                          targetIndex,
+                        )
+                        const padded = safePad(resolvedTargetId)
+                        const isCurrentSpecies = resolvedTargetId === detail.id
+                        const isCurrent =
+                          isCurrentSpecies &&
+                          (currentSpeciesNodeCount <= 1 ||
+                            (nodeForm.isDefaultForm
+                              ? activeForm.key === defaultFormKey
+                              : activeForm.key === nodeForm.formKey))
+                        const canSwitchLocalForm =
+                          isCurrentSpecies && !isCurrent && forms.length > 1
+                        const hints =
+                          evolutionEdges.length > 0 && node.conditionFromPrev
+                            ? resolveNodeEvolutionHints(
+                                node,
+                                resolvedTargetId,
+                                prevStageIds,
+                                edgesByToId,
+                                knownItemsDesc,
+                                knownMovesDesc,
+                              )
+                            : EMPTY_NODE_HINTS
+                        const hasInteractiveHints =
+                          hints.items.length > 0 ||
+                          hints.moves.length > 0 ||
+                          Boolean(hints.singlePlayerAlt)
+
+                        const cardClass = `group flex flex-col items-center gap-2 rounded-2xl border p-3 text-center transition-colors ${
+                          isCurrent
+                            ? 'border-red-500 bg-red-50/70 dark:border-red-400 dark:bg-red-950/35'
+                            : padded || canSwitchLocalForm
+                              ? 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] hover:border-sky-500'
+                              : 'border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80'
+                        }`
+
+                        const conditionBlock = node.conditionFromPrev ? (
+                          <div className="flex max-w-full flex-col items-center gap-1.5">
                             <span className="max-w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-0.5 text-[11px] leading-snug text-[var(--dex-text-muted)]">
                               {node.conditionFromPrev}
                             </span>
-                          )}
 
-                          <div className="relative size-20 shrink-0">
-                            {nodeForm.mediaId ? (
-                              <MediaImage
-                                id={nodeForm.mediaId}
-                                fallbackId={resolvedTargetId}
-                                variant="artwork"
-                                fallbackVariant="home"
-                                alt={node.form ? `${node.name}（${node.form}）` : node.name}
-                                className="size-full"
-                              />
-                            ) : (
-                              <div className="grid size-full place-items-center rounded-2xl bg-black/5 text-xs text-[var(--dex-text-muted)] dark:bg-white/5">
-                                暂无图
+                            {hasInteractiveHints && (
+                              <div className="flex max-w-full flex-wrap items-center justify-center gap-1">
+                                {hints.items.map((itemName) => {
+                                  const isStone = EVOLUTION_STONE_NAMES.has(itemName)
+                                  return (
+                                    <button
+                                      key={itemName}
+                                      type="button"
+                                      title={`查看进化道具详情：${itemName}`}
+                                      onClick={() => openItem(itemName)}
+                                      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                                        isStone
+                                          ? 'border-amber-300/90 bg-amber-50 text-amber-950 hover:border-amber-500 hover:bg-amber-100 dark:border-amber-500/45 dark:bg-amber-950/55 dark:text-amber-200 dark:hover:bg-amber-900/60'
+                                          : 'border-teal-300/90 bg-teal-50 text-teal-950 hover:border-teal-500 hover:bg-teal-100 dark:border-teal-500/45 dark:bg-teal-950/55 dark:text-teal-200 dark:hover:bg-teal-900/60'
+                                      }`}
+                                    >
+                                      <ItemIcon itemName={itemName} category="evolution" size="xs" />
+                                      <span>{itemName}</span>
+                                    </button>
+                                  )
+                                })}
+
+                                {hints.moves.map((moveName) => (
+                                  <button
+                                    key={moveName}
+                                    type="button"
+                                    title={`查看招式详情：${moveName}`}
+                                    onClick={() => openMove(moveName)}
+                                    className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-violet-300/90 bg-violet-50 px-2 py-0.5 text-[10px] font-semibold text-violet-950 transition-colors hover:border-violet-500 hover:bg-violet-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-violet-500/45 dark:bg-violet-950/55 dark:text-violet-200 dark:hover:bg-violet-900/60"
+                                  >
+                                    <Zap className="size-2.5 shrink-0" />
+                                    <span>{moveName}</span>
+                                  </button>
+                                ))}
+
+                                {hints.singlePlayerAlt && (
+                                  <span
+                                    title={hints.singlePlayerAlt}
+                                    className="inline-flex items-center gap-1 rounded-full border border-emerald-400/80 bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-900 dark:border-emerald-500/45 dark:bg-emerald-950/55 dark:text-emerald-200"
+                                  >
+                                    <ShieldCheck className="size-2.5 shrink-0" />
+                                    <span>单机免通讯</span>
+                                  </span>
+                                )}
                               </div>
                             )}
                           </div>
+                        ) : null
 
-                          <div className="flex flex-col items-center gap-0.5">
-                            <div className="flex flex-wrap items-center justify-center gap-1">
-                              {padded && (
-                                <span className="lg-num text-[11px] font-medium text-[var(--dex-text-muted)]">
-                                  #{padded}
-                                </span>
+                        const pokemonBody = (
+                          <>
+                            <div className="relative size-20 shrink-0">
+                              {nodeForm.mediaId ? (
+                                <MediaImage
+                                  id={nodeForm.mediaId}
+                                  fallbackId={resolvedTargetId}
+                                  variant="artwork"
+                                  fallbackVariant="home"
+                                  alt={node.form ? `${node.name}（${node.form}）` : node.name}
+                                  className="size-full"
+                                />
+                              ) : (
+                                <div className="grid size-full place-items-center rounded-2xl bg-black/5 text-xs text-[var(--dex-text-muted)] dark:bg-white/5">
+                                  暂无图
+                                </div>
                               )}
-                              <span className="text-sm font-bold text-[var(--dex-text)]">
-                                {node.name}
-                              </span>
-                              {isCurrent && (
-                                <span className="rounded-full bg-red-600 px-1.5 py-0 text-[10px] font-semibold text-white">
-                                  当前
+                            </div>
+
+                            <div className="flex flex-col items-center gap-0.5">
+                              <div className="flex flex-wrap items-center justify-center gap-1">
+                                {padded && (
+                                  <span className="lg-num text-[11px] font-medium text-[var(--dex-text-muted)]">
+                                    #{padded}
+                                  </span>
+                                )}
+                                <span className="text-sm font-bold text-[var(--dex-text)]">
+                                  {node.name}
+                                </span>
+                                {isCurrent && (
+                                  <span className="rounded-full bg-red-600 px-1.5 py-0 text-[10px] font-semibold text-white">
+                                    当前
+                                  </span>
+                                )}
+                              </div>
+                              {node.form && (
+                                <span className="text-[11px] text-[var(--dex-text-muted)]">
+                                  {node.form}
                                 </span>
                               )}
                             </div>
-                            {node.form && (
-                              <span className="text-[11px] text-[var(--dex-text-muted)]">
-                                {node.form}
-                              </span>
+
+                            {node.types?.length > 0 && (
+                              <div className="flex flex-wrap justify-center gap-1">
+                                {node.types.map((t) => (
+                                  <TypeBadge key={t} type={t} size="sm" />
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )
+
+                        return (
+                          <div
+                            key={`${node.name}-${node.form ?? ''}-${nodeIdx}`}
+                            className={cardClass}
+                          >
+                            {conditionBlock}
+
+                            {canSwitchLocalForm ? (
+                              <button
+                                type="button"
+                                onClick={() => onSelectForm(nodeForm.formKey ?? defaultFormKey)}
+                                className="flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                              >
+                                {pokemonBody}
+                              </button>
+                            ) : padded && !isCurrentSpecies ? (
+                              <Link
+                                to={buildFormDetailUrl(padded, nodeForm.formKey)}
+                                state={location.state}
+                                className="flex w-full cursor-pointer flex-col items-center gap-2 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                              >
+                                {pokemonBody}
+                              </Link>
+                            ) : (
+                              <div className="flex w-full flex-col items-center gap-2">
+                                {pokemonBody}
+                              </div>
                             )}
                           </div>
-
-                          {node.types?.length > 0 && (
-                            <div className="flex flex-wrap justify-center gap-1">
-                              {node.types.map((t) => (
-                                <TypeBadge key={t} type={t} size="sm" />
-                              ))}
-                            </div>
-                          )}
-                        </>
-                      )
-
-                      if (canSwitchLocalForm) {
-                        return (
-                          <button
-                            key={`${node.name}-${node.form ?? ''}-${nodeIdx}`}
-                            type="button"
-                            onClick={() => onSelectForm(nodeForm.formKey ?? defaultFormKey)}
-                            className={cardClass}
-                          >
-                            {inner}
-                          </button>
                         )
-                      }
-                      if (padded && !isCurrentSpecies) {
-                        return (
-                          <Link
-                            key={`${node.name}-${node.form ?? ''}-${nodeIdx}`}
-                            to={buildFormDetailUrl(padded, nodeForm.formKey)}
-                            state={location.state}
-                            className={cardClass}
-                          >
-                            {inner}
-                          </Link>
-                        )
-                      }
-                      return (
-                        <div
-                          key={`${node.name}-${node.form ?? ''}-${nodeIdx}`}
-                          className={cardClass}
-                        >
-                          {inner}
-                        </div>
-                      )
-                    })}
+                      })}
+                    </div>
                   </div>
-                </div>
-              ))}
+                )
+              })}
             </div>
           </div>
         ) : (

@@ -12,6 +12,9 @@ import {
 import { useNavigate } from 'react-router-dom'
 import {
   ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Disc3,
   ExternalLink,
   History,
   Plus,
@@ -58,6 +61,17 @@ import {
   type OpenMoveEventDetail,
   type ResumeDialogState,
 } from '@/lib/encyclopediaBridge'
+import { useGameContext } from '@/lib/gameContext'
+import {
+  findTmsForMove,
+  getCachedTmCatalogDataset,
+  getTmGameGroupForVersion,
+  loadTmCatalogDataset,
+  matchesTmGameVersion,
+  type TmCatalogDataset,
+  type TmCatalogEntry,
+  type TmKind,
+} from '@/lib/itemsLoader'
 import {
   getMoveLearners,
   METHOD_BIT,
@@ -111,7 +125,23 @@ export function useMoveDialog(): MoveDialogContextValue {
 }
 
 const INITIAL_LEARNERS_LIMIT = 48
+const TM_COLLAPSE_THRESHOLD = 4
+const TM_COLLAPSED_COUNT = 3
 const EMPTY_HISTORY: EncyclopediaHistoryItem[] = []
+
+const TM_KIND_BADGE_CLASS: Readonly<Record<TmKind, string>> = {
+  TM: 'border-sky-300/85 bg-sky-50 text-sky-800 dark:border-sky-500/40 dark:bg-sky-500/18 dark:text-sky-200',
+  TR: 'border-violet-300/85 bg-violet-50 text-violet-800 dark:border-violet-500/40 dark:bg-violet-500/18 dark:text-violet-200',
+  HM: 'border-amber-300/85 bg-amber-50 text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/18 dark:text-amber-200',
+}
+
+function buildTmEntryDetailUrl(tm: TmCatalogEntry): string {
+  return `/items?tab=tm&gen=${tm.gen}&group=${encodeURIComponent(tm.gameGroup)}&q=${encodeURIComponent(tm.code)}&tmId=${encodeURIComponent(tm.id)}`
+}
+
+function buildMoveAllTmsUrl(moveNameZh: string): string {
+  return `/items?tab=tm&q=${encodeURIComponent(moveNameZh)}`
+}
 
 const FLAG_META: Array<{ key: keyof MoveFlags; label: string }> = [
   { key: 'contact', label: '接触' },
@@ -210,6 +240,7 @@ function resolveDefaultGen(
 export function MoveDialogProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const { isDark } = useTheme()
+  const { versionInfo } = useGameContext()
   const history = useSyncExternalStore(
     subscribeEncyclopediaHistory,
     getEncyclopediaHistorySnapshot,
@@ -228,6 +259,12 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
   const [indexMap, setIndexMap] = useState<Map<number, PokemonIndexItem> | null>(null)
   const [learnersLoading, setLearnersLoading] = useState(false)
   const [learnersError, setLearnersError] = useState<string | null>(null)
+
+  // 历代招式机静默懒加载与展开状态
+  const [tmCatalogData, setTmCatalogData] = useState<TmCatalogDataset | null>(() =>
+    getCachedTmCatalogDataset(),
+  )
+  const [showAllTms, setShowAllTms] = useState(false)
 
   // 习得名单交互筛选态
   const [selectedGen, setSelectedGen] = useState<number | 'all'>('all')
@@ -273,6 +310,23 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
     }
   }, [learnsetsData, indexMap])
 
+  const ensureTmCatalogLoaded = useCallback(async () => {
+    if (tmCatalogData) return tmCatalogData
+    const cached = getCachedTmCatalogDataset()
+    if (cached) {
+      setTmCatalogData(cached)
+      return cached
+    }
+    try {
+      const data = await loadTmCatalogDataset()
+      setTmCatalogData(data)
+      return data
+    } catch {
+      // 静默容错：不阻塞主内容，也不显示错误骨架避免非招式机招式抖动
+      return null
+    }
+  }, [tmCatalogData])
+
   const loadMove = useCallback(
     async (nameOrId: string | number, opts?: OpenMoveOptions) => {
       const seq = ++loadSeqRef.current
@@ -280,6 +334,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
       setLoading(true)
       setError(null)
       setEntry(null)
+      setShowAllTms(false)
       setShowAllLearners(false)
       setShowDraftPicker(false)
       setSelectedMethod(opts?.method ?? 'all')
@@ -287,6 +342,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
       setLearnerFilter(opts?.filter ?? '')
 
       const lsPromise = ensureLearnsetsLoaded()
+      void ensureTmCatalogLoaded()
 
       try {
         const data = await getMoveDetail(nameOrId)
@@ -314,7 +370,7 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
         setLoading(false)
       }
     },
-    [ensureLearnsetsLoaded],
+    [ensureLearnsetsLoaded, ensureTmCatalogLoaded],
   )
 
   const openMoveInternal = useCallback(
@@ -501,7 +557,72 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
     return m
   }, [entry])
 
+  const tmSectionModel = useMemo(() => {
+    if (!entry || !tmCatalogData) {
+      return {
+        items: [] as Array<{ entry: TmCatalogEntry; isCurrentVersion: boolean }>,
+        hasCurrentVersionMatch: false,
+        currentVersionHasTmSystem: true,
+      }
+    }
+    const rawList = findTmsForMove(tmCatalogData, entry.id, entry.nameZh)
+    if (rawList.length === 0) {
+      return {
+        items: [] as Array<{ entry: TmCatalogEntry; isCurrentVersion: boolean }>,
+        hasCurrentVersionMatch: false,
+        currentVersionHasTmSystem: true,
+      }
+    }
+
+    if (!versionInfo) {
+      return {
+        items: rawList.map((item) => ({ entry: item, isCurrentVersion: false })),
+        hasCurrentVersionMatch: false,
+        currentVersionHasTmSystem: true,
+      }
+    }
+
+    const currentVersionHasTmSystem = getTmGameGroupForVersion(versionInfo) !== null
+    const matched: Array<{ entry: TmCatalogEntry; isCurrentVersion: boolean }> = []
+    const others: Array<{ entry: TmCatalogEntry; isCurrentVersion: boolean }> = []
+
+    for (const item of rawList) {
+      if (matchesTmGameVersion(item, versionInfo)) {
+        matched.push({ entry: item, isCurrentVersion: true })
+      } else {
+        others.push({ entry: item, isCurrentVersion: false })
+      }
+    }
+
+    return {
+      items: matched.length > 0 ? [...matched, ...others] : others,
+      hasCurrentVersionMatch: matched.length > 0,
+      currentVersionHasTmSystem,
+    }
+  }, [entry, tmCatalogData, versionInfo])
+
+  const shouldCollapseTms = tmSectionModel.items.length > TM_COLLAPSE_THRESHOLD
+  const visibleTms =
+    shouldCollapseTms && !showAllTms
+      ? tmSectionModel.items.slice(0, TM_COLLAPSED_COUNT)
+      : tmSectionModel.items
+  const hiddenTmCount = tmSectionModel.items.length - visibleTms.length
+
   const displayName = entry?.nameZh ?? String(queryTarget || '')
+
+  const handleNavigateTmEntry = useCallback(
+    (tm: TmCatalogEntry) => {
+      closeMove()
+      navigate(buildTmEntryDetailUrl(tm))
+    },
+    [closeMove, navigate],
+  )
+
+  const handleNavigateAllTms = useCallback(() => {
+    if (!entry) return
+    closeMove()
+    navigate(buildMoveAllTmsUrl(entry.nameZh))
+  }, [closeMove, entry, navigate])
 
   const handleOpenAbility = (abilityName: string) => {
     const currentSnapshot: ResumeDialogState | undefined = entry
@@ -861,6 +982,111 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
                         </button>
                       ))}
                     </div>
+                  </section>
+                )}
+
+                {/* 历代招式机 */}
+                {tmSectionModel.items.length > 0 && (
+                  <section className="flex flex-col gap-2.5 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 dark:border-white/12 dark:bg-white/[0.06]">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
+                          <Disc3 className="size-3.5 text-sky-600 dark:text-sky-400" />
+                          <span>
+                            历代招式机（<span className="lg-num">{tmSectionModel.items.length}</span>）
+                          </span>
+                        </h3>
+                        {versionInfo && !tmSectionModel.hasCurrentVersionMatch && (
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                              tmSectionModel.currentVersionHasTmSystem
+                                ? 'border-amber-300/80 bg-amber-50/90 text-amber-800 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200'
+                                : 'border-neutral-300/80 bg-neutral-100/90 text-neutral-600 dark:border-white/15 dark:bg-white/10 dark:text-slate-300'
+                            }`}
+                          >
+                            {tmSectionModel.currentVersionHasTmSystem
+                              ? `《${versionInfo.shortName}》未收录为招式机`
+                              : `《${versionInfo.shortName}》无招式机机制`}
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleNavigateAllTms}
+                        className="shrink-0 cursor-pointer whitespace-nowrap text-xs font-medium text-sky-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:text-sky-300"
+                      >
+                        在总库查看全部 →
+                      </button>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      {visibleTms.map(({ entry: tm, isCurrentVersion }) => {
+                        const obtainText = tm.obtain?.trim() || '暂无具体获取方式说明'
+                        return (
+                          <button
+                            key={tm.id}
+                            type="button"
+                            onClick={() => handleNavigateTmEntry(tm)}
+                            className={`group flex w-full cursor-pointer flex-col rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                              isCurrentVersion
+                                ? 'border-sky-400/85 bg-sky-50/85 hover:border-sky-500 hover:bg-sky-100/75 dark:border-sky-400/55 dark:bg-sky-500/14 dark:hover:border-sky-400/80 dark:hover:bg-sky-500/20'
+                                : 'border-neutral-200/90 bg-neutral-50/90 hover:border-sky-400 hover:bg-sky-50/60 dark:border-white/10 dark:bg-white/[0.04] dark:hover:border-sky-500/60 dark:hover:bg-white/[0.08]'
+                            }`}
+                          >
+                            <div className="flex w-full flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`lg-num inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold ${TM_KIND_BADGE_CLASS[tm.kind]}`}
+                                >
+                                  {tm.code}
+                                </span>
+                                <span className="text-xs font-semibold text-neutral-900 dark:text-white">
+                                  {getGenLabel(tm.gen)} · {tm.gameGroup}
+                                </span>
+                                {isCurrentVersion && versionInfo && (
+                                  <span className="inline-flex shrink-0 items-center rounded-full border border-sky-400/80 bg-sky-600 px-2 py-0.5 text-[10px] font-semibold text-white dark:border-sky-400/50 dark:bg-sky-500">
+                                    当前游玩 · {versionInfo.shortName}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="shrink-0 text-[11px] font-medium text-sky-700/85 transition-colors group-hover:text-sky-800 dark:text-sky-300/85 dark:group-hover:text-sky-200">
+                                总库定位 ›
+                              </span>
+                            </div>
+                            <p
+                              className="mt-1 line-clamp-2 text-xs leading-relaxed text-neutral-600 dark:text-slate-300"
+                              title={obtainText}
+                            >
+                              {obtainText}
+                            </p>
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {shouldCollapseTms && (
+                      <button
+                        type="button"
+                        aria-expanded={showAllTms}
+                        onClick={() => setShowAllTms((prev) => !prev)}
+                        className="inline-flex cursor-pointer items-center gap-1 self-center rounded-full border border-neutral-300 bg-neutral-100 px-3 py-1 text-xs font-medium text-neutral-700 hover:bg-neutral-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+                      >
+                        {showAllTms ? (
+                          <>
+                            <span>收起历代招式机</span>
+                            <ChevronUp className="size-3.5" />
+                          </>
+                        ) : (
+                          <>
+                            <span>
+                              展开其余 <span className="lg-num">{hiddenTmCount}</span> 条历代招式机
+                            </span>
+                            <ChevronDown className="size-3.5" />
+                          </>
+                        )}
+                      </button>
+                    )}
                   </section>
                 )}
 

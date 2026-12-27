@@ -28,9 +28,11 @@ const VALID_IMAGE_SET = new Set(IMAGE_VARIANT_NAMES)
 const VALID_AUDIO_SET = new Set(AUDIO_VARIANT_NAMES)
 const VALID_ASSET_CATEGORY_SET = new Set(ASSET_IMAGE_CATEGORIES)
 const VALID_EXT_SET = new Set(ALL_MEDIA_EXTS)
-const VALID_ASSET_IMAGE_EXT_SET = new Set(['png', 'gif', 'webp', 'jpg', 'jpeg'])
+const VALID_ASSET_IMAGE_EXTS = Object.freeze(['png', 'webp', 'gif', 'jpg', 'jpeg'])
+const VALID_ASSET_IMAGE_EXT_SET = new Set(VALID_ASSET_IMAGE_EXTS)
 const MEDIA_ENTRY_RE = /^(image|audio)\/([a-z0-9-]+)\/([1-9]\d{0,5})\.([a-z0-9]+)$/
-const ASSET_ENTRY_RE = /^image\/(trainer|badge)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
+const ASSET_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
+const ASSET_ENTRY_RE = /^image\/(trainer|badge|item)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
 
 function isSafeChild(base, target) {
   const resolvedBase = path.resolve(base)
@@ -241,18 +243,28 @@ async function parseZipCentralDirectory(fh, fileSize) {
   return entries
 }
 
-export async function findMediaInDir(rootDir, kind, variant, numericId) {
+export async function findMediaInDir(rootDir, kind, variant, idOrSlug) {
   if (!rootDir || (kind !== 'image' && kind !== 'audio')) return null
-  if (kind === 'image' && !VALID_IMAGE_SET.has(variant)) return null
-  if (kind === 'audio' && !VALID_AUDIO_SET.has(variant)) return null
-  if (!/^\d{1,6}$/.test(String(numericId))) return null
+
+  const idStr = String(idOrSlug ?? '')
+  const isAssetCategory = kind === 'image' && VALID_ASSET_CATEGORY_SET.has(variant)
+
+  let extsToCheck = ALL_MEDIA_EXTS
+  if (isAssetCategory) {
+    if (!ASSET_SLUG_RE.test(idStr)) return null
+    extsToCheck = VALID_ASSET_IMAGE_EXTS
+  } else {
+    if (kind === 'image' && !VALID_IMAGE_SET.has(variant)) return null
+    if (kind === 'audio' && !VALID_AUDIO_SET.has(variant)) return null
+    if (!/^\d{1,6}$/.test(idStr)) return null
+  }
 
   const resolvedRoot = path.resolve(rootDir)
   const dir = path.join(resolvedRoot, kind, variant)
   if (!isSafeChild(resolvedRoot, dir)) return null
 
-  for (const ext of ALL_MEDIA_EXTS) {
-    const candidate = path.join(dir, `${numericId}.${ext}`)
+  for (const ext of extsToCheck) {
+    const candidate = path.join(dir, `${idStr}.${ext}`)
     if (!isSafeChild(resolvedRoot, candidate)) return null
     if (fs.existsSync(candidate)) return candidate
   }

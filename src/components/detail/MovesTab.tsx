@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowUp, ListFilter, Search, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Disc3, ListFilter, Search, Zap } from 'lucide-react'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { useMoveDialog } from '@/components/MoveDetailDialog'
 import { TypeBadge } from '@/components/TypeBadge'
+import { parseTmCodeFromExtra } from '@/lib/itemsLoader'
 import { ALL_TYPES, GENERATIONS, getCategoryStyle } from '@/lib/typeColors'
 import type { MoveEntry, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
@@ -386,6 +387,8 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
                 const handleOpenMove = () => {
                   openMove(move.moveId ?? move.name, { gen: selectedGen })
                 }
+                const parsedTm =
+                  source === 'tm' ? parseTmCodeFromExtra(move.extra ?? move.level, selectedGen) : null
                 return (
                 <tr
                   key={`${source}-${move.name}-${move.level ?? ''}-${move.extra ?? ''}-${idx}`}
@@ -393,7 +396,25 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
                   className="cursor-pointer bg-[var(--dex-panel-bg)] hover:bg-[var(--dex-panel-subtle)]/55"
                 >
                   <td className="lg-num px-3 py-2.5 text-xs whitespace-nowrap text-[var(--dex-text-muted)]">
-                    {firstCell}
+                    <div className="inline-flex items-center gap-1.5">
+                      <span>{firstCell}</span>
+                      {parsedTm && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            navigate(
+                              `/items?tab=tm&gen=${selectedGen}&q=${encodeURIComponent(parsedTm.code)}`,
+                            )
+                          }}
+                          title={`查看 ${parsedTm.code} 获取方式与制作材料`}
+                          className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-sky-400/70 bg-sky-50/85 px-1.5 py-0 text-[10px] font-semibold text-sky-800 transition-colors hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-500/45 dark:bg-sky-950/55 dark:text-sky-200 dark:hover:bg-sky-900/70"
+                        >
+                          <Disc3 className="size-2.5" />
+                          <span>{parsedTm.code} 获取</span>
+                        </button>
+                      )}
+                    </div>
                   </td>
                   <td className="px-3 py-2.5 text-sm font-semibold text-[var(--dex-text)]">
                     <div className="flex flex-wrap items-center gap-1.5">

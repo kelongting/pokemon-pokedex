@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   FileJson,
+  Gamepad2,
   HardDriveDownload,
   Heart,
   Layers,
@@ -25,6 +26,7 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { getGameVersionById } from '@/data/gameVersions'
 import { useTheme } from '@/hooks/useTheme'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import {
@@ -36,6 +38,7 @@ import {
   type BackupApplyMode,
   type ParseBackupResult,
 } from '@/lib/backupManager'
+import { useGameContext } from '@/lib/gameContext'
 import { loadQuizPreferences, useQuizStats } from '@/lib/quizStorage'
 import { useCustomTeams } from '@/lib/teamStorage'
 
@@ -71,6 +74,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const progress = useTrainerProgress()
   const { state: teamsState } = useCustomTeams()
   const quizStats = useQuizStats()
+  const { selectedVersionId, versionInfo } = useGameContext()
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const [showPasteBox, setShowPasteBox] = useState(false)
@@ -96,14 +100,25 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           caught: progress.caught,
           compareIds: progress.compareIds,
           compareForms: progress.compareForms,
+          shinyCaught: progress.shinyCaught,
+          formCaught: progress.formCaught,
         },
         teams: teamsState,
         quizStats,
         quizPrefs: loadQuizPreferences(),
         theme,
+        selectedVersionId,
       }),
-    [progress, teamsState, quizStats, theme],
+    [progress, teamsState, quizStats, theme, selectedVersionId],
   )
+
+  const parsedVersionInfo = useMemo(() => {
+    if (!parsedResult || !parsedResult.ok) return null
+    return getGameVersionById(parsedResult.preview.summary.selectedVersionId) ?? null
+  }, [parsedResult])
+
+  const parsedHasVersionField =
+    parsedResult?.ok === true && parsedResult.backup.data.selectedVersionId !== undefined
 
   useEffect(() => {
     if (!open) {
@@ -119,8 +134,12 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const handleExportDownload = () => {
     try {
       const result = downloadFullBackupFile()
+      const shinyPart =
+        result.snapshot.summary.shinyCaughtCount > 0
+          ? ` · 异色 ${result.snapshot.summary.shinyCaughtCount} 只`
+          : ''
       toast.success(
-        `已导出全站备份 ${result.filename}（收服 ${result.snapshot.summary.caughtCount} 只 · 队伍 ${result.snapshot.summary.nonEmptyTeamCount} 支）`,
+        `已导出全站备份 ${result.filename}（收服 ${result.snapshot.summary.caughtCount} 只${shinyPart} · 队伍 ${result.snapshot.summary.nonEmptyTeamCount} 支）`,
       )
     } catch {
       toast.error('备份导出失败，请重试或尝试复制 JSON 文本。')
@@ -188,8 +207,10 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       return
     }
     const modeLabel = importMode === 'merge' ? '智能合并' : '完整覆盖'
+    const shinyPart =
+      outcome.summary.shinyCaughtCount > 0 ? ` · 异色 ${outcome.summary.shinyCaughtCount} 只` : ''
     toast.success(
-      `${modeLabel}成功：当前共收服 ${outcome.summary.caughtCount} 只 · 收藏 ${outcome.summary.favoritesCount} 只 · 队伍 ${outcome.summary.teamCount} 支`,
+      `${modeLabel}成功：当前共收服 ${outcome.summary.caughtCount} 只${shinyPart} · 收藏 ${outcome.summary.favoritesCount} 只 · 队伍 ${outcome.summary.teamCount} 支`,
     )
     handleResetDraft()
     setShowPasteBox(false)
@@ -207,7 +228,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           全站存档备份与恢复
         </GlassDialogTitle>
         <GlassDialogDescription className="text-neutral-600 dark:text-slate-300">
-          一键导出图鉴进度、冠军配队、猜谜战绩与主题设置，换设备或清缓存后无损还原。
+          一键导出图鉴与异色进度、游玩版本、冠军配队、猜谜战绩与主题设置，换设备或清缓存后无损还原。
         </GlassDialogDescription>
 
         <input
@@ -223,14 +244,20 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto py-1">
           {/* 区块 1：当前本地存档汇总 + 导出 */}
           <section className="flex flex-col gap-3 rounded-2xl border border-neutral-200/90 bg-white/85 p-3.5 text-sm text-neutral-900 dark:border-white/12 dark:bg-white/[0.06] dark:text-white">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 font-semibold">
                 <HardDriveDownload className="size-4 text-sky-600 dark:text-sky-400" />
                 当前本地存档
               </span>
-              <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-slate-300">
-                {theme === 'dark' ? '深色玻璃' : '浅色玻璃'}
-              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center gap-1 rounded-full bg-sky-100/90 px-2 py-0.5 text-[11px] font-medium text-sky-800 dark:bg-sky-500/20 dark:text-sky-200">
+                  <Gamepad2 className="size-3" />
+                  {versionInfo ? `《${versionInfo.shortName}》` : '游玩版本：不限'}
+                </span>
+                <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[11px] font-medium text-neutral-600 dark:bg-white/10 dark:text-slate-300">
+                  {theme === 'dark' ? '深色玻璃' : '浅色玻璃'}
+                </span>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -241,7 +268,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                 </div>
                 <div className="lg-num mt-0.5 text-base font-bold">{localSummary.caughtCount}</div>
                 <div className="text-[10px] text-neutral-500 dark:text-slate-400">
-                  已遇见 {localSummary.seenCount}
+                  异色 {localSummary.shinyCaughtCount} · 遇见 {localSummary.seenCount}
                 </div>
               </div>
 
@@ -403,9 +430,31 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                     </span>
                   </div>
                   <div className="rounded-lg bg-white/80 px-2.5 py-1.5 dark:bg-black/25">
+                    <span className="text-neutral-500 dark:text-slate-400">异色收服：</span>
+                    <span className="lg-num font-semibold">
+                      {parsedResult.backup.data.progress.shinyCaught !== undefined
+                        ? `${parsedResult.preview.summary.shinyCaughtCount} 只${
+                            parsedResult.preview.summary.formCaughtCount > 0
+                              ? ` · 形态 ${parsedResult.preview.summary.formCaughtCount}`
+                              : ''
+                          }`
+                        : '旧备份（保留本地）'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white/80 px-2.5 py-1.5 dark:bg-black/25">
                     <span className="text-neutral-500 dark:text-slate-400">收藏宝可梦：</span>
                     <span className="lg-num font-semibold">
                       {parsedResult.preview.summary.favoritesCount} 只
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white/80 px-2.5 py-1.5 dark:bg-black/25">
+                    <span className="text-neutral-500 dark:text-slate-400">游玩版本：</span>
+                    <span className="font-semibold">
+                      {parsedVersionInfo
+                        ? `《${parsedVersionInfo.shortName}》`
+                        : parsedHasVersionField
+                          ? '全世代（不限）'
+                          : '旧备份（保留本地）'}
                     </span>
                   </div>
                   <div className="rounded-lg bg-white/80 px-2.5 py-1.5 dark:bg-black/25">

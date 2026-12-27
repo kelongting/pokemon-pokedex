@@ -10,6 +10,62 @@
 
 ## 2026 Q4
 
+### 2026-12-27 — `[新增]` 招式百科与全世代招式机双向打通，`[优化]` 术语口径与当前游玩版本联动，`[修改]` 精简探索弹窗，及 `[修复]` 招式机版本筛选不同步
+
+- **改动内容**：
+  - **双向索引底座与游玩版本精确匹配（`[新增]`）**：在 `src/lib/itemsLoader.ts` 新增 `findTmsForMove`、`getTmMoveIdSet`、`findMoveForTm`、`getTmGameGroupForVersion`、`matchesTmGameVersion` 与 `GAME_VERSION_TO_TM_GROUP`，以 `WeakMap` 缓存实现 `moves.json`（935 招）与 `tm-catalog.json`（1,329 条、12 套历代编号表、覆盖 358 招，100% 精确匹配）O(1) 双向反查，并覆盖全部 39 个正统游玩版本与 7 条子版本分叉/专属秘传机精确过滤（显式识别《传说 阿尔宙斯》无招式机机制）。
+  - **招式详情弹窗新增「历代招式机」反查与精准定位跳转（`[新增]`）**：在 `src/components/MoveDetailDialog.tsx` 附加效果/联动特性之后、历代变更/全量习得名单之前静默并行加载并呈现「历代招式机」区块（577 个非招式机招式零占位，`<= 4` 条全量展示，`> 4` 条默认展示前 3 条可折叠展开，内部 0 玻璃嵌套）；联动全局「当前游玩版本」置顶高亮本版招式机并提示未收录或《传说 阿尔宙斯》无招式机机制；点击单条关闭弹窗直达 `/items?tab=tm&gen=...&group=...&q=...&tmId=...` 精准定位（全量 1,329 / 1,329 条含同编号子版本分叉零漏命中），并提供「在总库查看全部 →」直达该招式历代全部记录。
+  - **全世代招式机页新增「招式参数」合并列、游玩版本快捷筛选与双向互跳（`[新增]` / `[优化]`）**：在 `src/pages/ItemsPage.tsx` Tab 2 懒加载 `moves.json`，表格新增「招式参数」紧凑合并列展示属性徽标、物理/特殊/变化分类与威力（悬停提示威力/命中/PP）；支持 `tmId` 精准跨页自动翻页、柔和天蓝高亮、平滑居中滚动及筛选变更后自动清除高亮；非侵入式接入当前游玩版本（对应版本分组标点提示、「全部版本」旁新增可开关的 `仅看当前游玩（{gameGroup}）` 快捷按钮、表格版本列精确子版本「当前」标记，不劫持 G1–G9 默认顺序）；底栏新增「招式百科」互跳入口。
+  - **全量招式百科新增「仅看有招式机」筛选与行内徽标（`[新增]`）**：在 `src/components/moves/MoveCatalogView.tsx` 静默懒加载招式机集合，于招式名旁新增低饱和只读 `招式机` 徽标，于统计栏右侧新增 `仅看有招式机` 筛选胶囊（纳入重置状态与加载中保护）及 `招式机总库` 互跳链接。
+  - **统一老玩家友好术语与统计口径（`[优化]`）**：在 `src/pages/MovesWorkshopPage.tsx`、`src/components/moves/MoveCatalogView.tsx` 与 `src/pages/ItemsPage.tsx` 彻底停用「光盘」等生硬表述，清晰区分「全世代 935 招（独立招式，按初登场世代）」与「1,329 条历代招式机编号条目（跨 12 套版本编号表、涵盖 358 招，按作品世代）」，拆分道具与招式机独立世代下拉文案，副标题随 Tab 动态切换，并在招式机统计行实时展示去重涵盖招式数与口径轻提示。
+  - **精简探索弹窗与修复招式机版本筛选交互缺陷（`[修改]` / `[修复]`）**：在 `src/components/PokedexFrame.tsx` 中移除「探索」弹窗顶部与首页筛选栏重复的当前游玩版本切换条，保持弹窗清爽；修复 `src/pages/ItemsPage.tsx` 招式机页「全部版本」胶囊按钮与右侧作品世代下拉框不联动的交互缺陷，点击「全部版本」同步重置世代与版本组并正确联动高亮态。
+  - **验证与回归**：通过 `npm run typecheck`、Vite 6 生产构建（3.15s）、全量 44 套 / 150 项自动化单元测试全绿，以及全量 1,329 条单条精准直达、358 招总库查看与 6 类同页 URL 跳转竞态端到端机检验证。
+- **原因 / 复盘**：
+  - **口径解惑与 `group + tmId` 双重锚定**：第 7/8/9 世代各存在 2 套独立招式机编号体系（如 Gen 9《朱/紫》与《传说 Z-A》共用 `TM069`），且第 4/6 世代存在同编号子版本分叉（如 Gen 4 `HM05`、Gen 6 `TM94`）；通过清晰区隔「独立招式（初登场世代）」与「招式机编号条目（作品世代 + 实时去重招式数）」，并以 `gen + group + q + tmId` 协议精准定位、配合 `skipNextUrlWriteRef` 消除同页导航 URL 竞态，彻底解决跨版本编号冲突与口径混淆。
+
+### 2026-12-27 — `[备注]` v1.4 规划暂缓与后续候选开发备忘
+
+- **状态说明**：本轮迭代暂止于 v1.2/v1.3 功能闭环及全量道具图标、列表预览打磨，**v1.4 暂不立项开发**，特此沉淀至开发日志留作后续按需启动的参考清单（原第三梯队中的「特殊进化总览与条件反查 `/evolutions`」已前置落地完成，不再列入待办）。
+- **后续候选清单（预计总离线数据增量约 0.38 MB，全部按需懒加载且不增宽顶栏 3 块玻璃）**：
+  1. **实战伤害计算器（Damage Calc）+ 全环境速度线（Speed Tiers）**：作为对战工坊（`/battle`）第 5 标签页接入，复用现有形态/招式/体重与 399 场 Boss（含 53 只 7 星太晶战）数据，支持 16 档乱数确一/确二、太晶双倍本系、双打群体衰减、体重招式威力及顺风/围巾/麻痹/天气/戏法空间速度线；同步为冠军配队槽位扩展性格、个体值（IV）、努力值（EV）、等级与太晶属性，补齐 Pokémon Showdown 满血双向互通。
+  2. **对战机制与跨世代差异口袋手册**：基于本机 52poke 归档增量提取 `battle-mechanics.json`（约 100 KB），并复用现有多世代相克、天气与场地底座，补齐异常状态、状态变化、能力变化正负六阶精确倍率、先制度阶梯（从帮助 `+5` 到戏法空间 `-7`），以及老世代与改版玩家高频查阅的「第 1–3 世代按属性分物特对照表」（入口归入「探索」宫格百科词典）。
+  3. **刷闪计数器 + 《朱/紫》三明治食谱与 6 星太晶坑锦囊**：刷闪计数器零新数据（复用本地异色立绘/动图，提供 50%/90%/95% 概率里程碑与历次记录）；另可从本机 52poke 归档增量提取 `sv-guides.json`（约 280 KB，含 151 道三明治按目标食力/现有秘传调味料反查配方，以及 250+ 场帕底亚/北上/蓝莓 6 星太晶坑配招与秘传料掉落表，支持一键跳对战工坊找打手与算伤害；入口归入「探索」宫格收集与趣味）。
+  4. **Mac / Electron 桌面端伴侣模式**：零新数据，扩展 `electron/main.mjs` 与 `preload.mjs` 原生 IPC，提供全局快捷键（如 `Cmd+Shift+P`）秒唤查表、一键置顶紧凑悬浮窗（Always-on-Top，方便边玩游戏边看属性弱点或点刷闪计数）及原生文件保存对话框；Web 网页端自动隐藏优雅降级（开关归入顶栏右侧系统菜单）。
+
+### 2026-12-27 — `[新增]` 道具百科「列表预览」双栏工作台、一键展开全部 723 项与快速跳页滑块
+
+- **改动内容**：
+  - **双栏列表预览与手机端行内展开（`[新增]`）**：新建 `src/lib/itemListHelpers.ts` 与纯轻 DOM 零玻璃嵌套组件 `src/components/items/ItemListPreview.tsx`，在 `src/pages/ItemsPage.tsx` 升级「卡片 / 列表预览」双视图（同步 URL `?view=list` 与 `localStorage` 偏好）并复用快速跳页滑块 `QuickPageScrubber`（拖动浮标实时展示目标页首尾道具名，扩展 `rangeTitlePrefix` 以区分宝可梦与道具）；列表预览支持 `60/页` 与一键「全部（723 项）」流畅拉通浏览、默认分类排序下自动生成分类分组头与「仅看此分类」、表头直点排序（世代/投掷/野生/Boss 与顶部排序下拉双向同步）及宽屏 `↑`/`↓` 键盘极速切预览；宽屏右侧常驻吸顶实时预览卡，完整呈现分类径向光晕大号图标、序号切换与一键复制、完整基础与对战效果、树果口味/产量/自然之恩/半血混乱预警、野生携带宝可梦官图直达卡以及进化道具路线直达；中窄屏与 390px 手机端自动降级为行内原地展开预览抽屉，零横向溢出。
+  - **验证与单测**：新增 `tests/itemListHelpers.test.ts`（4 项单测，全仓扩至 44 套 / 150 项全绿），通过 `npm run typecheck`、Vite 6 生产构建（3.68s），并在真实无头 Edge（WebGL2 + 本地 `electron/mediaServer.mjs` 真实图标回源）完成 1360 浅/暗双主题、野生排序吸顶与 390 手机端行内展开截图复核（0 裂图、0 控制台错误、0 玻璃嵌套、0 横向溢出）。
+
+### 2026-12-27 — `[新增]` 全量 719 项道具图标清单、双端离线图包扩容至 13,155 张与全站图标视觉接入，及 `[修复]` macOS 图包构建 `.DS_Store` 缺陷
+
+- **改动内容**：
+  - **全量道具图标清单与全量并发可达性实测（`[新增]`）**：新建 `scripts/build_item_media_manifest.py` 生成与 `battle-media-manifest.json` 严格同构的 `public/data/item-media-manifest.json`（307.8 KB / gzip 25.3 KB），覆盖 **719 / 723（99.45%）** 项真实官方道具图标（其中 684 项具备 2–3 域名容灾，落盘 2,693 条候选 URL 全量实测返回 HTTP 200 与有效 PNG 魔数；4 项第 2 世代废除且官方未绘制背包图标的道具 `berserk-gene`、`pink-bow`、`polkadot-bow`、`brick-piece` 绝不写入问号占位图，留交前端优雅降级）；同步在 `scripts/verify_data.py` 新增 9.7 节外键/白名单/零占位图门禁并新增 `tests/itemMediaManifest.test.ts`（4 项单测全过）。
+  - **双端离线媒体管道扩展 `item` 分类与图包扩容（`[新增]` / `[修复]`）**：扩展 `shared/mediaRegistry.mjs`、`shared/assetMedia.mjs`（支持多 manifest 合并查表与分源白名单校验）、`shared/mediaPackImporter.mjs`、`src/lib/zipBrowserImporter.ts`、`src/lib/mediaCache.ts`、`electron/mediaServer.mjs`、`vite.config.ts`、`scripts/build-image-pack.mjs` 及 `scripts/verify_pack.mjs` 全面纳入 `item` 道具资产（新增 `tests/itemMediaPipeline.test.ts` 5 套 / 10 项全链路单测全过）；增量复用原有 12,436 张宝可梦/多形态/对战原图并下载全部 719/719 张道具图标，安全原子重建 `packs/pokemon-all-images-gen1-9.zip` 至 **13,155 张**（增量 +7.81 MB / +0.43%，总 1,814.58 MB，`verify_pack.mjs` 全项 PASS）；顺带修复 `build-image-pack.mjs` 在 macOS 下 `/usr/bin/zip` 混入 `.DS_Store` 导致白名单校验失败以及收尾删除暂存目录偶发 `ENOTEMPTY` 报错两处缺陷。
+  - **统一高颜值零玻璃嵌套 `ItemIcon` 与全站 10 处界面全面接入（`[新增]` / `[优化]`）**：新建 `src/components/ItemIcon.tsx`（纯轻 DOM 零玻璃嵌套，支持 `itemId` 零查表直渲与 `itemName` 模块级按需查表缓存、双端离线包 blob 优先与 `mediaPackVersion` 热刷新、32×32 小像素原图放大自动 `pixelated` 锐利渲染及 9 大分类配色矢量降级防裂图）；全面接入道具百科卡片（`ItemsPage.tsx`）、全局道具弹窗大号头图（`ItemDetailDialog.tsx`）、顶栏第 6 层道具搜索与离线图包管理弹窗中文资产统计（`PokedexFrame.tsx`，补齐 `item: 道具图标`、`trainer: 训练家立绘`、`badge: 道馆徽章` 及全部变体统计与新版说明文案）、特殊进化页与详情页进化链（`EvolutionsPage.tsx`、`EvolutionTab.tsx`）、培育工作台四件套/预算/遗传规则（`BreedingWorkshopPage.tsx`）、详情页野生携带（`BattleTab.tsx`）以及冠军配队全链路（`TeamRosterStage.tsx`、`TeamMemberDrawer.tsx`、`TeamTemplateGallery.tsx`）。
+- **原因 / 复盘**：
+  - **画质与离线容灾兼顾**：719 项道具中 709 项采用 100–160px 官方高清背包/梦世界图标，10 项 Gen 2 经典旧果实采用 32×32 官方像素图，4 项废除道具官方无图；通过在 `ItemIcon` 中依据 `naturalWidth/Height <= 40` 自适应切换像素锐化与高清平滑插值，并以 9 大分类矢量图标兜底缺图与离线无包场景，实现零裂图且大小屏均清晰通透。
+
+### 2026-12-27 — `[新增]` 道具与全世代招式机百科、地区图鉴/版本限定/30 格活体盒位、培育 EV/IV 工作台与特殊进化反查，`[优化]` 全局游玩版本联动与数据外键门禁，及 `[修复]` 满级经验与野生携带历史脏数据
+
+- **改动内容**：
+  - **道具、树果、精灵球与全世代招式机百科（`/items`）及全局道具弹窗（`[新增]`）**：新建 `scripts/build_items_tm_data.py` 提取 `public/data/items.json`（723 项、288.7 KB，含 126 项野生可刷反查 / 609 条外键、94 项 Boss 常用、73 种树果详解与 171 项进化相关）及 `public/data/tm-catalog.json`（1,329 条 / 12 组版本分组、253.4 KB，覆盖 Gen 1–9 TM/TR/HM）；新建 `src/lib/itemsLoader.ts`（补充 89 个道具专有缺字拼音代理表，实现 100% 拼音首字母与全拼检索）、`src/components/ItemDetailDialog.tsx`（与特性/招式/性格四方双向互斥且内部 0 玻璃嵌套，完整展示对战机制、树果参数、Boss 频次与野生携带者跳转）与 `src/pages/ItemsPage.tsx` 双视图；同步打通详情页野生携带（`BattleTab.tsx`）、招式表 TM/TR/HM 编号跳转（`MovesTab.tsx`）、冠军配队（`TeamRosterStage.tsx`、`TeamMemberDrawer.tsx`、`TeamTemplateGallery.tsx`）、进化链与培育工作台道具直达。
+  - **分地区图鉴追踪、双版本限定换宠清单、30 格活体盒位（`/collection`）与全局游玩版本联动（`[新增]` / `[优化]`）**：新建 `scripts/build_regional_exclusives_data.py` 绕开旧索引脏键，直接从本机 52poke 官方总表与原始归档抽取 `public/data/regional-dexes.json`（24 份官方地区图鉴 / 5,474 条连续编号、183.7 KB）与 `public/data/version-exclusives.json`（20 组双版本及 DLC 对照 / 1,031 条、54.4 KB）；新建 39 个游玩版本元数据（`src/data/gameVersions.ts`）与全局游玩版本状态上下文（`src/lib/gameContext.ts`），扩展本地进度存储（`src/lib/storage.ts`、`src/hooks/useTrainerProgress.ts`）纳入异色（`shinyCaught`）与形态（`formCaught`）收服；落地 `src/pages/CollectionHubPage.tsx` 三板块（24 份地区图鉴分卷追踪、双版本限定对照与一键复制/导出 `.txt` 缺漏换宠清单、6×5 30 格常规/异色活体图鉴盒位打卡）；全局游玩版本切换落位于探索宫格顶部、首页筛选栏与收集中心（不增宽顶栏 3 块玻璃），首页（`HomePage.tsx`）新增游玩版本轻提示条、「仅看本版地区图鉴 vs 浏览全部 1,025 只」切换、本版独占/对版需交换徽章与「异色已收服」筛选，详情页「分布」标签（`DistributionTab.tsx`）新增当前版本获取指引与匹配行高亮。
+  - **培育与 EV/IV 一站式工作台（`/breeding`）+ 招式工坊 2–3 步跨蛋群遗传链（`[新增]`）**：新建 `scripts/build_evolution_and_breeding_data.py` 生成 `public/data/ev-yields.json`（1,055 条，覆盖全部 1,025 基础物种与 30 形态，含 965 条纯单维产出、386.1 KB），配套纯 TS 计算引擎（`src/lib/breedingEngine.ts`）与 `src/pages/BreedingWorkshopPage.tsx` 四板块——六维纯产刷 EV 地点反查（联动 4 件套道具弹窗）、营养饮料+羽毛/力量护具+宝可病毒战次/降努力值树果洗点三栏预算、联动 5×5 性格矩阵回填的个体值（IV）实数逆推（含总 EV ≤ 510 校验、脱壳忍者 HP=1 特例与一键填入 31V 参考值），以及 Gen 2–9 孵蛋步数对照与 8 条官方遗传规则速查；招式工坊（`MoveComboFinder.tsx`）「找亲本」新增第 8 世代及以前 2–3 步跨蛋群遗传链可视化路径（保留并升级第 9 世代野餐「模仿香草」弹窗直达），详情页「取得基础点数」旁（`ProfileTab.tsx`）新增「同项刷点」直达。
+  - **特殊进化总览与条件反查专题页（`/evolutions`）（`[新增]`）**：聚合生成 `public/data/evolution-index.json`（527 条进化边含 206 条特殊进化、142.1 KB），新建 `src/pages/EvolutionsPage.tsx` 支持默认仅看特殊进化/全部切换、13 类进化条件彩色胶囊、单机免通讯开关、中/英/日/俗称/拼音多词检索及道具/招式胶囊直开弹窗，并同步接入详情页进化链（`EvolutionTab.tsx`，全量精准命中 226 处道具胶囊、41 处招式胶囊与 36 处单机免通讯标注）。
+  - **全站路由集成、全局道具/TM 搜索与存档备份扩展（`[优化]`）**：在 `src/App.tsx` 同层挂载 `ItemDialogProvider` 并按需懒加载 4 条新路由独立分包；`src/config/navigation.ts` 与 `src/components/PokedexFrame.tsx` 将探索宫格扩充为 14 项并在顶部内置游玩版本快选条（0 玻璃嵌套），顶栏全局搜索静默按需接入第 6 层「道具 / TM」与 9 条子视图中/拼音直达命令；全站存档备份（`src/lib/backupManager.ts`、`src/components/BackupRestoreDialog.tsx`）同步纳入 `shinyCaught`、`formCaught` 与 `selectedVersionId`（支持智能合并、完整覆盖与异常回滚，100% 向后兼容旧版 v1.2 备份）。
+  - **源数据批量清洗修复与全表自动化外键门禁（`[修复]` / `[优化]`）**：执行 `scripts/patch_exp_and_held_items.py --apply` 落盘修复 720 / 1,025 个宝可梦详情 JSON，将全库满级经验（`expAt100`）覆盖率由 `83.71%`（858/1,025）拉升至 `100.00%`（1,025/1,025，补齐全部 167 物种与 239 形态缺漏），彻底清零 `battle.heldItems` 中 1,659 条历史脏行与错位行（免责声明、活动赠送、传说阿尔宙斯掉落、5%/50% 双列与 rowspan 错位、Gen 1 时空胶囊与旁支条目，清洗为 403 物种 / 1,913 条干净记录，残余脏行与繁体残渣归零）；同步升级 `scripts/verify_data.py` 对源数据修复及全部 6 份新增离线数据集执行完整性、7 大核心地区图鉴计数与 100% 跨表外键回归门禁。
+- **原因 / 复盘**：
+  - **源数据清洗与绕开旧索引脏键**：早期提取数据在野生携带表和地区图鉴键位上存在免责声明混入、表格错位及 `expAt100` 缺漏；本次统一回溯本机 52poke 官方总表与原始归档，并在 `scripts/verify_data.py` 固化 6 份新数据集的 100% 外键断言（`items` / `tm-catalog` / `regional-dexes` / `version-exclusives` / `evolution-index` / `ev-yields`），保障后续迭代零坏链回流。
+  - **顶栏玻璃预算与弹窗互斥一致性**：为严守顶栏右侧 3 块液态玻璃与桌面端充裕拖拽留白（1360px 窗口留白 119px），游玩版本选择器未独立占用顶栏而是收敛进探索宫格顶部、首页筛选栏与收集中心；四方百科弹窗（道具/特性/招式/性格）共用统一互斥事件确保同屏恒为 1，全部弹窗与探索浮层内部保持 0 嵌套玻璃。
+  - **真机 WebGL2 验收闭环修复 5 项 UI 与移动端越界问题**：本轮除 `npm run typecheck`、Vite 6 生产构建、`python3 scripts/verify_data.py` 与 37 套 / 132 项自动化单元测试全部通过外，在真实无头 Chromium（WebGL2 激活）三视口（`1360×880`、`960×680`、`390×844`）× 浅/暗双主题全链路验收中拦截并闭环复验修复了 5 项问题（零控制台报错、零 React 警告、零本地资源 404）：
+    1. 浅色主题「探索」14 项宫格（`PokedexFrame.tsx`）文字与衬底对比度穿帮 → 修复后全视口浅色模式均呈现高对比深色文字与亮白衬底，暗色无回归且 0 嵌套玻璃；
+    2. 390px 移动端首页（`HomePage.tsx`）5 项收集筛选分段条向右越界 `+43px` → 调整自适应布局后完整容纳卡片内，越界 0px；
+    3. 390px 移动端 `/items`（`ItemsPage.tsx`）顶部双视图 Tab 越界 `+16px` → 收口容器布局后浅/暗双主题越界 0px；
+    4. 390px 移动端 `/collection`（`CollectionHubPage.tsx`）顶部 3 板块 Tab 越界 `+93px` 且地区图鉴下拉框（`#regional-dex-selector`）越界 → 优化窄屏排布后 3 项完整可点、下拉框贴合卡片宽度，越界 0px；
+    5. 390px 移动端 `/breeding`（`BreedingWorkshopPage.tsx`）顶部 4 项 Tab「孵蛋」半字截断 → 调整为四等分完整居中展示且无裁切。
+
 ### 2026-12-26 — `[修改]` 顶栏减负重构与全局导航升级，`[新增]` 俗称拼音秒搜、25 性格矩阵、捕获率模拟器、特性百科页与存档备份/Showdown 互通
 
 - **改动内容**：

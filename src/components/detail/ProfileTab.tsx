@@ -9,11 +9,13 @@ import {
   Scale,
   ShieldCheck,
   Sparkles,
+  Sprout,
   Tag,
   Target,
 } from 'lucide-react'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { loadAbilitiesMap } from '@/lib/dataLoader'
+import type { BattleStatKey } from '@/lib/natures'
 import { getTypeStyle } from '@/lib/typeColors'
 import type { AbilityEntry, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
@@ -83,6 +85,51 @@ function abilitiesSignature(form: PokemonFormProfile): string {
     .join('|')
 }
 
+const EV_STAT_TOKEN_TO_KEY: Record<string, BattleStatKey> = {
+  hp: 'hp',
+  攻击: 'atk',
+  攻擊: 'atk',
+  防御: 'def',
+  防禦: 'def',
+  特攻: 'spa',
+  特防: 'spd',
+  速度: 'spe',
+}
+
+const EV_STAT_TIE_ORDER: readonly BattleStatKey[] = ['hp', 'atk', 'def', 'spa', 'spd', 'spe']
+
+function parsePrimaryEvStat(raw: string | undefined): BattleStatKey | null {
+  if (!raw) return null
+  const totals: Record<BattleStatKey, number> = {
+    hp: 0,
+    atk: 0,
+    def: 0,
+    spa: 0,
+    spd: 0,
+    spe: 0,
+  }
+  const regex = /(HP|攻击|攻擊|防御|防禦|特攻|特防|速度)\s*\+\s*(\d+)/gi
+  let match: RegExpExecArray | null = regex.exec(raw)
+  while (match !== null) {
+    const token = match[1].toLowerCase()
+    const key = EV_STAT_TOKEN_TO_KEY[token] ?? EV_STAT_TOKEN_TO_KEY[match[1]]
+    const amount = Number.parseInt(match[2], 10)
+    if (key && Number.isFinite(amount) && amount > 0) {
+      totals[key] += amount
+    }
+    match = regex.exec(raw)
+  }
+  let best: BattleStatKey | null = null
+  let bestVal = 0
+  for (const stat of EV_STAT_TIE_ORDER) {
+    if (totals[stat] > bestVal) {
+      bestVal = totals[stat]
+      best = stat
+    }
+  }
+  return best
+}
+
 export function ProfileTab({
   detail,
   forms,
@@ -149,6 +196,7 @@ export function ProfileTab({
   const catchSimUrl = isDefaultForm
     ? `/catch?pokemon=${detail.id}`
     : `/catch?pokemon=${detail.id}&form=${encodeURIComponent(activeForm.key)}`
+  const primaryEvStat = useMemo(() => parsePrimaryEvStat(effectiveEvYield), [effectiveEvYield])
 
   return (
     <div className="flex flex-col gap-5">
@@ -449,6 +497,16 @@ export function ProfileTab({
                 >
                   <Target className="size-3" />
                   测捕获率
+                </Link>
+              )}
+              {item.label === '取得基础点数' && primaryEvStat && (
+                <Link
+                  to={`/breeding?tab=ev&stat=${primaryEvStat}`}
+                  aria-label={`前往培育工作台查看 ${detail.nameZh} 同项努力值刷点`}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-300/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 transition-colors hover:border-emerald-500 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:border-emerald-500/45 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:border-emerald-400 dark:hover:bg-emerald-900/60"
+                >
+                  <Sprout className="size-3" />
+                  同项刷点
                 </Link>
               )}
             </div>

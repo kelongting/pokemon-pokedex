@@ -438,6 +438,8 @@ export interface MediaPackManifest {
   includesBattleAssets?: boolean
   trainerAssetCount?: number
   badgeAssetCount?: number
+  includesItemAssets?: boolean
+  itemAssetCount?: number
   [key: string]: unknown
 }
 

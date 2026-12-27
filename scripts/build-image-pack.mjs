@@ -4,11 +4,13 @@
  *
  * 用法：
  *   node scripts/build-image-pack.mjs --preset=all --concurrency=24 --out=packs/pokemon-all-images-gen1-9.zip
+ *   node scripts/build-image-pack.mjs --preset=all --reuse-pack=packs/pokemon-all-images-gen1-9.zip --out=packs/pokemon-all-images-gen1-9.zip
  *   node scripts/build-image-pack.mjs --preset=core
  *   node scripts/build-image-pack.mjs --preset=core --limit=5 --keep-staging
+ *   node scripts/build-image-pack.mjs --preset=all --no-item-assets
  */
 
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
@@ -29,6 +31,8 @@ const STAGING_DIR = path.join(ROOT_DIR, '.cache', 'pack-staging')
 const LOCAL_MEDIA_CACHE_DIR = path.join(ROOT_DIR, '.cache', 'media', 'image')
 const FORMS_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'forms-media-ids.json')
 const BATTLE_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'battle-media-manifest.json')
+const ITEM_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'item-media-manifest.json')
+const BATTLE_ASSET_CATEGORIES = Object.freeze(['trainer', 'badge'])
 const DEFAULT_OUT = 'packs/pokemon-all-images-gen1-9.zip'
 const CORE_VARIANTS = ['artwork', 'artwork-shiny']
 const FORM_ALL_VARIANTS = new Set([
@@ -60,6 +64,7 @@ function parseArgs(argv) {
     reusePack: '',
     noForms: false,
     noBattleAssets: false,
+    noItemAssets: false,
   }
   for (const raw of argv) {
     if (raw === '--keep-staging') {
@@ -68,6 +73,8 @@ function parseArgs(argv) {
       opts.noForms = true
     } else if (raw === '--no-battle-assets') {
       opts.noBattleAssets = true
+    } else if (raw === '--no-item-assets') {
+      opts.noItemAssets = true
     } else if (raw.startsWith('--reuse-pack=')) {
       opts.reusePack = raw.slice('--reuse-pack='.length).trim()
     } else if (raw.startsWith('--preset=')) {
@@ -99,35 +106,73 @@ function loadFormMediaIds() {
   }
 }
 
-function loadBattleMediaManifest() {
-  if (!fs.existsSync(BATTLE_MEDIA_PATH)) return { trainer: [], badge: [] }
+function loadAssetCategoriesFromFile(filePath, allowedCategories, acc) {
+  if (!fs.existsSync(filePath)) return
   try {
-    const data = JSON.parse(fs.readFileSync(BATTLE_MEDIA_PATH, 'utf8'))
-    const result = {}
-    for (const category of ASSET_IMAGE_CATEGORIES) {
+    const data = JSON.parse(fs.readFileSync(filePath, 'utf8'))
+    for (const category of allowedCategories) {
       const rawMap = data?.[category]
-      const list = []
-      if (rawMap && typeof rawMap === 'object') {
-        for (const [slug, entry] of Object.entries(rawMap)) {
-          if (!ASSET_SLUG_RE.test(slug) || !entry || !Array.isArray(entry.urls)) continue
-          const urls = entry.urls.filter((u) => typeof u === 'string' && u.startsWith('https://'))
-          if (urls.length > 0) list.push({ slug, urls })
+      if (!rawMap || typeof rawMap !== 'object') continue
+      for (const [slug, entry] of Object.entries(rawMap)) {
+        if (!ASSET_SLUG_RE.test(slug) || !entry || !Array.isArray(entry.urls)) continue
+        const urls = entry.urls.filter((u) => typeof u === 'string' && u.startsWith('https://'))
+        if (urls.length > 0) {
+          acc[category].set(slug, { slug, urls })
         }
       }
-      list.sort((a, b) => a.slug.localeCompare(b.slug))
-      result[category] = list
     }
-    return result
   } catch {
-    return { trainer: [], badge: [] }
+    // 忽略损坏或不可读的 manifest 文件
+  }
+}
+
+function loadAssetMediaManifests({ includeBattleAssets, includeItemAssets }) {
+  /** @type {Record<string, Map<string, { slug: string, urls: string[] }>>} */
+  const acc = {}
+  for (const category of ASSET_IMAGE_CATEGORIES) {
+    acc[category] = new Map()
+  }
+
+  if (includeBattleAssets) {
+    loadAssetCategoriesFromFile(BATTLE_MEDIA_PATH, BATTLE_ASSET_CATEGORIES, acc)
+  }
+  if (includeItemAssets) {
+    loadAssetCategoriesFromFile(ITEM_MEDIA_PATH, ['item'], acc)
+  }
+
+  const result = {}
+  for (const category of ASSET_IMAGE_CATEGORIES) {
+    const list = Array.from(acc[category].values())
+    list.sort((a, b) => a.slug.localeCompare(b.slug))
+    result[category] = list
+  }
+  return result
+}
+
+function readReusePackManifest(zipPath) {
+  if (!fs.existsSync('/usr/bin/unzip')) return null
+  try {
+    const res = spawnSync('/usr/bin/unzip', ['-p', zipPath, 'manifest.json'], {
+      encoding: 'utf8',
+      maxBuffer: 4 * 1024 * 1024,
+    })
+    if (res.status !== 0 || !res.stdout) return null
+    const parsed = JSON.parse(res.stdout)
+    return parsed && typeof parsed === 'object' ? parsed : null
+  } catch {
+    return null
   }
 }
 
 function restorePackToStaging(zipPath, stagingDir) {
   return new Promise((resolve, reject) => {
-    const child = spawn('/usr/bin/unzip', ['-oq', zipPath, 'image/*', '-d', stagingDir], {
-      stdio: 'inherit',
-    })
+    const child = spawn(
+      '/usr/bin/unzip',
+      ['-oq', zipPath, 'image/*', '-x', '*.DS_Store', '*/.DS_Store', '__MACOSX/*', '-d', stagingDir],
+      {
+        stdio: 'inherit',
+      },
+    )
     child.on('error', reject)
     child.on('close', (code) => {
       if (code === 0) resolve()
@@ -202,7 +247,12 @@ async function fetchWithRetry(url, kind, extraHeaders = null) {
       if (res.status === 429 || res.status >= 500) {
         lastErr = new Error(`HTTP ${res.status}`)
         if (attempt < MAX_RETRIES) {
-          const backoff = 450 * (2 ** attempt) + Math.floor(Math.random() * 200)
+          const retryAfterRaw = res.headers.get('retry-after')
+          const retryAfterSec = retryAfterRaw ? Number.parseInt(retryAfterRaw, 10) : Number.NaN
+          const backoff =
+            Number.isFinite(retryAfterSec) && retryAfterSec > 0
+              ? Math.min(10000, Math.max(500, retryAfterSec * 1000))
+              : 450 * (2 ** attempt) + Math.floor(Math.random() * 200)
           await sleep(backoff)
           continue
         }
@@ -278,7 +328,7 @@ async function downloadVariantId(variant, spec, id, variantDir) {
   return { status: 'missing' }
 }
 
-async function downloadBattleAsset(category, slug, urls, categoryDir) {
+async function downloadAsset(category, slug, urls, categoryDir) {
   const existing = findExistingStagedFile(categoryDir, slug, ASSET_VALID_EXTS)
   if (existing) {
     return { status: 'cached', size: existing.size }
@@ -321,7 +371,12 @@ async function downloadBattleAsset(category, slug, urls, categoryDir) {
 
     const result = await fetchWithRetry(url, 'image', extraHeaders)
     if (result.ok) {
-      const realExt = detectImageMagicExt(result.buf) || extFromUrlAndHeader(result.url, result.headerType, 'webp')
+      const realExt = detectImageMagicExt(result.buf)
+      if (!realExt) {
+        sawNetworkErr = true
+        lastError = '魔数扩展名识别失败'
+        continue
+      }
       const dest = path.join(categoryDir, `${slug}.${realExt}`)
       await atomicWriteFile(dest, result.buf)
       return { status: 'downloaded', size: result.buf.length }
@@ -475,16 +530,40 @@ async function createStoreZipNode(stagingDir, outZipPath, relEntries) {
 
 function runSystemZip(stagingDir, outZipPath) {
   return new Promise((resolve, reject) => {
-    const child = spawn('/usr/bin/zip', ['-0', '-rq', outZipPath, 'manifest.json', 'image'], {
-      cwd: stagingDir,
-      stdio: 'inherit',
-    })
+    const child = spawn(
+      '/usr/bin/zip',
+      ['-0', '-rq', outZipPath, 'manifest.json', 'image', '-x', '*.tmp', '.DS_Store', '*.DS_Store', '*/.DS_Store', '__MACOSX/*'],
+      {
+        cwd: stagingDir,
+        stdio: 'inherit',
+      },
+    )
     child.on('error', reject)
     child.on('close', (code) => {
       if (code === 0) resolve()
       else reject(new Error(`/usr/bin/zip 退出码 ${code}`))
     })
   })
+}
+
+async function cleanupStagingDir(stagingDir) {
+  const rmOpts = { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }
+  try {
+    await fsp.rm(stagingDir, rmOpts)
+    return { cleaned: true }
+  } catch (firstErr) {
+    // macOS Finder/Spotlight 可能在删除目录瞬间写入 .DS_Store 触发 ENOTEMPTY，先清理全部子项再重试删除目录
+    try {
+      const entries = await fsp.readdir(stagingDir)
+      for (const name of entries) {
+        await fsp.rm(path.join(stagingDir, name), rmOpts).catch(() => {})
+      }
+      await fsp.rm(stagingDir, rmOpts)
+      return { cleaned: true }
+    } catch (retryErr) {
+      return { cleaned: false, error: retryErr || firstErr }
+    }
+  }
 }
 
 async function packZip(stagingDir, outZipPath, relEntries) {
@@ -520,36 +599,56 @@ async function main() {
     : ''
   const targetVariants = opts.preset === 'core' ? CORE_VARIANTS : [...IMAGE_VARIANT_NAMES]
   const formMediaIds = !opts.noForms && opts.limit === 0 ? loadFormMediaIds() : []
-  const includesForms = formMediaIds.length > 0
-  const battleManifest =
-    opts.preset === 'all' && !opts.noBattleAssets && opts.limit === 0
-      ? loadBattleMediaManifest()
-      : { trainer: [], badge: [] }
-  const totalBattleTargets = ASSET_IMAGE_CATEGORIES.reduce(
-    (sum, cat) => sum + (battleManifest[cat]?.length || 0),
+  const wantBattleAssets = opts.preset === 'all' && !opts.noBattleAssets && opts.limit === 0
+  const wantItemAssets = opts.preset === 'all' && !opts.noItemAssets && opts.limit === 0
+  const assetManifest = loadAssetMediaManifests({
+    includeBattleAssets: wantBattleAssets,
+    includeItemAssets: wantItemAssets,
+  })
+  const totalBattleTargets = BATTLE_ASSET_CATEGORIES.reduce(
+    (sum, cat) => sum + (assetManifest[cat]?.length || 0),
     0,
   )
-  const includesBattleAssets = totalBattleTargets > 0
+  const totalItemTargets = assetManifest.item?.length || 0
+  const enabledAssetCategories = ASSET_IMAGE_CATEGORIES.filter((cat) =>
+    cat === 'item' ? wantItemAssets : wantBattleAssets,
+  )
 
   const startMs = Date.now()
   console.log(
-    `[pack] 开始构建离线图片包 preset=${opts.preset} concurrency=${opts.concurrency} variants=${targetVariants.length} forms=${formMediaIds.length} battleAssets=${totalBattleTargets}`,
+    `[pack] 开始构建离线图片包 preset=${opts.preset} concurrency=${opts.concurrency} variants=${targetVariants.length} forms=${formMediaIds.length} battleAssets=${totalBattleTargets} itemAssets=${totalItemTargets}`,
   )
   console.log(`[pack] 暂存目录: ${STAGING_DIR}`)
   console.log(`[pack] 输出文件: ${outZipPath}`)
 
   await fsp.mkdir(path.join(STAGING_DIR, 'image'), { recursive: true })
 
+  let reuseManifest = null
   if (reuseZipPath) {
     if (!fs.existsSync(reuseZipPath)) {
       throw new Error(`--reuse-pack 指定的旧包不存在: ${reuseZipPath}`)
     }
+    reuseManifest = readReusePackManifest(reuseZipPath)
     const rStart = Date.now()
     console.log(`[pack] 正在从旧包恢复基础图片 -> ${reuseZipPath}`)
     await restorePackToStaging(reuseZipPath, STAGING_DIR)
-    console.log(`[pack] ✓ 旧包恢复完成 (${((Date.now() - rStart) / 1000).toFixed(1)}s)`)
+    console.log(
+      `[pack] ✓ 旧包恢复完成 (${((Date.now() - rStart) / 1000).toFixed(1)}s)` +
+        (reuseManifest?.includesForms ? '，旧包已含多形态，将跳过重复探测直接增量补齐缺失资产' : ''),
+    )
   }
 
+  // 若用户显式禁用某类资产，移除暂存区可能残留的对应子目录以保证 ZIP 与 manifest 一致
+  if (opts.noBattleAssets) {
+    for (const cat of BATTLE_ASSET_CATEGORIES) {
+      await fsp.rm(path.join(STAGING_DIR, 'image', cat), { recursive: true, force: true }).catch(() => {})
+    }
+  }
+  if (opts.noItemAssets) {
+    await fsp.rm(path.join(STAGING_DIR, 'image', 'item'), { recursive: true, force: true }).catch(() => {})
+  }
+
+  const reuseAlreadyHasForms = Boolean(reuseZipPath && reuseManifest?.includesForms === true)
   const variantStats = {}
   const relEntries = ['manifest.json']
   let grandFiles = 0
@@ -565,7 +664,10 @@ async function main() {
     await fsp.mkdir(variantDir, { recursive: true })
 
     const baseIds = reuseZipPath ? [] : Array.from({ length: maxId }, (_, i) => i + 1)
-    const variantFormIds = includesForms && FORM_ALL_VARIANTS.has(variant) ? formMediaIds : []
+    const variantFormIds =
+      !reuseAlreadyHasForms && formMediaIds.length > 0 && FORM_ALL_VARIANTS.has(variant)
+        ? formMediaIds
+        : []
     const ids = [...baseIds, ...variantFormIds]
 
     if (ids.length > 0) {
@@ -652,82 +754,85 @@ async function main() {
 
   let trainerAssetCount = 0
   let badgeAssetCount = 0
-  if (includesBattleAssets) {
-    const assetConcurrency = Math.min(opts.concurrency, 8)
-    for (const category of ASSET_IMAGE_CATEGORIES) {
-      const items = battleManifest[category] || []
-      const categoryDir = path.join(STAGING_DIR, 'image', category)
-      await fsp.mkdir(categoryDir, { recursive: true })
+  let itemAssetCount = 0
+  for (const category of enabledAssetCategories) {
+    const items = assetManifest[category] || []
+    const categoryDir = path.join(STAGING_DIR, 'image', category)
+    if (items.length === 0 && !fs.existsSync(categoryDir)) continue
+    await fsp.mkdir(categoryDir, { recursive: true })
 
-      if (items.length > 0) {
-        let done = 0
-        let downloaded = 0
-        let cached = 0
-        let missing = 0
-        let failed = 0
-        let rateLimited = 0
-        let bytes = 0
-        const vStart = Date.now()
-        let lastLog = 0
-        const failSamples = []
+    if (items.length > 0) {
+      const assetConcurrency = category === 'item' ? Math.min(opts.concurrency, 12) : Math.min(opts.concurrency, 8)
+      let done = 0
+      let downloaded = 0
+      let cached = 0
+      let missing = 0
+      let failed = 0
+      let rateLimited = 0
+      let bytes = 0
+      const vStart = Date.now()
+      let lastLog = 0
+      const failSamples = []
 
-        await runWithConcurrency(items, assetConcurrency, async ({ slug, urls }) => {
-          const res = await downloadBattleAsset(category, slug, urls, categoryDir)
-          done += 1
-          if (res.status === 'downloaded') {
-            downloaded += 1
-            bytes += res.size
-          } else if (res.status === 'cached') {
-            cached += 1
-            bytes += res.size
-          } else if (res.status === 'missing') {
-            missing += 1
-          } else {
-            failed += 1
-            if (res.rateLimited) rateLimited += 1
-            if (failSamples.length < 5) failSamples.push(`${slug}: ${res.error}`)
-          }
-
-          const now = Date.now()
-          if (done === items.length || now - lastLog >= 1500) {
-            lastLog = now
-            const pct = ((done / items.length) * 100).toFixed(1)
-            const sec = ((now - vStart) / 1000).toFixed(1)
-            process.stdout.write(
-              `\r[pack] ${category.padEnd(15)} ${String(done).padStart(4)}/${items.length} (${pct}%) | 新下=${downloaded} 复用=${cached} 缺失=${missing} 失败=${failed} | ${formatBytes(bytes)} | ${sec}s`,
-            )
-          }
-        })
-        process.stdout.write('\n')
-
-        if (failSamples.length > 0) {
-          console.warn(`[pack]   ${category} 失败样本: ${failSamples.join('; ')}`)
+      await runWithConcurrency(items, assetConcurrency, async ({ slug, urls }) => {
+        const res = await downloadAsset(category, slug, urls, categoryDir)
+        done += 1
+        if (res.status === 'downloaded') {
+          downloaded += 1
+          bytes += res.size
+        } else if (res.status === 'cached') {
+          cached += 1
+          bytes += res.size
+        } else if (res.status === 'missing') {
+          missing += 1
+        } else {
+          failed += 1
+          if (res.rateLimited) rateLimited += 1
+          if (failSamples.length < 5) failSamples.push(`${slug}: ${res.error}`)
         }
 
-        totalFailed += failed
-        totalRateLimited += rateLimited
+        const now = Date.now()
+        if (done === items.length || now - lastLog >= 1500) {
+          lastLog = now
+          const pct = ((done / items.length) * 100).toFixed(1)
+          const sec = ((now - vStart) / 1000).toFixed(1)
+          process.stdout.write(
+            `\r[pack] ${category.padEnd(15)} ${String(done).padStart(4)}/${items.length} (${pct}%) | 新下=${downloaded} 复用=${cached} 缺失=${missing} 失败=${failed} | ${formatBytes(bytes)} | ${sec}s`,
+          )
+        }
+      })
+      process.stdout.write('\n')
+
+      if (failSamples.length > 0) {
+        console.warn(`[pack]   ${category} 失败样本: ${failSamples.join('; ')}`)
       }
 
-      const files = (await fsp.readdir(categoryDir))
-        .filter((f) => /^[a-z0-9][a-z0-9-]{0,63}\.(png|webp|gif|jpg|jpeg)$/.test(f))
-        .sort()
-
-      let actualBytes = 0
-      for (const f of files) {
-        const st = await fsp.stat(path.join(categoryDir, f))
-        actualBytes += st.size
-        relEntries.push(`image/${category}/${f}`)
-      }
-      variantStats[category] = files.length
-      grandFiles += files.length
-      grandBytes += actualBytes
-      if (category === 'trainer') trainerAssetCount = files.length
-      if (category === 'badge') badgeAssetCount = files.length
-
-      console.log(`[pack] ✓ ${category}: ${files.length} 张，${formatBytes(actualBytes)}（对战模块原图）`)
+      totalFailed += failed
+      totalRateLimited += rateLimited
     }
+
+    const files = (await fsp.readdir(categoryDir))
+      .filter((f) => /^[a-z0-9][a-z0-9-]{0,63}\.(png|webp|gif|jpg|jpeg)$/.test(f))
+      .sort()
+
+    let actualBytes = 0
+    for (const f of files) {
+      const st = await fsp.stat(path.join(categoryDir, f))
+      actualBytes += st.size
+      relEntries.push(`image/${category}/${f}`)
+    }
+    variantStats[category] = files.length
+    grandFiles += files.length
+    grandBytes += actualBytes
+    if (category === 'trainer') trainerAssetCount = files.length
+    if (category === 'badge') badgeAssetCount = files.length
+    if (category === 'item') itemAssetCount = files.length
+
+    const assetLabel = category === 'item' ? '道具百科图标' : '对战模块原图'
+    console.log(`[pack] ✓ ${category}: ${files.length} 张，${formatBytes(actualBytes)}（${assetLabel}）`)
   }
 
+  const includesForms = formFileCount > 0
   const manifest = {
     format: 'pokedex-image-pack',
     version: 1,
@@ -745,6 +850,8 @@ async function main() {
     includesBattleAssets: trainerAssetCount > 0 || badgeAssetCount > 0,
     trainerAssetCount,
     badgeAssetCount,
+    includesItemAssets: itemAssetCount > 0,
+    itemAssetCount,
     variants: variantStats,
     fileCount: grandFiles,
     totalBytes: grandBytes,
@@ -755,8 +862,13 @@ async function main() {
   if (opts.preset === 'core' || opts.limit > 0) {
     const tmpCore = `${outZipPath}.${process.pid}.building.zip`
     await fsp.rm(tmpCore, { force: true })
-    await createStoreZipNode(STAGING_DIR, tmpCore, relEntries)
-    await fsp.rename(tmpCore, outZipPath)
+    try {
+      await createStoreZipNode(STAGING_DIR, tmpCore, relEntries)
+      await fsp.rename(tmpCore, outZipPath)
+    } catch (err) {
+      await fsp.rm(tmpCore, { force: true }).catch(() => {})
+      throw err
+    }
     packerUsed = 'node-store'
   } else {
     packerUsed = await packZip(STAGING_DIR, outZipPath, relEntries)
@@ -767,15 +879,21 @@ async function main() {
   console.log('='.repeat(68))
   console.log(`[pack] 构建完成 (${packerUsed})，耗时 ${elapsed}s`)
   console.log(
-    `[pack] 文件总数: ${grandFiles} 张（其中多形态文件 ${formFileCount} 张 / ${formMediaIds.length} 个形态 ID，训练家立绘 ${trainerAssetCount} 张，徽章 ${badgeAssetCount} 张），原始总体积: ${formatBytes(grandBytes)}`,
+    `[pack] 文件总数: ${grandFiles} 张（其中多形态文件 ${formFileCount} 张 / ${formMediaIds.length} 个形态 ID，训练家立绘 ${trainerAssetCount} 张，徽章 ${badgeAssetCount} 张，道具图标 ${itemAssetCount} 张），原始总体积: ${formatBytes(grandBytes)}`,
   )
   console.log(`[pack] ZIP 体积: ${formatBytes(zipStat.size)} -> ${outZipPath}`)
   console.log(`[pack] 失败总数: ${totalFailed}（其中 429 限流: ${totalRateLimited}）`)
   console.log('='.repeat(68))
 
   if (!opts.keepStaging) {
-    await fsp.rm(STAGING_DIR, { recursive: true, force: true })
-    console.log(`[pack] 已自动清理暂存目录: ${STAGING_DIR}`)
+    const cleanup = await cleanupStagingDir(STAGING_DIR)
+    if (cleanup.cleaned) {
+      console.log(`[pack] 已自动清理暂存目录: ${STAGING_DIR}`)
+    } else {
+      console.warn(
+        `[pack] ⚠ 暂存目录清理遇到系统占用（已跳过，不影响产出包）: ${cleanup.error?.message || cleanup.error}`,
+      )
+    }
   } else {
     console.log(`[pack] 保留暂存目录 (--keep-staging): ${STAGING_DIR}`)
   }

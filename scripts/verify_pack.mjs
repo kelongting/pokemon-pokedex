@@ -24,8 +24,11 @@ const ROOT_DIR = path.resolve(__dirname, '..')
 const DEFAULT_ZIP = path.join(ROOT_DIR, 'packs', 'pokemon-all-images-gen1-9.zip')
 const FORMS_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'forms-media-ids.json')
 const BATTLE_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'battle-media-manifest.json')
+const ITEM_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'item-media-manifest.json')
+const BATTLE_ASSET_CATEGORIES = Object.freeze(['trainer', 'badge'])
 const SPOT_FORM_IDS = [10242, 10034, 10035, 10196, 10103, 10001, 10008, 10273, 10276]
 const SPOT_BATTLE_ASSETS = ['trainer/red', 'trainer/cynthia', 'trainer/leon', 'badge/galar-fire', 'badge/galar-water']
+const SPOT_ITEM_ASSETS = ['item/master-ball', 'item/life-orb', 'item/sitrus-berry', 'item/leftovers', 'item/fire-stone']
 const BASE_REQUIRED_VARIANTS = [
   'artwork', 'artwork-shiny', 'home', 'home-shiny',
   'sprite-gen1', 'sprite-gen2', 'sprite-gen3', 'sprite-gen4',
@@ -199,21 +202,23 @@ async function main() {
     const variantCounts = {}
     const baseVariantCounts = {}
     const formVariantCounts = {}
-    const assetSlugsByCategory = { trainer: new Set(), badge: new Set() }
+    const assetSlugsByCategory = Object.fromEntries(ASSET_IMAGE_CATEGORIES.map((cat) => [cat, new Set()]))
     const artworkIds = new Set()
     const entryByKey = new Map()
     let totalRawBytes = 0
     let formFilesTotal = 0
     let battleAssetFilesTotal = 0
+    let itemAssetFilesTotal = 0
     for (const e of entries) {
       if (e.name === 'manifest.json' || e.name.endsWith('/')) continue
-      const assetMatch = e.name.match(/^image\/(trainer|badge)\/([a-z0-9][a-z0-9-]{0,63})\.(png|gif|webp|jpg|jpeg)$/)
+      const assetMatch = e.name.match(/^image\/(trainer|badge|item)\/([a-z0-9][a-z0-9-]{0,63})\.(png|gif|webp|jpg|jpeg)$/)
       if (assetMatch) {
         const [, category, slug] = assetMatch
         variantCounts[category] = (variantCounts[category] || 0) + 1
         assetSlugsByCategory[category].add(slug)
         entryByKey.set(`${category}/${slug}`, e)
-        battleAssetFilesTotal += 1
+        if (category === 'item') itemAssetFilesTotal += 1
+        else battleAssetFilesTotal += 1
         totalRawBytes += e.uncompSize
         mediaEntries.push(e)
         continue
@@ -240,7 +245,7 @@ async function main() {
 
     console.log('-'.repeat(68))
     console.log(
-      `变体统计（总图片=${mediaEntries.length}，其中多形态=${formFilesTotal}，对战原图=${battleAssetFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`,
+      `变体统计（总图片=${mediaEntries.length}，其中多形态=${formFilesTotal}，对战原图=${battleAssetFilesTotal}，道具图标=${itemAssetFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`,
     )
     for (const v of IMAGE_VARIANT_NAMES) {
       const baseCnt = baseVariantCounts[v] || 0
@@ -251,7 +256,8 @@ async function main() {
     }
     for (const cat of ASSET_IMAGE_CATEGORIES) {
       const cnt = variantCounts[cat] || 0
-      console.log(`  ${cat.padEnd(16)} 对战原图 ${String(cnt).padStart(4)} 张`)
+      const label = cat === 'item' ? '道具图标' : '对战原图'
+      console.log(`  ${cat.padEnd(16)} ${label} ${String(cnt).padStart(4)} 张`)
     }
 
     const errors = []
@@ -301,7 +307,7 @@ async function main() {
     if (fs.existsSync(BATTLE_MEDIA_PATH)) {
       const bm = JSON.parse(await fsp.readFile(BATTLE_MEDIA_PATH, 'utf8'))
       console.log('-'.repeat(68))
-      for (const cat of ASSET_IMAGE_CATEGORIES) {
+      for (const cat of BATTLE_ASSET_CATEGORIES) {
         const expectedSlugs = Object.keys(bm?.[cat] || {})
         const present = expectedSlugs.filter((s) => assetSlugsByCategory[cat].has(s))
         const missing = expectedSlugs.filter((s) => !assetSlugsByCategory[cat].has(s))
@@ -335,6 +341,48 @@ async function main() {
       }
       console.log(
         `重点对战原图魔数抽检: ${battleSpotOk}/${SPOT_BATTLE_ASSETS.length} -> ${battleSpotDetails.join(', ')}`,
+      )
+    }
+
+    // 校验道具百科图标覆盖率及核心道具魔数抽检
+    if (fs.existsSync(ITEM_MEDIA_PATH)) {
+      const im = JSON.parse(await fsp.readFile(ITEM_MEDIA_PATH, 'utf8'))
+      const expectedItemSlugs = Object.keys(im?.item || {})
+      const presentItems = expectedItemSlugs.filter((s) => assetSlugsByCategory.item.has(s))
+      const missingItems = expectedItemSlugs.filter((s) => !assetSlugsByCategory.item.has(s))
+      console.log('-'.repeat(68))
+      console.log(
+        `道具图标 ${'item'.padEnd(8)} 覆盖: ${presentItems.length}/${expectedItemSlugs.length} (${((presentItems.length / Math.max(1, expectedItemSlugs.length)) * 100).toFixed(2)}%)` +
+          (missingItems.length ? ` | 缺失: ${missingItems.slice(0, 15).join(', ')}` : ''),
+      )
+      if (missingItems.length > 0) {
+        errors.push(`道具图标 item 缺失 ${missingItems.length} 张: ${missingItems.slice(0, 10).join(', ')}`)
+      }
+      if (manifest.includesItemAssets !== true) {
+        errors.push('manifest.includesItemAssets 未设为 true')
+      }
+      if (typeof manifest.itemAssetCount === 'number' && manifest.itemAssetCount !== itemAssetFilesTotal) {
+        errors.push(`manifest.itemAssetCount (${manifest.itemAssetCount}) 与实际道具图标数 (${itemAssetFilesTotal}) 不一致`)
+      }
+
+      let itemSpotOk = 0
+      const itemSpotDetails = []
+      for (const key of SPOT_ITEM_ASSETS) {
+        const ent = entryByKey.get(key)
+        if (!ent) {
+          errors.push(`必抽道具图标缺失: ${key}`)
+          continue
+        }
+        const buf = await readEntryBuffer(fh, ent)
+        if (buf.length >= 32 && hasValidMediaMagic('image', buf)) {
+          itemSpotOk += 1
+          itemSpotDetails.push(`${key}(${formatBytes(buf.length)})`)
+        } else {
+          errors.push(`必抽道具图标魔数失败: ${key} (${buf.length}B)`)
+        }
+      }
+      console.log(
+        `重点道具图标魔数抽检: ${itemSpotOk}/${SPOT_ITEM_ASSETS.length} -> ${itemSpotDetails.join(', ')}`,
       )
     }
 

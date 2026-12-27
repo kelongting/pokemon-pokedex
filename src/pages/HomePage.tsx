@@ -12,6 +12,7 @@ import {
   Database,
   Eye,
   FolderArchive,
+  Gamepad2,
   GitCompareArrows,
   Heart,
   Layers,
@@ -39,8 +40,23 @@ import { MediaImage } from '@/components/MediaImage'
 import { OPEN_MEDIA_DIALOG_EVENT } from '@/components/PokedexFrame'
 import { QuickPageScrubber } from '@/components/QuickPageScrubber'
 import { TypeBadge } from '@/components/TypeBadge'
+import {
+  GAME_VERSIONS,
+  getGameVersionById,
+  getGameVersionPairIds,
+  type GameVersionInfo,
+  type RegionalDexDataset,
+  type VersionExclusivesDataset,
+} from '@/data/gameVersions'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { loadPokemonDetail } from '@/lib/dataLoader'
+import {
+  getCachedRegionalDexes,
+  getCachedVersionExclusives,
+  loadRegionalDexes,
+  loadVersionExclusives,
+  useGameContext,
+} from '@/lib/gameContext'
 import {
   formatBytes,
   getCacheStats,
@@ -57,9 +73,11 @@ import {
   type PokemonFormEntry,
 } from '@/lib/pokemonSearch'
 import { setScanningState } from '@/lib/speech'
+import { buildCollectionKey } from '@/lib/storage'
 import {
   ALL_TYPES,
   GENERATIONS,
+  getGenLabel,
   getTypeStyle,
   isFormSpecificTag,
   matchesSpecialTagForForm,
@@ -82,9 +100,28 @@ interface HomePageProps {
   onReload: (force?: boolean) => Promise<void>
 }
 
-type ProgressFilter = 'all' | 'favorite' | 'caught' | 'uncaught'
+type ProgressFilter = 'all' | 'favorite' | 'caught' | 'shiny' | 'uncaught'
 type ViewMode = 'grid' | 'table'
 type SortKey = 'id' | 'total' | 'hp' | 'atk' | 'def' | 'spa' | 'spd' | 'spe'
+
+interface VersionExclusiveBadgeInfo {
+  kind: 'own' | 'counterpart'
+  label: string
+  title: string
+}
+
+const HOME_VERSIONS_BY_GEN: ReadonlyArray<{ gen: number; versions: GameVersionInfo[] }> = [
+  9, 8, 7, 6, 5, 4, 3, 2, 1,
+].map((gen) => ({
+  gen,
+  versions: GAME_VERSIONS.filter((v) => v.gen === gen),
+}))
+
+function normalizeExclusiveFormKey(formKey?: string | null): string {
+  if (!formKey) return ''
+  const trimmed = formKey.trim()
+  return trimmed === 'default' ? '' : trimmed
+}
 
 interface HomeDisplayEntry {
   entry: PokemonFormEntry
@@ -218,14 +255,17 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { openAbility } = useAbilityDialog()
+  const { selectedVersionId, versionInfo, setSelectedGameVersion } = useGameContext()
   const {
     favorites,
     seen,
     caught,
+    shinyCaught,
     compareIds,
     favoriteSet,
     seenSet,
     caughtSet,
+    shinyCaughtSet,
     compareEntrySet,
     toggleFavorite,
     toggleSeen,
@@ -235,6 +275,14 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
   } = useTrainerProgress()
 
   const [selectedGen, setSelectedGen] = useState<number>(0)
+  const [onlyVersionDex, setOnlyVersionDex] = useState<boolean>(true)
+  const [regionalDexes, setRegionalDexes] = useState<RegionalDexDataset | null>(() =>
+    getCachedRegionalDexes(),
+  )
+  const [versionExclusives, setVersionExclusives] = useState<VersionExclusivesDataset | null>(() =>
+    getCachedVersionExclusives(),
+  )
+  const [versionDataLoading, setVersionDataLoading] = useState<boolean>(false)
   const [selectedType, setSelectedType] = useState<string>(() => parseTypeParam(searchParams.get('type')))
   const [selectedType2, setSelectedType2] = useState<string>(() => {
     const t1 = parseTypeParam(searchParams.get('type'))
@@ -334,6 +382,134 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     }
   }, [pagePickerOpen])
 
+  // 仅选定游玩版本时按需懒加载地区图鉴与双版本限定数据，未选版本时零首屏负担
+  useEffect(() => {
+    if (!selectedVersionId) {
+      setVersionDataLoading(false)
+      return
+    }
+    setPage(1)
+    if (regionalDexes && versionExclusives) {
+      setVersionDataLoading(false)
+      return
+    }
+    let cancelled = false
+    setVersionDataLoading(true)
+    void Promise.all([
+      regionalDexes ? Promise.resolve(regionalDexes) : loadRegionalDexes(),
+      versionExclusives ? Promise.resolve(versionExclusives) : loadVersionExclusives(),
+    ])
+      .then(([dexData, exclData]) => {
+        if (cancelled) return
+        setRegionalDexes(dexData)
+        setVersionExclusives(exclData)
+      })
+      .catch(() => {
+        // 离线文件异常时静默降级为浏览全部
+      })
+      .finally(() => {
+        if (!cancelled) setVersionDataLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [selectedVersionId, regionalDexes, versionExclusives])
+
+  const versionDexSummary = useMemo(() => {
+    if (!versionInfo || !regionalDexes) {
+      return { dexNames: [] as string[], pokemonIds: new Set<number>() }
+    }
+    const dexById = new Map(regionalDexes.dexes.map((d) => [d.id, d]))
+    const dexNames: string[] = []
+    const pokemonIds = new Set<number>()
+    for (const dexId of versionInfo.dexIds) {
+      const dex = dexById.get(dexId)
+      if (!dex) continue
+      dexNames.push(dex.name.replace(/图鉴$/, ''))
+      for (const entry of dex.entries) {
+        pokemonIds.add(entry.pokemonId)
+      }
+    }
+    return { dexNames, pokemonIds }
+  }, [versionInfo, regionalDexes])
+
+  const versionExclusiveBadgeMap = useMemo(() => {
+    const map = new Map<string, VersionExclusiveBadgeInfo>()
+    if (!versionInfo || !versionExclusives) return map
+
+    const pairIds = getGameVersionPairIds(versionInfo)
+    if (pairIds.length === 0) return map
+    const pairById = new Map(versionExclusives.pairs.map((p) => [p.id, p]))
+
+    // 第一轮：优先标记本版独占
+    for (const pairId of pairIds) {
+      const pair = pairById.get(pairId)
+      if (!pair) continue
+      const ownList = pair.exclusivesByVersion[versionInfo.id] ?? []
+      for (const entry of ownList) {
+        const key = `${entry.pokemonId}:${normalizeExclusiveFormKey(entry.formKey)}`
+        if (!map.has(key)) {
+          map.set(key, {
+            kind: 'own',
+            label: `${versionInfo.shortName}独占`,
+            title: entry.note
+              ? `《${versionInfo.name}》本版独占（${entry.note}）`
+              : `《${versionInfo.name}》本版独占可获取`,
+          })
+        }
+      }
+    }
+
+    // 第二轮：标记对方版本限定（仅当本版独占集合未覆盖同一键）
+    const counterpartAcc = new Map<
+      string,
+      { names: string[]; notes: string[] }
+    >()
+    for (const pairId of pairIds) {
+      const pair = pairById.get(pairId)
+      if (!pair) continue
+      for (const verOpt of pair.versions) {
+        if (verOpt.id === versionInfo.id) continue
+        const verShort = getGameVersionById(verOpt.id)?.shortName ?? verOpt.name
+        const list = pair.exclusivesByVersion[verOpt.id] ?? []
+        for (const entry of list) {
+          const key = `${entry.pokemonId}:${normalizeExclusiveFormKey(entry.formKey)}`
+          if (map.has(key)) continue
+          const cur = counterpartAcc.get(key) ?? { names: [], notes: [] }
+          if (!cur.names.includes(verShort)) cur.names.push(verShort)
+          if (entry.note && !cur.notes.includes(entry.note)) cur.notes.push(entry.note)
+          counterpartAcc.set(key, cur)
+        }
+      }
+    }
+
+    for (const [key, info] of counterpartAcc.entries()) {
+      const shortNames =
+        info.names.length <= 2 ? info.names.join('/') : `${info.names.slice(0, 2).join('/')}等`
+      const fullNames = info.names.map((n) => `《${n}》`).join(' / ')
+      map.set(key, {
+        kind: 'counterpart',
+        label: `${shortNames}限定·需交换`,
+        title:
+          info.notes.length > 0
+            ? `${fullNames}限定，需跨版本交换（${info.notes[0]}）`
+            : `${fullNames}限定，需跨版本交换获取`,
+      })
+    }
+
+    return map
+  }, [versionInfo, versionExclusives])
+
+  const shinySpeciesIdSet = useMemo(() => {
+    const ids = new Set<number>()
+    for (const key of shinyCaught) {
+      const colonIdx = key.indexOf(':')
+      const idNum = Number.parseInt(colonIdx >= 0 ? key.slice(0, colonIdx) : key, 10)
+      if (Number.isInteger(idNum) && idNum > 0) ids.add(idNum)
+    }
+    return ids
+  }, [shinyCaught])
+
   const totalFormsCount = useMemo(
     () => items.reduce((sum, p) => sum + getSpeciesForms(p).length, 0),
     [items],
@@ -348,20 +524,26 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     const abQuery = abilityFilter.trim()
     const kwQuery = keyword.trim()
     const formTagActive = isFormSpecificTag(selectedTag)
+    const filterByVersionDex =
+      Boolean(versionInfo) && onlyVersionDex && versionDexSummary.pokemonIds.size > 0
     const hasFormCriterion =
       requiredTypes.length > 0 ||
       formTagActive ||
       abQuery.length > 0 ||
       abilityScope !== 'all' ||
-      kwQuery.length > 0
+      kwQuery.length > 0 ||
+      progressFilter === 'shiny'
 
     const list: HomeDisplayEntry[] = []
 
     for (const p of items) {
+      // 游玩版本地区图鉴过滤（仅在选定游玩版本且开启「仅看本版地区图鉴」时生效）
+      if (filterByVersionDex && !versionDexSummary.pokemonIds.has(p.id)) continue
       // 物种级筛选
       if (selectedGen > 0 && p.generation !== selectedGen) continue
       if (progressFilter === 'favorite' && !favoriteSet.has(p.id)) continue
       if (progressFilter === 'caught' && !caughtSet.has(p.id)) continue
+      if (progressFilter === 'shiny' && !shinySpeciesIdSet.has(p.id)) continue
       if (progressFilter === 'uncaught' && caughtSet.has(p.id)) continue
       if (selectedTag !== 'all' && !formTagActive) {
         if (!matchesSpecialTagForForm(p.tags ?? [], 'default', selectedTag)) continue
@@ -390,6 +572,12 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
       const matched: CandidateMatch[] = []
 
       for (const form of forms) {
+        if (
+          progressFilter === 'shiny' &&
+          !shinyCaughtSet.has(buildCollectionKey(form.id, form.formKey))
+        ) {
+          continue
+        }
         if (requiredTypes.length > 0 && !requiredTypes.every((t) => form.types.includes(t))) {
           continue
         }
@@ -491,6 +679,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
         const distinctAbilities = !sameAbilityConfig(m.entry.abilities, defaultHit.entry.abilities)
         const shouldExpand =
           formTagActive ||
+          progressFilter === 'shiny' ||
           (requiredTypes.length > 0 && distinctTypes) ||
           ((abQuery.length > 0 || abilityScope !== 'all') && (distinctAbilities || distinctTypes))
         if (shouldExpand) {
@@ -534,6 +723,11 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     expandAllForms,
     favoriteSet,
     caughtSet,
+    shinySpeciesIdSet,
+    shinyCaughtSet,
+    versionInfo,
+    onlyVersionDex,
+    versionDexSummary,
     sortKey,
     sortAsc,
   ])
@@ -753,6 +947,15 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                 {favorites.length}
               </span>
             </div>
+            {shinyCaught.length > 0 && (
+              <div className="flex items-baseline gap-1.5">
+                <Sparkles className="size-3.5 self-center text-amber-500 dark:text-amber-300" />
+                <span className="text-xs font-medium text-[var(--dex-text-muted)]">异色</span>
+                <span className="lg-num text-lg font-bold text-amber-600 dark:text-amber-300">
+                  {shinyCaught.length}
+                </span>
+              </div>
+            )}
             <div className="flex items-baseline gap-1.5 text-xs text-[var(--dex-text-muted)]">
               <Database className="size-3.5 self-center opacity-70" />
               <span>已缓存</span>
@@ -818,8 +1021,83 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
         aria-label="图鉴筛选"
         className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4"
       >
-        {/* 世代切换条 */}
+        {/* 游玩版本联动 + 世代切换条 */}
         <div className="flex flex-wrap items-center gap-1.5">
+          {/* 轻巧游玩版本选择器（与全局 useGameContext 双向同步） */}
+          <div
+            className={`inline-flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-xs transition-colors ${
+              versionInfo
+                ? 'border-sky-400/70 bg-sky-50/90 text-sky-950 dark:border-sky-500/60 dark:bg-sky-950/60 dark:text-sky-100'
+                : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+            }`}
+          >
+            <Gamepad2
+              aria-hidden
+              className="size-3.5 shrink-0"
+              style={versionInfo ? { color: versionInfo.accentColor } : undefined}
+            />
+            <label htmlFor="home-game-version-select" className="sr-only">
+              游玩版本
+            </label>
+            <div className="relative inline-flex items-center">
+              <select
+                id="home-game-version-select"
+                aria-label="选择当前游玩版本"
+                value={selectedVersionId ?? ''}
+                onChange={(e) => {
+                  const next = e.target.value || null
+                  setSelectedGameVersion(next)
+                  setPage(1)
+                }}
+                className="h-6 max-w-[168px] cursor-pointer appearance-none bg-transparent pr-5 pl-0.5 text-xs font-semibold text-current outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+              >
+                <option value="" className="bg-white text-neutral-900 dark:bg-slate-900 dark:text-white">
+                  游玩版本：全部（不限）
+                </option>
+                {HOME_VERSIONS_BY_GEN.map(({ gen, versions }) => (
+                  <optgroup
+                    key={gen}
+                    label={getGenLabel(gen)}
+                    className="bg-white text-neutral-900 dark:bg-slate-900 dark:text-white"
+                  >
+                    {versions.map((ver) => (
+                      <option
+                        key={ver.id}
+                        value={ver.id}
+                        className="bg-white text-neutral-900 dark:bg-slate-900 dark:text-white"
+                      >
+                        {ver.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <ChevronDown
+                aria-hidden
+                className="pointer-events-none absolute right-0.5 size-3 opacity-70"
+              />
+            </div>
+            {versionInfo && (
+              <button
+                type="button"
+                aria-label="退出当前游玩版本"
+                title="清空游玩版本"
+                onClick={() => {
+                  setSelectedGameVersion(null)
+                  setPage(1)
+                }}
+                className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-current opacity-75 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15"
+              >
+                <X className="size-3" />
+              </button>
+            )}
+          </div>
+
+          <span
+            aria-hidden
+            className="mx-0.5 hidden h-4 w-px bg-[var(--dex-border)] sm:inline-block"
+          />
+
           <button
             type="button"
             onClick={() => {
@@ -908,10 +1186,21 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
               setProgressFilter(val as ProgressFilter)
               setPage(1)
             }}
+            className="max-w-full !gap-0.5 sm:!gap-1 [&_[role=radio]]:!px-2 [&_[role=radio]]:!text-xs sm:[&_[role=radio]]:!px-3.5 sm:[&_[role=radio]]:!text-sm"
             options={[
               { value: 'all', label: '全部' },
               { value: 'favorite', label: '收藏' },
               { value: 'caught', label: '已收服' },
+              {
+                value: 'shiny',
+                'aria-label': '异色已收服',
+                label: (
+                  <>
+                    <span className="sm:hidden">异色</span>
+                    <span className="hidden sm:inline">异色已收服</span>
+                  </>
+                ),
+              },
               { value: 'uncaught', label: '未收服' },
             ]}
           />
@@ -1120,6 +1409,98 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
         </div>
       </section>
 
+      {/* 当前游玩版本联动轻提示栏（仅在选定游玩版本时渲染，未选版本时零侵入） */}
+      {versionInfo && (
+        <section
+          aria-label="当前游玩版本模式"
+          className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-4 py-2.5 text-xs"
+          style={{
+            borderColor: `${versionInfo.accentColor}44`,
+            backgroundImage: `linear-gradient(90deg, ${versionInfo.accentColor}12 0%, transparent 55%)`,
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              aria-hidden
+              className="size-2.5 shrink-0 rounded-full shadow-xs"
+              style={{ backgroundColor: versionInfo.accentColor }}
+            />
+            <span className="font-bold text-[var(--dex-text)]">
+              当前游玩版本：《{versionInfo.name}》
+            </span>
+            {versionDataLoading ? (
+              <span className="text-[var(--dex-text-muted)]">正在载入本版地区图鉴与限定对照…</span>
+            ) : versionDexSummary.dexNames.length > 0 ? (
+              <span className="text-[var(--dex-text-muted)]">
+                收录图鉴：{versionDexSummary.dexNames.join(' / ')}
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="切换版本图鉴范围"
+              className="inline-flex items-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={onlyVersionDex}
+                onClick={() => {
+                  setOnlyVersionDex(true)
+                  setPage(1)
+                }}
+                className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  onlyVersionDex
+                    ? 'text-white shadow-xs'
+                    : 'text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                }`}
+                style={onlyVersionDex ? { backgroundColor: versionInfo.accentColor } : undefined}
+              >
+                仅看本版地区图鉴
+                {versionDexSummary.pokemonIds.size > 0
+                  ? ` (${versionDexSummary.pokemonIds.size})`
+                  : ''}
+              </button>
+              <button
+                type="button"
+                aria-pressed={!onlyVersionDex}
+                onClick={() => {
+                  setOnlyVersionDex(false)
+                  setPage(1)
+                }}
+                className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  !onlyVersionDex
+                    ? 'bg-neutral-800 text-white shadow-xs dark:bg-slate-200 dark:text-slate-950'
+                    : 'text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                }`}
+              >
+                浏览全部 {totalCount.toLocaleString('zh-CN')} 只
+              </button>
+            </div>
+
+            <Link
+              to="/collection"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-1 text-[11px] font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400 hover:text-sky-700 dark:hover:border-sky-500/60 dark:hover:text-sky-300"
+            >
+              前往收集与换宠中心 →
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedGameVersion(null)
+                setPage(1)
+              }}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-transparent px-2.5 py-1 text-[11px] font-medium text-[var(--dex-text-muted)] transition-colors hover:border-rose-400 hover:text-rose-600 dark:hover:border-rose-500/60 dark:hover:text-rose-300"
+            >
+              <X className="size-3" />
+              退出版本模式
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* 数据加载/错误状态 */}
       {loading && items.length === 0 ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
@@ -1152,10 +1533,32 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
       ) : pageEntries.length === 0 ? (
         <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-6 py-14 text-center">
           <p className="text-base font-semibold">没有符合当前条件的宝可梦或形态</p>
-          <p className="text-sm text-[var(--dex-text-muted)]">尝试清空部分筛选条件，或换个关键词再找找。</p>
-          <GlassButton size="md" icon={<RotateCcw />} iconPosition="start" onClick={resetAllFilters}>
-            清空全部筛选
-          </GlassButton>
+          <p className="text-sm text-[var(--dex-text-muted)]">
+            {progressFilter === 'shiny' && shinyCaught.length === 0
+              ? '还没有标记任何异色已收服宝可梦，可前往「地区图鉴与盒位」记录闪光进度。'
+              : versionInfo && onlyVersionDex
+                ? `当前已限定为《${versionInfo.name}》地区图鉴，可尝试切换为浏览全部或清空其他筛选条件。`
+                : '尝试清空部分筛选条件，或换个关键词再找找。'}
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {hasActiveFilter && (
+              <GlassButton size="md" icon={<RotateCcw />} iconPosition="start" onClick={resetAllFilters}>
+                清空全部筛选
+              </GlassButton>
+            )}
+            {versionInfo && onlyVersionDex && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyVersionDex(false)
+                  setPage(1)
+                }}
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-4 text-xs font-semibold text-[var(--dex-text)] hover:border-sky-400"
+              >
+                切换为浏览全部 {totalCount.toLocaleString('zh-CN')} 只
+              </button>
+            )}
+          </div>
         </div>
       ) : viewMode === 'grid' ? (
         /* 画廊卡片视图 */
@@ -1169,9 +1572,13 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
             const isFav = favoriteSet.has(entry.id)
             const isSeen = seenSet.has(entry.id)
             const isCaught = caughtSet.has(entry.id)
+            const isShinyCaught = shinyCaughtSet.has(buildCollectionKey(entry.id, entry.formKey))
             const inCompare = compareEntrySet.has(`${entry.id}:${entry.formKey}`)
             const isLegend = (p.tags ?? []).some((t) => t.includes('传说') || t.includes('幻之'))
             const formBadge = !entry.isDefault ? getFormKindBadge(entry.formKind) : null
+            const exclusiveBadge = versionInfo
+              ? versionExclusiveBadgeMap.get(`${entry.id}:${entry.isDefault ? '' : entry.formKey}`)
+              : undefined
             const detailUrl = buildFormDetailUrl(entry.paddedId, entry.formKey)
 
             return (
@@ -1186,12 +1593,29 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   to={detailUrl}
                   className="flex flex-1 flex-col p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3291FF]"
                 >
-                  {/* 编号 + 传说/形态角标 + 当前形态种族值总和 */}
+                  {/* 编号 + 版本限定/传说/形态角标 + 当前形态种族值总和 */}
                   <div className="relative z-20 flex items-center justify-between gap-2">
                     <span className="lg-num text-xs font-bold tracking-wider text-[var(--dex-text-muted)]">
                       {entry.dexNumber}
                     </span>
                     <div className="flex flex-wrap items-center justify-end gap-1">
+                      {exclusiveBadge && (
+                        <span
+                          title={exclusiveBadge.title}
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
+                            exclusiveBadge.kind === 'counterpart'
+                              ? 'border-fuchsia-400/80 bg-fuchsia-50 text-fuchsia-900 dark:border-fuchsia-500/60 dark:bg-fuchsia-950/75 dark:text-fuchsia-200'
+                              : 'border-emerald-400/80 bg-emerald-50 text-emerald-900 dark:border-emerald-500/60 dark:bg-emerald-950/75 dark:text-emerald-200'
+                          }`}
+                        >
+                          {exclusiveBadge.label}
+                        </span>
+                      )}
+                      {progressFilter === 'shiny' && isShinyCaught && (
+                        <span className="rounded-full border border-amber-400/80 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:border-amber-500/60 dark:bg-amber-950/75 dark:text-amber-200">
+                          异色
+                        </span>
+                      )}
                       {isLegend && (
                         <span className="rounded-full border border-amber-400/70 bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:border-amber-500/60 dark:bg-amber-950/70 dark:text-amber-200">
                           传说
@@ -1248,7 +1672,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     </div>
                   </div>
 
-                  {/* 官方立绘（按当前形态 mediaId 渲染，缺图平滑回退基础物种立绘） */}
+                  {/* 官方立绘（按当前形态 mediaId 渲染，异色筛选时优先展示异色立绘并平滑回退） */}
                   <div className="relative mx-auto my-2 size-36 sm:size-40">
                     <span
                       aria-hidden
@@ -1261,8 +1685,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     <MediaImage
                       id={entry.mediaId}
                       fallbackId={entry.id}
-                      variant="artwork"
-                      alt={`${entry.displayName} 官方立绘`}
+                      variant={progressFilter === 'shiny' ? 'artwork-shiny' : 'artwork'}
+                      fallbackVariant="artwork"
+                      alt={`${entry.displayName} ${progressFilter === 'shiny' ? '异色' : '官方'}立绘`}
                       className="relative z-10 size-full"
                     />
                   </div>
@@ -1443,8 +1868,12 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                 {pageEntries.map(({ entry, totalForms, matchedAbilityName, matchedAbilityIsHidden }) => {
                   const isFav = favoriteSet.has(entry.id)
                   const isCaught = caughtSet.has(entry.id)
+                  const isShinyCaught = shinyCaughtSet.has(buildCollectionKey(entry.id, entry.formKey))
                   const inCompare = compareEntrySet.has(`${entry.id}:${entry.formKey}`)
                   const formBadge = !entry.isDefault ? getFormKindBadge(entry.formKind) : null
+                  const exclusiveBadge = versionInfo
+                    ? versionExclusiveBadgeMap.get(`${entry.id}:${entry.isDefault ? '' : entry.formKey}`)
+                    : undefined
                   const detailUrl = buildFormDetailUrl(entry.paddedId, entry.formKey)
 
                   return (
@@ -1461,7 +1890,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                           <MediaImage
                             id={entry.mediaId}
                             fallbackId={entry.id}
-                            variant="home"
+                            variant={progressFilter === 'shiny' ? 'artwork-shiny' : 'home'}
                             fallbackVariant="artwork"
                             alt={entry.displayName}
                             className="size-10 shrink-0"
@@ -1471,6 +1900,23 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                               <p className="truncate font-semibold text-[var(--dex-text)]">
                                 {entry.displayName}
                               </p>
+                              {exclusiveBadge && (
+                                <span
+                                  title={exclusiveBadge.title}
+                                  className={`rounded-full border px-1.5 py-0 text-[10px] font-semibold ${
+                                    exclusiveBadge.kind === 'counterpart'
+                                      ? 'border-fuchsia-400/80 bg-fuchsia-50 text-fuchsia-900 dark:border-fuchsia-500/60 dark:bg-fuchsia-950/75 dark:text-fuchsia-200'
+                                      : 'border-emerald-400/80 bg-emerald-50 text-emerald-900 dark:border-emerald-500/60 dark:bg-emerald-950/75 dark:text-emerald-200'
+                                  }`}
+                                >
+                                  {exclusiveBadge.label}
+                                </span>
+                              )}
+                              {progressFilter === 'shiny' && isShinyCaught && (
+                                <span className="rounded-full border border-amber-400/80 bg-amber-100 px-1.5 py-0 text-[10px] font-semibold text-amber-900 dark:border-amber-500/60 dark:bg-amber-950/75 dark:text-amber-200">
+                                  异色
+                                </span>
+                              )}
                               {formBadge ? (
                                 <span
                                   className={`rounded-full border px-1.5 py-0 text-[10px] font-medium ${formBadge.className}`}

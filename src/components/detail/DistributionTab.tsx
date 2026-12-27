@@ -1,9 +1,39 @@
-import { useMemo, useState } from 'react'
-import { BookOpen, MapPin, Search, Square, Volume2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowLeftRight,
+  BookOpen,
+  CheckCircle2,
+  Compass,
+  ExternalLink,
+  Gamepad2,
+  Info,
+  MapPin,
+  Search,
+  Sparkles,
+  Square,
+  Volume2,
+  X,
+} from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAudioActivity } from '@/components/AudioControls'
+import {
+  GAME_VERSIONS,
+  matchesAvailabilityVersion,
+  type RegionalDexDataset,
+  type VersionExclusivesDataset,
+} from '@/data/gameVersions'
+import {
+  evaluateVersionAvailability,
+  getCachedRegionalDexes,
+  getCachedVersionExclusives,
+  loadRegionalDexes,
+  loadVersionExclusives,
+  useGameContext,
+  type VersionAvailabilityStatus,
+} from '@/lib/gameContext'
 import { isSpeechSupported, speakDexText, stopSpeaking } from '@/lib/speech'
 import { GENERATIONS } from '@/lib/typeColors'
 import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
@@ -11,6 +41,85 @@ import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 interface DistributionTabProps {
   detail: PokemonDetail
   activeForm: PokemonFormProfile
+}
+
+const AVAILABILITY_STATUS_STYLE: Record<
+  VersionAvailabilityStatus,
+  {
+    badgeLabel: string
+    cardClass: string
+    badgeClass: string
+  }
+> = {
+  'version-exclusive-own': {
+    badgeLabel: '本版独占',
+    cardClass:
+      'border-emerald-300/80 bg-emerald-50/70 dark:border-emerald-500/40 dark:bg-emerald-950/30',
+    badgeClass:
+      'border-emerald-400/70 bg-emerald-600 text-white dark:border-emerald-400/50 dark:bg-emerald-500 dark:text-slate-950',
+  },
+  'version-exclusive-counterpart': {
+    badgeLabel: '对版限定 · 需交换',
+    cardClass:
+      'border-amber-300/85 bg-amber-50/75 dark:border-amber-500/45 dark:bg-amber-950/30',
+    badgeClass:
+      'border-amber-500/70 bg-amber-600 text-white dark:border-amber-400/50 dark:bg-amber-500 dark:text-slate-950',
+  },
+  wild: {
+    badgeLabel: '本版可获',
+    cardClass:
+      'border-sky-300/80 bg-sky-50/70 dark:border-sky-500/40 dark:bg-sky-950/30',
+    badgeClass:
+      'border-sky-500/70 bg-sky-600 text-white dark:border-sky-400/50 dark:bg-sky-500 dark:text-slate-950',
+  },
+  'evolve-or-breed': {
+    badgeLabel: '进化 / 孵蛋获取',
+    cardClass:
+      'border-violet-300/80 bg-violet-50/70 dark:border-violet-500/40 dark:bg-violet-950/30',
+    badgeClass:
+      'border-violet-500/70 bg-violet-600 text-white dark:border-violet-400/50 dark:bg-violet-500 dark:text-white',
+  },
+  'in-dex': {
+    badgeLabel: '收录于地区图鉴',
+    cardClass:
+      'border-cyan-300/80 bg-cyan-50/65 dark:border-cyan-500/40 dark:bg-cyan-950/30',
+    badgeClass:
+      'border-cyan-500/70 bg-cyan-700 text-white dark:border-cyan-400/50 dark:bg-cyan-500 dark:text-slate-950',
+  },
+  'home-or-unavailable': {
+    badgeLabel: '需 HOME / 跨版本',
+    cardClass:
+      'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75',
+    badgeClass:
+      'border-[var(--dex-border)] bg-neutral-700 text-white dark:bg-neutral-600 dark:text-white',
+  },
+}
+
+const VERSIONS_BY_GEN_GROUPS = (() => {
+  const map = new Map<number, typeof GAME_VERSIONS[number][]>()
+  for (const v of GAME_VERSIONS) {
+    const list = map.get(v.gen)
+    if (list) list.push(v)
+    else map.set(v.gen, [v])
+  }
+  return Array.from(map.entries()).sort((a, b) => b[0] - a[0])
+})()
+
+function renderStatusIcon(status: VersionAvailabilityStatus) {
+  switch (status) {
+    case 'version-exclusive-own':
+      return <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+    case 'version-exclusive-counterpart':
+      return <ArrowLeftRight className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+    case 'wild':
+      return <Compass className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
+    case 'evolve-or-breed':
+      return <Sparkles className="size-4 shrink-0 text-violet-600 dark:text-violet-400" />
+    case 'in-dex':
+      return <BookOpen className="size-4 shrink-0 text-cyan-700 dark:text-cyan-400" />
+    default:
+      return <Info className="size-4 shrink-0 text-[var(--dex-text-muted)]" />
+  }
 }
 
 function getFormFilterKeyword(form: PokemonFormProfile): string {
@@ -22,6 +131,8 @@ function getFormFilterKeyword(form: PokemonFormProfile): string {
 }
 
 export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
+  const { selectedVersionId, versionInfo, setSelectedGameVersion } = useGameContext()
+
   const dexList = detail.distributions?.regionalDexList ?? []
   const availabilityByGen = useMemo(
     () =>
@@ -43,10 +154,13 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
   }, [availabilityByGen])
 
   const defaultAvailGen = useMemo(() => {
+    if (versionInfo && (availGenMap.get(versionInfo.gen)?.rows?.length ?? 0) > 0) {
+      return versionInfo.gen
+    }
     const withRows = availabilityByGen.filter((g) => (g.rows?.length ?? 0) > 0)
     if (withRows.length === 0) return 0
     return withRows[withRows.length - 1].gen
-  }, [availabilityByGen])
+  }, [availabilityByGen, availGenMap, versionInfo])
 
   const defaultFlavorGen = useMemo(() => {
     const withEntries = flavorTextsByGen.filter((g) => (g.entries?.length ?? 0) > 0)
@@ -58,8 +172,76 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
   const [availKeyword, setAvailKeyword] = useState<string>('')
   const [selectedFlavorGen, setSelectedFlavorGen] = useState<number>(defaultFlavorGen)
   const [speakingKey, setSpeakingKey] = useState<string | null>(null)
+  const [regionalDexes, setRegionalDexes] = useState<RegionalDexDataset | null>(() =>
+    getCachedRegionalDexes(),
+  )
+  const [versionExclusives, setVersionExclusives] = useState<VersionExclusivesDataset | null>(() =>
+    getCachedVersionExclusives(),
+  )
+  const [versionDataLoading, setVersionDataLoading] = useState(false)
+  const prevVersionIdRef = useRef<string | null>(selectedVersionId)
+
   const audioActivity = useAudioActivity()
   const speechAvailable = isSpeechSupported()
+
+  // 仅当用户启用了全局游玩版本时，懒加载地区图鉴与版本限定对照数据
+  useEffect(() => {
+    if (!versionInfo) return
+    if (regionalDexes && versionExclusives) return
+    let cancelled = false
+    setVersionDataLoading(true)
+    Promise.all([loadRegionalDexes(), loadVersionExclusives()])
+      .then(([dexData, exclData]) => {
+        if (cancelled) return
+        setRegionalDexes(dexData)
+        setVersionExclusives(exclData)
+      })
+      .catch(() => {
+        // 离线扩展数据异常时静默降级，仍基于 detail.distributions 做判定
+      })
+      .finally(() => {
+        if (!cancelled) setVersionDataLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [versionInfo, regionalDexes, versionExclusives])
+
+  // 当全局游玩版本切换时，若目标世代存在分布行，自动定位到该世代方便对照
+  useEffect(() => {
+    if (prevVersionIdRef.current === selectedVersionId) return
+    prevVersionIdRef.current = selectedVersionId
+    if (versionInfo && (availGenMap.get(versionInfo.gen)?.rows?.length ?? 0) > 0) {
+      setSelectedAvailGen(versionInfo.gen)
+    }
+  }, [selectedVersionId, versionInfo, availGenMap])
+
+  const versionEvaluation = useMemo(() => {
+    if (!selectedVersionId || !versionInfo) return null
+    return evaluateVersionAvailability(detail.id, activeForm.key, selectedVersionId, {
+      regionalDexes,
+      versionExclusives,
+      detail,
+    })
+  }, [detail, activeForm.key, selectedVersionId, versionInfo, regionalDexes, versionExclusives])
+
+  const collectionHubTarget = useMemo(() => {
+    if (!versionEvaluation) return '/collection'
+    if (
+      (versionEvaluation.status === 'version-exclusive-counterpart' ||
+        versionEvaluation.status === 'version-exclusive-own') &&
+      versionEvaluation.exclusivePairId
+    ) {
+      return `/collection?tab=exclusives&pair=${encodeURIComponent(versionEvaluation.exclusivePairId)}`
+    }
+    if (versionEvaluation.dexMatches.length > 0) {
+      return `/collection?tab=dex&dex=${encodeURIComponent(versionEvaluation.dexMatches[0].dexId)}`
+    }
+    if (versionInfo?.dexIds[0]) {
+      return `/collection?tab=dex&dex=${encodeURIComponent(versionInfo.dexIds[0])}`
+    }
+    return '/collection'
+  }, [versionEvaluation, versionInfo])
 
   const formKeyword = getFormFilterKeyword(activeForm)
 
@@ -147,8 +329,157 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
     Boolean(formKeyword) &&
     availKeyword.trim().toLowerCase() === formKeyword.toLowerCase()
 
+  const statusStyle = versionEvaluation
+    ? AVAILABILITY_STATUS_STYLE[versionEvaluation.status]
+    : null
+
   return (
     <div className="flex flex-col gap-6">
+      {/* 仅在选择了全局「当前游玩版本」时渲染：当前版本获取指引与非野生获取提示 */}
+      {versionInfo && versionEvaluation && statusStyle && (
+        <section
+          aria-label={`当前游玩版本 ${versionInfo.name} 获取指引`}
+          className={`flex flex-col gap-3 rounded-2xl border p-4 transition-colors ${statusStyle.cardClass}`}
+          style={{
+            borderLeftWidth: '4px',
+            borderLeftColor: versionInfo.accentColor,
+          }}
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-2.5 py-0.5 text-xs font-semibold text-[var(--dex-text)]">
+                  <span
+                    aria-hidden
+                    className="size-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: versionInfo.accentColor }}
+                  />
+                  <Gamepad2 className="size-3.5 text-[var(--dex-text-muted)]" />
+                  当前游玩：《{versionInfo.name}》
+                </span>
+                <span
+                  className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${statusStyle.badgeClass}`}
+                >
+                  {statusStyle.badgeLabel}
+                </span>
+                {versionDataLoading && (
+                  <span className="text-[11px] text-[var(--dex-text-muted)]">
+                    正在核对版本限定与地区图鉴…
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-start gap-2">
+                <span className="mt-0.5">{renderStatusIcon(versionEvaluation.status)}</span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-sm font-bold text-[var(--dex-text)] sm:text-base">
+                    {versionEvaluation.headline}
+                  </h2>
+                  <p className="mt-0.5 text-xs leading-relaxed text-[var(--dex-text-muted)] sm:text-[13px]">
+                    {versionEvaluation.description}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* 轻操作区：切换版本 / 前往收集中心 / 关闭版本过滤 */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <label className="sr-only" htmlFor="detail-version-switcher">
+                切换当前游玩版本
+              </label>
+              <select
+                id="detail-version-switcher"
+                value={selectedVersionId ?? ''}
+                onChange={(e) => setSelectedGameVersion(e.target.value || null)}
+                aria-label="切换当前游玩版本"
+                className="h-8 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-medium text-[var(--dex-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+              >
+                {VERSIONS_BY_GEN_GROUPS.map(([gen, list]) => (
+                  <optgroup key={gen} label={`第 ${gen} 世代`}>
+                    {list.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+
+              <Link
+                to={collectionHubTarget}
+                className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400 hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:text-sky-300"
+              >
+                收集中心
+                <ExternalLink className="size-3" />
+              </Link>
+
+              <button
+                type="button"
+                onClick={() => setSelectedGameVersion(null)}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 px-2.5 text-xs font-medium text-[var(--dex-text-muted)] transition-colors hover:border-rose-400 hover:text-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:text-rose-300"
+                title="关闭全局游玩版本过滤"
+              >
+                <X className="size-3.5" />
+                关闭过滤
+              </button>
+            </div>
+          </div>
+
+          {/* 收录地区图鉴编号与野生分布摘要胶囊 */}
+          {(versionEvaluation.dexMatches.length > 0 ||
+            versionEvaluation.locationSummaries.length > 0 ||
+            versionEvaluation.exclusiveNote ||
+            (versionEvaluation.counterpartVersions &&
+              versionEvaluation.counterpartVersions.length > 0)) && (
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-black/8 pt-2.5 dark:border-white/10">
+              {versionEvaluation.dexMatches.map((m) => (
+                <Link
+                  key={`${m.dexId}-${m.dexNumber}`}
+                  to={`/collection?tab=dex&dex=${encodeURIComponent(m.dexId)}`}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-2.5 py-0.5 text-[11px] font-medium text-[var(--dex-text)] transition-colors hover:border-sky-400"
+                >
+                  <MapPin className="size-3 text-[var(--dex-text-muted)]" />
+                  <span>{m.dexName}</span>
+                  <span className="lg-num font-bold">#{String(m.dexNumber).padStart(3, '0')}</span>
+                </Link>
+              ))}
+
+              {versionEvaluation.exclusiveNote && (
+                <span className="inline-flex items-center rounded-full border border-black/10 bg-[var(--dex-panel-bg)]/80 px-2.5 py-0.5 text-[11px] font-medium text-[var(--dex-text)] dark:border-white/15">
+                  限定备注：{versionEvaluation.exclusiveNote}
+                </span>
+              )}
+
+              {versionEvaluation.counterpartVersions?.map((cv) => (
+                <button
+                  key={cv.id}
+                  type="button"
+                  onClick={() => setSelectedGameVersion(cv.id)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-amber-400/70 bg-white/85 px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 dark:border-amber-500/50 dark:bg-slate-900/70 dark:text-amber-200 dark:hover:bg-amber-950/60"
+                  title={`点击切换当前游玩版本为《${cv.name}》`}
+                >
+                  <span
+                    aria-hidden
+                    className="size-1.5 rounded-full"
+                    style={{ backgroundColor: cv.color }}
+                  />
+                  切换查看《{cv.name}》
+                </button>
+              ))}
+
+              {versionEvaluation.locationSummaries.slice(0, 3).map((loc, idx) => (
+                <span
+                  key={`${loc}-${idx}`}
+                  className="inline-flex max-w-full items-center truncate rounded-full border border-sky-300/60 bg-[var(--dex-panel-bg)]/90 px-2.5 py-0.5 text-[11px] text-[var(--dex-text)] dark:border-sky-500/35"
+                >
+                  {loc}
+                </span>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       {/* 上半部：地区图鉴编号网格 */}
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -284,33 +615,63 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--dex-border)]">
-                {flattenedAvailRows.map((row, idx) => (
-                  <tr
-                    key={`${row.gen}-${row.versions}-${idx}`}
-                    className="bg-[var(--dex-panel-bg)] hover:bg-[var(--dex-panel-subtle)]/40"
-                  >
-                    {selectedAvailGen === 0 && (
-                      <td className="px-3 py-2.5 text-xs font-medium whitespace-nowrap text-[var(--dex-text-muted)]">
-                        第 {row.gen} 代
+                {flattenedAvailRows.map((row, idx) => {
+                  const isCurrentVersionRow =
+                    versionInfo !== null &&
+                    matchesAvailabilityVersion(row.versions, versionInfo, row.gen)
+                  return (
+                    <tr
+                      key={`${row.gen}-${row.versions}-${idx}`}
+                      className={
+                        isCurrentVersionRow
+                          ? 'bg-sky-50/75 hover:bg-sky-100/70 dark:bg-sky-950/35 dark:hover:bg-sky-950/55'
+                          : 'bg-[var(--dex-panel-bg)] hover:bg-[var(--dex-panel-subtle)]/40'
+                      }
+                      style={
+                        isCurrentVersionRow && versionInfo
+                          ? {
+                              boxShadow: `inset 3px 0 0 0 ${versionInfo.accentColor}`,
+                            }
+                          : undefined
+                      }
+                    >
+                      {selectedAvailGen === 0 && (
+                        <td className="px-3 py-2.5 text-xs font-medium whitespace-nowrap text-[var(--dex-text-muted)]">
+                          第 {row.gen} 代
+                        </td>
+                      )}
+                      <td className="px-3 py-2.5 text-xs whitespace-nowrap text-[var(--dex-text-muted)]">
+                        {row.form || '常规'}
                       </td>
-                    )}
-                    <td className="px-3 py-2.5 text-xs whitespace-nowrap text-[var(--dex-text-muted)]">
-                      {row.form || '常规'}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs font-semibold text-[var(--dex-text)]">
-                      {row.versions || '—'}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-[var(--dex-text)]">
-                      {row.location || '—'}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-[var(--dex-text)]">
-                      {row.method || '—'}
-                    </td>
-                    <td className="px-3 py-2.5 text-xs text-[var(--dex-text-muted)]">
-                      {row.note || '—'}
-                    </td>
-                  </tr>
-                ))}
+                      <td className="px-3 py-2.5 text-xs font-semibold text-[var(--dex-text)]">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>{row.versions || '—'}</span>
+                          {isCurrentVersionRow && versionInfo && (
+                            <span
+                              className="inline-flex items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--dex-text)]"
+                            >
+                              <span
+                                aria-hidden
+                                className="size-1.5 rounded-full"
+                                style={{ backgroundColor: versionInfo.accentColor }}
+                              />
+                              当前版本
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-[var(--dex-text)]">
+                        {row.location || '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-[var(--dex-text)]">
+                        {row.method || '—'}
+                      </td>
+                      <td className="px-3 py-2.5 text-xs text-[var(--dex-text-muted)]">
+                        {row.note || '—'}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
