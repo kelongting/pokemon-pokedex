@@ -11,16 +11,20 @@
 > 待发布更新池：日常达标改动先沉淀在此，正式发版时直接转为新版本号并同步生成对应版本的发布说明。
 
 ### 新增功能（Added）
-- （暂无）
+- **安卓端 Capacitor 7 应用架构与可复现构建工具链**：新增独立 `android/` 工程、`capacitor.config.ts`（永久锁死 `https://localhost` 与独立 `dist-android/` 输出）、`scripts/android-build.mjs` 及 `android:sync` / `android:debug` / `android:release` 构建脚本（`@capacitor/*` 全部置于 `devDependencies`，保持与 Web / macOS 桌面端严格隔离）；冷启动最早阶段由原生层校验 Android System WebView ≥ Chromium 111 并提供更新指引。
+- **安卓原生媒体拦截器、PKIX 单容器离线图包与 400 MiB LRU 缓存**：原生统一拦截 `/api/media/*`（支持 HTTP 206 Range 叫声播放、按真实魔数放行伪装 PNG `.gif` 与 MP3 `.ogg`、仅对 `*.52poke.com` 注入 `Referer` 与并发去重）；支持通过系统文件选择器（SAF）与前台服务（Foreground Service）流式导入现有 1.903 GB / 13,203 张全量离线图包为 `PKIX` 单容器（`pack.bin` + `pack.idx` + `fsync` 原子切包、实际字节硬熔断与取消保留旧包），配套 400 MiB 分桶 LRU 在线缓存与原生离线中文 TTS / `AudioFocus` 音频焦点管理。
+- **安卓手机端专属外壳、轻量光学材质、全局返回栈与 SAF 文件导出**：严格经 `isAndroidApp()` 门控新增底部 4 Tab 导航、聚合工具页（`/tools`）与设置管理页（`/settings`）；安卓默认启用轻量 CSS 光学材质并提供「高清液态玻璃（实验性）」开关；建立全局 LIFO 硬件返回栈覆盖全仓 3 套浮层机制与 5 类未保存草稿二次确认；全站备份 JSON 与换宠清单 TXT 接入安卓 SAF 原生落盘，外部百科链接改由 Custom Tabs / 系统浏览器打开。
 
 ### 优化功能（Changed / Improved）
-- （暂无）
+- **应用级核心索引兜底、首页状态持久化与手机端触控体验适配**：将核心索引加载态与失败重试/备份引导提升至应用级（`src/App.tsx`）；完整持久化首页筛选条件、排序、页码与滚动位置确保进出详情不丢位；安卓紧凑屏默认双列卡片、主要交互热区 ≥ 48 dp、点按替代 hover 提示并适配 `EdgeToEdge` 安全区；补全存档恢复预览中的头目战绩、猜谜偏好、详情氛围及未覆盖项说明，并新增 `docs/ANDROID_BUILD.md` 构建与真机验收手册、同步更新 `docs/ARCHITECTURE.md`。
 
 ### 修改功能（Modified）
-- （暂无）
+- **离线图包移除补齐二次确认并明确安卓整包原子替换语义**：为离线图包管理弹窗及安卓设置页的「移除离线包」操作新增二次确认弹窗并说明断网影响；安卓端图包导入严格采用整包原子替换并将零有效条目判败，Web 与 macOS 端保持原有增量覆盖语义不变。
 
 ### 修复 Bug（Fixed）
-- （暂无）
+- **修复恢复备份后头目攻略与猜谜页旧内存态反向覆盖存档**：为 `BossGuidePanel` 与 `QuizPage` 补齐 `window` `storage` 事件同步监听，确保导入备份后继续交互不再以旧内存态写回覆盖新存档。
+- **修复详情画廊超大动图内存占用与切宠/退页音频残留**：`GalleryTab` 改为仅挂载当前页及相邻 1 页并卸载屏外动图以防低内存设备 OOM；`PokemonDetailPage` 切换对象或退出页面时立即停止叫声与朗读，同步修复 `speech.ts` 状态超时与吞错隐患及 `mediaCache.ts` 叫声上游回源与超时兜底。
+- **修复液态玻璃 `webglcontextlost` 无法恢复及 320px 窄屏活体盒位挤压**：在 `src/components/liquid-glass/engine.ts` 中于 `webglcontextlost` 阻止默认销毁并在 `webglcontextrestored` 原地重建 GL 管线恢复全部视图（同步重置 `glass-layer.tsx` 就绪态）；修复 `CollectionHubPage` 活体盒位在 320px 窄屏下的横向挤压与宽表溢出。
 
 ---
 
