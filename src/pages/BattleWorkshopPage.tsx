@@ -13,6 +13,7 @@ import {
   loadMoveLearnsets,
   loadMovesMap,
 } from '@/lib/dataLoader'
+import { isAndroidApp } from '@/lib/platform'
 import { normalizeTypeZh } from '@/lib/typeColors'
 import type { BattleRosterEntry, BossBattlesDataset } from '@/types/battle'
 import type { MoveEntryDict, MoveLearnsetData, PokemonTypeZh } from '@/types/pokemon'
@@ -50,7 +51,9 @@ function parseTypesFromParams(params: URLSearchParams): PokemonTypeZh[] {
 }
 
 export function BattleWorkshopPage() {
+  const isAndroid = isAndroidApp()
   const [searchParams, setSearchParams] = useSearchParams()
+  const androidTabRefs = useRef<Partial<Record<BattleWorkshopTab, HTMLButtonElement | null>>>({})
 
   const [tab, setTab] = useState<BattleWorkshopTab>(() => parseTab(searchParams.get('tab')))
   const [targetId, setTargetId] = useState<number | null>(() => {
@@ -324,81 +327,128 @@ export function BattleWorkshopPage() {
     return qs ? `/battle?${qs}` : '/battle'
   }, [searchParams])
 
-  return (
-    <div className="flex flex-col gap-4">
-      {/* 顶部标题与四板块切换栏 */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <GlassButton asChild size="lg" icon={<ArrowLeft />} iconPosition="start">
-            <Link to="/">返回图鉴</Link>
-          </GlassButton>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-lg font-bold tracking-tight sm:text-xl">对战工坊</h1>
-              {roster.length > 0 && (
-                <span className="lg-num rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
-                  覆盖 {roster.length} 形态
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-[var(--dex-text-muted)]">
-              查克制打手、Boss 攻坚、打击面体检，或一键组建 6 人冠军配队
-            </p>
-          </div>
-        </div>
+  // 安卓端切换子 Tab 时自动将选中胶囊平滑居中
+  useEffect(() => {
+    if (!isAndroid) return
+    const el = androidTabRefs.current[tab]
+    if (!el || typeof el.scrollIntoView !== 'function') return
+    el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+  }, [isAndroid, tab])
 
-        <div className="max-w-full overflow-x-auto overflow-y-hidden sm:overflow-visible">
-          <GlassTabs<BattleWorkshopTab>
-            aria-label="对战工坊视图切换"
-            value={tab}
-            onValueChange={setTab}
-            size="lg"
-            className="max-w-full [&_[role=radio]]:!px-2.5 sm:[&_[role=radio]]:!px-4"
-            options={[
-              {
-                value: 'counter',
-                'aria-label': '克制与打手',
-                label: (
-                  <>
-                    克制<span className="hidden sm:inline">与打手</span>
-                  </>
-                ),
-                icon: <Shield />,
-              },
-              {
-                value: 'boss',
-                'aria-label': 'Boss 攻坚',
-                label: (
-                  <>
-                    Boss<span className="hidden sm:inline"> 攻坚</span>
-                  </>
-                ),
-                icon: <Crown />,
-              },
-              {
-                value: 'coverage',
-                'aria-label': '打击面体检',
-                label: (
-                  <>
-                    打击面<span className="hidden sm:inline">体检</span>
-                  </>
-                ),
-                icon: <Target />,
-              },
-              {
-                value: 'team',
-                'aria-label': '冠军配队',
-                label: (
-                  <>
-                    <span className="hidden sm:inline">冠军</span>配队
-                  </>
-                ),
-                icon: <Trophy />,
-              },
-            ]}
-          />
-        </div>
-      </header>
+  return (
+    <div className={isAndroid ? 'flex flex-col gap-2.5' : 'flex flex-col gap-4'}>
+      {/* 顶部标题与四板块切换栏（P03 门控：安卓端隐藏重复大头介绍卡，改为单行横向平滑滚动胶囊条） */}
+      {isAndroid ? (
+        <nav
+          aria-label="对战工坊视图切换"
+          className="android-no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 py-0.5"
+        >
+          {(
+            [
+              { value: 'counter', label: '克制打手', icon: Shield },
+              { value: 'boss', label: 'Boss 攻坚', icon: Crown },
+              { value: 'coverage', label: '打击面体检', icon: Target },
+              { value: 'team', label: '冠军配队', icon: Trophy },
+            ] as const
+          ).map((item) => {
+            const IconComp = item.icon
+            const active = tab === item.value
+            return (
+              <button
+                key={item.value}
+                ref={(el) => {
+                  androidTabRefs.current[item.value] = el
+                }}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(item.value)}
+                className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold whitespace-nowrap transition-colors active:scale-[0.98] ${
+                  active
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                <IconComp className="size-3.5 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+      ) : (
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md">
+          <div className="flex items-center gap-3">
+            <GlassButton asChild size="lg" icon={<ArrowLeft />} iconPosition="start">
+              <Link to="/">返回图鉴</Link>
+            </GlassButton>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight sm:text-xl">对战工坊</h1>
+                {roster.length > 0 && (
+                  <span className="lg-num rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+                    覆盖 {roster.length} 形态
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[var(--dex-text-muted)]">
+                查克制打手、Boss 攻坚、打击面体检，或一键组建 6 人冠军配队
+              </p>
+            </div>
+          </div>
+
+          <div className="max-w-full overflow-x-auto overflow-y-hidden sm:overflow-visible">
+            <GlassTabs<BattleWorkshopTab>
+              aria-label="对战工坊视图切换"
+              value={tab}
+              onValueChange={setTab}
+              size="lg"
+              className="max-w-full [&_[role=radio]]:!px-2.5 sm:[&_[role=radio]]:!px-4"
+              options={[
+                {
+                  value: 'counter',
+                  'aria-label': '克制与打手',
+                  label: (
+                    <>
+                      克制<span className="hidden sm:inline">与打手</span>
+                    </>
+                  ),
+                  icon: <Shield />,
+                },
+                {
+                  value: 'boss',
+                  'aria-label': 'Boss 攻坚',
+                  label: (
+                    <>
+                      Boss<span className="hidden sm:inline"> 攻坚</span>
+                    </>
+                  ),
+                  icon: <Crown />,
+                },
+                {
+                  value: 'coverage',
+                  'aria-label': '打击面体检',
+                  label: (
+                    <>
+                      打击面<span className="hidden sm:inline">体检</span>
+                    </>
+                  ),
+                  icon: <Target />,
+                },
+                {
+                  value: 'team',
+                  'aria-label': '冠军配队',
+                  label: (
+                    <>
+                      <span className="hidden sm:inline">冠军</span>配队
+                    </>
+                  ),
+                  icon: <Trophy />,
+                },
+              ]}
+            />
+          </div>
+        </header>
+      )}
 
       {/* 主体内容 */}
       {rosterLoading ? (

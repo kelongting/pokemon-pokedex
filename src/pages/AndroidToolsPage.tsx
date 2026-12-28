@@ -28,6 +28,7 @@ import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { getSharedDraftMoveCount, MOVES_DRAFT_UPDATED_EVENT } from '@/lib/encyclopediaBridge'
 import { normalizeZhKey } from '@/lib/dataLoader'
 import { matchPinyinScore } from '@/lib/pinyinMatch'
+import { isAndroidApp } from '@/lib/platform'
 
 interface ToolCardItem {
   id: string
@@ -49,6 +50,7 @@ interface ToolSection {
 }
 
 export function AndroidToolsPage() {
+  const isAndroid = isAndroidApp()
   const navigate = useNavigate()
   const { openNatureMatrix } = useNatureDialog()
   const { compareIds } = useTrainerProgress()
@@ -289,49 +291,85 @@ export function AndroidToolsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h1 className="text-lg font-extrabold tracking-tight text-[var(--dex-text)]">
-              全部工坊与百科工具
-            </h1>
-            <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
-              对战配队、招式反查、培育计算与图鉴百科一站直达
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => openNatureMatrix()}
-            className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl border border-emerald-400/60 bg-emerald-500/12 px-3 text-xs font-bold text-emerald-800 transition-colors active:scale-[0.98] dark:border-emerald-400/40 dark:bg-emerald-500/20 dark:text-emerald-200"
-          >
-            <Grid3x3 className="size-4" />
-            <span>性格矩阵</span>
-          </button>
-        </div>
-
-        <div className="relative flex items-center">
-          <Search className="pointer-events-none absolute left-3.5 size-4 text-[var(--dex-text-muted)]" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="快速筛工具（如 克制 / Boss / 招式机 / 个体值 / 性格 / 猜谜）"
-            aria-label="筛选工坊与百科工具"
-            className="h-12 w-full rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-12 pl-10 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
-          />
-          {query && (
+    <div className={`flex flex-col ${isAndroid ? 'gap-3' : 'gap-4'}`}>
+      {isAndroid ? (
+        <div className="dex-android-sticky-bar -mx-2.5 border-b border-[var(--dex-border)]/70 bg-[var(--dex-screen-bg)]/96 px-2.5 py-1.5">
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex min-w-0 flex-1 items-center">
+              <Search className="pointer-events-none absolute left-3 size-4 text-[var(--dex-text-muted)]" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="搜工具（克制 / Boss / 招式机 / 个体值 / 猜谜）"
+                aria-label="筛选工坊与百科工具"
+                className="h-11 w-full min-w-0 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-10 pl-9 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => setQuery('')}
+                  aria-label="清空工具筛选"
+                  className="absolute right-0 flex size-11 cursor-pointer items-center justify-center rounded-2xl text-[var(--dex-text-muted)] active:text-[var(--dex-text)]"
+                >
+                  <X className="size-4" />
+                </button>
+              )}
+            </div>
             <button
               type="button"
-              onClick={() => setQuery('')}
-              aria-label="清空工具筛选"
-              className="absolute right-0 flex size-12 cursor-pointer items-center justify-center rounded-2xl text-[var(--dex-text-muted)] active:text-[var(--dex-text)]"
+              onClick={() => openNatureMatrix()}
+              className="inline-flex h-11 shrink-0 cursor-pointer items-center gap-1 rounded-2xl border border-emerald-400/60 bg-emerald-500/12 px-3 text-xs font-bold whitespace-nowrap text-emerald-800 transition-colors active:scale-95 dark:border-emerald-400/40 dark:bg-emerald-500/20 dark:text-emerald-200"
             >
-              <X className="size-4" />
+              <Grid3x3 className="size-4" />
+              <span>性格矩阵</span>
             </button>
-          )}
+          </div>
         </div>
-      </header>
+      ) : (
+        <header className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h1 className="text-lg font-extrabold tracking-tight text-[var(--dex-text)]">
+                全部工坊与百科工具
+              </h1>
+              <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
+                对战配队、招式反查、培育计算与图鉴百科一站直达
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openNatureMatrix()}
+              className="inline-flex min-h-12 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl border border-emerald-400/60 bg-emerald-500/12 px-3 text-xs font-bold text-emerald-800 transition-colors active:scale-[0.98] dark:border-emerald-400/40 dark:bg-emerald-500/20 dark:text-emerald-200"
+            >
+              <Grid3x3 className="size-4" />
+              <span>性格矩阵</span>
+            </button>
+          </div>
+
+          <div className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-3.5 size-4 text-[var(--dex-text-muted)]" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="快速筛工具（如 克制 / Boss / 招式机 / 个体值 / 性格 / 猜谜）"
+              aria-label="筛选工坊与百科工具"
+              className="h-12 w-full rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-12 pl-10 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="清空工具筛选"
+                className="absolute right-0 flex size-12 cursor-pointer items-center justify-center rounded-2xl text-[var(--dex-text-muted)] active:text-[var(--dex-text)]"
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </div>
+        </header>
+      )}
 
       {filteredSections.length === 0 ? (
         <div className="flex flex-col items-center gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-6 py-12 text-center">
@@ -348,22 +386,28 @@ export function AndroidToolsPage() {
         </div>
       ) : (
         filteredSections.map((section) => (
-          <section key={section.id} className="flex flex-col gap-2.5">
+          <section key={section.id} className={`flex flex-col ${isAndroid ? 'gap-1.5' : 'gap-2.5'}`}>
             <div className="px-1">
               <h2 className="text-sm font-bold text-[var(--dex-text)]">{section.title}</h2>
-              <p className="text-[11px] text-[var(--dex-text-muted)]">{section.caption}</p>
+              {!isAndroid && (
+                <p className="text-[11px] text-[var(--dex-text-muted)]">{section.caption}</p>
+              )}
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className={`grid grid-cols-1 ${isAndroid ? 'gap-1.5' : 'gap-2'} sm:grid-cols-2`}>
               {section.items.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => handleOpenItem(item)}
-                  className="flex min-h-[68px] w-full cursor-pointer items-center gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3 text-left transition-colors active:scale-[0.99] active:border-[var(--dex-accent-border)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+                  className={`flex w-full cursor-pointer items-center rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-left transition-colors active:scale-[0.99] active:border-[var(--dex-accent-border)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                    isAndroid ? 'min-h-[58px] gap-2.5 p-2.5' : 'min-h-[68px] gap-3 p-3'
+                  }`}
                 >
                   <span
                     aria-hidden
-                    className={`grid size-11 shrink-0 place-items-center rounded-2xl ${item.tintClass}`}
+                    className={`grid shrink-0 place-items-center ${
+                      isAndroid ? 'size-10 rounded-xl' : 'size-11 rounded-2xl'
+                    } ${item.tintClass}`}
                   >
                     {item.icon}
                   </span>

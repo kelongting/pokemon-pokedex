@@ -6,8 +6,10 @@ import {
   Box,
   Check,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Copy,
   Download,
   ExternalLink,
@@ -17,11 +19,13 @@ import {
   MapPin,
   RefreshCw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Square,
   X,
   Zap,
 } from 'lucide-react'
+import { AndroidFilterSheet } from '@/components/AndroidFilterSheet'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
@@ -196,6 +200,7 @@ function downloadPlainTextFile(filename: string, content: string): void {
 }
 
 export function CollectionHubPage({ items: propItems }: CollectionHubPageProps = {}) {
+  const isAndroid = isAndroidApp()
   const [searchParams, setSearchParams] = useSearchParams()
   const { selectedVersionId, versionInfo, setSelectedGameVersion } = useGameContext()
   const {
@@ -306,6 +311,11 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
   const [boxQuickToggleMode, setBoxQuickToggleMode] = useState(false)
   const [activeBoxIndex, setActiveBoxIndex] = useState(0)
   const [focusedSlotKey, setFocusedSlotKey] = useState<string | null>(null)
+
+  // 安卓专属：游玩版本单行折叠 + 地区图鉴/活体盒位底部筛选抽屉
+  const [versionPickerExpanded, setVersionPickerExpanded] = useState(false)
+  const [dexFilterSheetOpen, setDexFilterSheetOpen] = useState(false)
+  const [boxOptionsSheetOpen, setBoxOptionsSheetOpen] = useState(false)
 
   const lastSearchRef = useRef<string>(searchParams.toString())
   const prevVersionIdRef = useRef<string | null>(selectedVersionId)
@@ -982,10 +992,188 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
 
   const loading = datasetsLoading || indexLoading
 
+  const dexFilterLabelMap: Record<DexFilterMode, string> = {
+    all: '全部',
+    uncaught: '未收服',
+    caught: '已收服',
+    shiny: '异色',
+    'exclusive-own': '本版独占',
+    'exclusive-other': '需对版交换',
+  }
+
   return (
-    <div className="flex flex-col gap-4">
-      {/* 顶部标题与三大核心板块 Tab 切换 */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md">
+    <div className={`flex flex-col ${isAndroid ? 'gap-2.5' : 'gap-4'}`}>
+      {isAndroid ? (
+        <>
+          {/* 安卓专属顶部：隐藏重复返回头与说明，单行三段切换条 + 微型总进度徽标 */}
+          <div className="flex items-center gap-2">
+            <div
+              role="tablist"
+              aria-label="收集中心板块切换"
+              className="grid flex-1 grid-cols-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] p-0.5"
+            >
+              {(
+                [
+                  { value: 'dex', label: '地区图鉴' },
+                  { value: 'exclusives', label: '版本限定' },
+                  { value: 'boxes', label: '活体盒位' },
+                ] as const
+              ).map((opt) => {
+                const active = tab === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setTab(opt.value)}
+                    className={`h-9 cursor-pointer rounded-xl px-1.5 text-xs font-bold whitespace-nowrap transition ${
+                      active
+                        ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                        : 'text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+            <span
+              aria-label={`全国已收服 ${caught.length} / ${items.length || 1025}`}
+              className="lg-num inline-flex h-10 shrink-0 items-center rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-[11px] font-bold whitespace-nowrap text-[var(--dex-text)]"
+            >
+              {caught.length}/{items.length || 1025}
+            </span>
+          </div>
+
+          {/* 安卓专属：当前游玩版本默认折叠为单行紧凑条，点击「切换 ▾」才展开 */}
+          <section
+            aria-label="当前游玩版本快速切换"
+            className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3 py-2"
+            style={
+              versionInfo
+                ? { borderLeftWidth: '3px', borderLeftColor: versionInfo.accentColor }
+                : undefined
+            }
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5 text-xs">
+                <Gamepad2
+                  aria-hidden
+                  className="size-3.5 shrink-0 text-[var(--dex-text-muted)]"
+                  style={versionInfo ? { color: versionInfo.accentColor } : undefined}
+                />
+                <span className="shrink-0 text-[var(--dex-text-muted)]">版本</span>
+                {versionInfo ? (
+                  <span className="inline-flex min-w-0 items-center gap-1 truncate font-bold text-[var(--dex-text)]">
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: versionInfo.accentColor }}
+                    />
+                    <span className="truncate">{versionInfo.name}</span>
+                  </span>
+                ) : (
+                  <span className="truncate text-[var(--dex-text-muted)]">全部（未选定）</span>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {versionInfo && (
+                  <button
+                    type="button"
+                    aria-label="清除当前游玩版本"
+                    onClick={() => setSelectedGameVersion(null)}
+                    className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] active:text-rose-600"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  aria-expanded={versionPickerExpanded}
+                  onClick={() => setVersionPickerExpanded((prev) => !prev)}
+                  className="inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text)]"
+                >
+                  <span>{versionPickerExpanded ? '收起' : '切换'}</span>
+                  {versionPickerExpanded ? (
+                    <ChevronUp className="size-3" />
+                  ) : (
+                    <ChevronDown className="size-3" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {versionPickerExpanded && (
+              <div className="flex flex-col gap-2 border-t border-[var(--dex-border)]/70 pt-2">
+                <div className="relative flex items-center">
+                  <label className="sr-only" htmlFor="collection-game-version-select">
+                    选择全部游玩版本
+                  </label>
+                  <select
+                    id="collection-game-version-select"
+                    value={selectedVersionId ?? ''}
+                    onChange={(e) => {
+                      setSelectedGameVersion(e.target.value || null)
+                      setVersionPickerExpanded(false)
+                    }}
+                    className="h-10 w-full cursor-pointer appearance-none rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-8 pl-3 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                  >
+                    <option value="">全部版本（不限定）</option>
+                    {VERSIONS_BY_GEN.map(([gen, versions]) => (
+                      <optgroup key={gen} label={`第 ${gen} 世代`}>
+                        {versions.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {v.name}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden
+                    className="pointer-events-none absolute right-2.5 size-3.5 text-[var(--dex-text-muted)]"
+                  />
+                </div>
+                <div className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {QUICK_POPULAR_VERSION_IDS.map((vid) => {
+                    const v = getGameVersionById(vid)
+                    if (!v) return null
+                    const active = selectedVersionId === v.id
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedGameVersion(active ? null : v.id)
+                          setVersionPickerExpanded(false)
+                        }}
+                        className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                          active
+                            ? 'border-transparent text-white shadow-xs'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                        }`}
+                        style={active ? { backgroundColor: v.accentColor } : undefined}
+                      >
+                        <span
+                          aria-hidden
+                          className="size-1.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: active ? '#ffffff' : v.accentColor }}
+                        />
+                        {v.shortName}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        </>
+      ) : (
+        <>
+          {/* 顶部标题与三大核心板块 Tab 切换 */}
+          <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md">
         <div className="flex items-center gap-3">
           <GlassButton asChild size="lg" icon={<ArrowLeft />} iconPosition="start">
             <Link to="/">返回图鉴</Link>
@@ -1158,6 +1346,8 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
           })}
         </div>
       </section>
+        </>
+      )}
 
       {/* 加载中 / 异常态 */}
       {loading ? (
@@ -1185,9 +1375,210 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
         </section>
       ) : tab === 'dex' && activeDex ? (
         /* ==================== TAB 1：地区图鉴分卷追踪 ==================== */
-        <section className="flex flex-col gap-4">
-          {/* 地区图鉴选择器 + 当前版本推荐置顶 */}
-          <div className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4">
+        <section className={`flex flex-col ${isAndroid ? 'gap-2.5' : 'gap-4'}`}>
+          {isAndroid ? (
+            <div className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-2.5">
+              {/* 行 1：地区图鉴下拉选择 + 快捷推荐分卷横滑 */}
+              <div className="relative flex items-center">
+                <label htmlFor="regional-dex-selector" className="sr-only">
+                  切换地区图鉴（共 {dexList.length} 份）
+                </label>
+                <select
+                  id="regional-dex-selector"
+                  value={activeDex.id}
+                  onChange={(e) => setSelectedDexId(e.target.value)}
+                  className="h-10 w-full cursor-pointer appearance-none rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-8 pl-3 text-xs font-bold text-[var(--dex-text)] outline-none"
+                >
+                  {dexesByGen.map(([gen, list]) => (
+                    <optgroup key={gen} label={`第 ${gen} 世代`}>
+                      {list.map((d) => {
+                        const prog = dexProgressMap.get(d.id)
+                        return (
+                          <option key={d.id} value={d.id}>
+                            {d.name}（{d.region} · {prog ? `${prog.caught}/` : ''}
+                            {d.totalCount}）
+                          </option>
+                        )
+                      })}
+                    </optgroup>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden
+                  className="pointer-events-none absolute right-2.5 size-4 text-[var(--dex-text-muted)]"
+                />
+              </div>
+
+              {recommendedDexes.length > 1 && versionInfo && (
+                <div className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+                  {recommendedDexes.map((dex) => {
+                    const prog = dexProgressMap.get(dex.id)
+                    const isActive = activeDex.id === dex.id
+                    return (
+                      <button
+                        key={dex.id}
+                        type="button"
+                        onClick={() => setSelectedDexId(dex.id)}
+                        className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                          isActive
+                            ? 'border-transparent text-white shadow-xs'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                        }`}
+                        style={isActive ? { backgroundColor: versionInfo.accentColor } : undefined}
+                      >
+                        <span>{dex.name}</span>
+                        {prog && (
+                          <span className={`lg-num text-[10px] ${isActive ? 'opacity-90' : 'text-[var(--dex-text-muted)]'}`}>
+                            {prog.caught}/{prog.total}
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              {/* 行 2：单行双进度微条（收服 / 异色合并一行展示） */}
+              <div className="grid grid-cols-2 gap-2 px-0.5">
+                <div className="flex flex-col gap-1">
+                  <div className="lg-num flex items-center justify-between text-[11px]">
+                    <span className="font-semibold text-[var(--dex-text-muted)]">收服</span>
+                    <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                      {dexStats.caughtCount}/{dexStats.total} ({dexStats.caughtPct}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/8 dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 transition-all duration-300"
+                      style={{ width: `${Math.min(100, dexStats.caughtPct)}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <div className="lg-num flex items-center justify-between text-[11px]">
+                    <span className="inline-flex items-center gap-0.5 font-semibold text-[var(--dex-text-muted)]">
+                      <Sparkles className="size-3 text-amber-500" />
+                      异色
+                    </span>
+                    <span className="font-bold text-amber-700 dark:text-amber-300">
+                      {dexStats.shinyCount}/{dexStats.total} ({dexStats.shinyPct}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-black/8 dark:bg-white/10">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all duration-300"
+                      style={{ width: `${Math.min(100, dexStats.shinyPct)}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 行 3：紧凑搜索 + 筛选抽屉入口 */}
+              <div className="flex items-center gap-1.5">
+                <div className="relative flex min-w-0 flex-1 items-center">
+                  <Search className="pointer-events-none absolute left-3 size-4 text-[var(--dex-text-muted)]" />
+                  <input
+                    type="search"
+                    value={dexQuery}
+                    onChange={(e) => setDexQuery(e.target.value)}
+                    placeholder="搜中文 / 俗称 / 拼音 / 编号"
+                    aria-label="搜索地区图鉴宝可梦"
+                    className="h-10 w-full min-w-0 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-9 pl-9 text-xs font-medium text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500"
+                  />
+                  {dexQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setDexQuery('')}
+                      aria-label="清空搜索"
+                      className="absolute right-0 flex size-10 cursor-pointer items-center justify-center rounded-xl text-[var(--dex-text-muted)]"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDexFilterSheetOpen(true)}
+                  aria-label="打开地区图鉴筛选与工具抽屉"
+                  className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1 rounded-xl border px-3 text-xs font-bold whitespace-nowrap transition active:scale-95 ${
+                    dexFilter !== 'all' || batchMode
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  <SlidersHorizontal className="size-3.5" />
+                  <span>筛选</span>
+                  {(dexFilter !== 'all' || batchMode) && (
+                    <span className="lg-num inline-flex min-w-4 items-center justify-center rounded-full bg-white/22 px-1 text-[10px] font-extrabold">
+                      {(dexFilter !== 'all' ? 1 : 0) + (batchMode ? 1 : 0)}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {/* 仅在有筛选条件时展示 1 行激活胶囊 */}
+              {dexFilter !== 'all' && (
+                <div className="flex items-center justify-between gap-2 px-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setDexFilter('all')}
+                    className="inline-flex h-6 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-accent-border)] bg-[var(--dex-accent-soft)] pr-2 pl-2.5 font-semibold whitespace-nowrap text-[var(--dex-accent-text)]"
+                  >
+                    <span>状态：{dexFilterLabelMap[dexFilter]}</span>
+                    <X className="size-3" />
+                  </button>
+                  <span className="lg-num text-[var(--dex-text-muted)]">
+                    匹配 {filteredDexEntries.length} 只
+                  </span>
+                </div>
+              )}
+
+              {/* 批量勾选操作栏 */}
+              {batchMode && (
+                <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-xl border border-sky-300/70 bg-sky-50/75 px-2.5 py-2 text-[11px] dark:border-sky-500/40 dark:bg-sky-950/35">
+                  <span className="font-semibold text-sky-950 dark:text-sky-100">
+                    已选 <strong className="lg-num">{selectedBatchIds.size}</strong> 只
+                  </span>
+                  <div className="flex flex-wrap items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={handleSelectAllVisiblePage}
+                      className="h-7 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 font-medium whitespace-nowrap text-[var(--dex-text)]"
+                    >
+                      全选本页
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyBatchCaught(true)}
+                      className="h-7 cursor-pointer rounded-full bg-emerald-600 px-2.5 font-semibold whitespace-nowrap text-white"
+                    >
+                      标已收
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleApplyBatchCaught(false)}
+                      className="h-7 cursor-pointer rounded-full border border-rose-400 bg-[var(--dex-panel-bg)] px-2 font-semibold whitespace-nowrap text-rose-700 dark:text-rose-300"
+                    >
+                      取消收服
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBatchMode(false)
+                        setSelectedBatchIds(new Set())
+                      }}
+                      className="h-7 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 whitespace-nowrap text-[var(--dex-text-muted)]"
+                    >
+                      退出
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            /* 地区图鉴选择器 + 当前版本推荐置顶 */
+            <div className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4">
             {recommendedDexes.length > 0 && versionInfo && (
               <div className="flex flex-wrap items-center gap-2 border-b border-[var(--dex-border)] pb-3">
                 <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--dex-text)]">
@@ -1439,6 +1830,7 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
               </div>
             )}
           </div>
+          )}
 
           {/* 地区图鉴紧凑卡片网格（严禁在卡片内做玻璃嵌套） */}
           {visibleDexEntries.length > 0 ? (
@@ -1562,7 +1954,7 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                             }
                           }}
                           aria-pressed={isCaught}
-                          className={`inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold transition-colors ${
+                          className={`inline-flex ${isAndroid ? 'h-9 whitespace-nowrap' : 'h-7'} cursor-pointer items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold transition-colors ${
                             isCaught
                               ? 'border-emerald-500 bg-emerald-600 text-white hover:bg-emerald-700 dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950'
                               : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:border-emerald-400 hover:text-[var(--dex-text)]'
@@ -1575,7 +1967,7 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                           type="button"
                           onClick={() => toggleShinyCaught(entry.collectionKey)}
                           aria-pressed={isShiny}
-                          className={`inline-flex h-7 cursor-pointer items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold transition-colors ${
+                          className={`inline-flex ${isAndroid ? 'h-9 whitespace-nowrap' : 'h-7'} cursor-pointer items-center justify-center gap-1 rounded-xl border text-[11px] font-semibold transition-colors ${
                             isShiny
                               ? 'border-amber-500 bg-amber-400 text-slate-950 hover:bg-amber-500'
                               : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:border-amber-400 hover:text-[var(--dex-text)]'
@@ -2065,9 +2457,86 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
         </section>
       ) : (
         /* ==================== TAB 3：30 格活体图鉴盒位（6×5） ==================== */
-        <section className="flex flex-col gap-4">
-          {/* 盒位模式控制栏 */}
-          <div className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-3 sm:p-4">
+        <section className={`flex flex-col ${isAndroid ? 'gap-2.5' : 'gap-4'}`}>
+          {isAndroid ? (
+            <div className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-2.5">
+              {/* 顶部极简控制行：当前范围/视图 + 极速打卡 + 盒位设置抽屉 */}
+              <div className="flex items-center justify-between gap-1.5">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate text-xs font-bold text-[var(--dex-text)]">
+                    {boxScope === 'national'
+                      ? '全国活体盒位'
+                      : activeDex?.name ?? '地区图鉴盒位'}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold whitespace-nowrap ${
+                      boxVisualMode === 'shiny'
+                        ? 'bg-amber-400/25 text-amber-800 dark:text-amber-300'
+                        : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    }`}
+                  >
+                    {boxVisualMode === 'shiny' ? '异色视图' : '常规视图'}
+                  </span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setBoxQuickToggleMode((prev) => !prev)}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border px-2.5 text-[11px] font-semibold whitespace-nowrap ${
+                      boxQuickToggleMode
+                        ? 'border-sky-500 bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                    }`}
+                  >
+                    <Zap className="size-3" />
+                    <span>{boxQuickToggleMode ? '极速开' : '极速'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBoxOptionsSheetOpen(true)}
+                    className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text)]"
+                  >
+                    <SlidersHorizontal className="size-3" />
+                    <span>盒位设置</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 单行横滑盒子快速导航条 */}
+              <div className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+                {boxesMeta.map((box) => {
+                  const isActive = box.index === safeBoxIndex
+                  const isComplete = box.totalInBox > 0 && box.filledCount === box.totalInBox
+                  return (
+                    <button
+                      key={box.label}
+                      type="button"
+                      onClick={() => {
+                        setActiveBoxIndex(box.index)
+                        setFocusedSlotKey(null)
+                      }}
+                      className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                        isActive
+                          ? boxVisualMode === 'shiny'
+                            ? 'border-amber-500 bg-amber-400 text-slate-950 shadow-xs'
+                            : 'border-sky-600 bg-sky-600 text-white shadow-xs dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
+                          : isComplete
+                            ? 'border-emerald-400/70 bg-emerald-50/75 text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/35 dark:text-emerald-200'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      <span>{box.label}</span>
+                      <span className={`lg-num text-[10.5px] ${isActive ? 'opacity-90' : 'text-[var(--dex-text-muted)]'}`}>
+                        {box.filledCount}/{box.totalInBox}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          ) : (
+            /* 盒位模式控制栏 */
+            <div className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
                 <div className="inline-flex max-w-full flex-wrap rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] p-0.5 text-xs sm:rounded-full">
@@ -2196,6 +2665,7 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
               })}
             </div>
           </div>
+          )}
 
           {/* 游戏电脑盒位主视图（桌面 6×5 = 30 格；320px 超窄屏自适应 3 列且零挤压） */}
           {currentBox && (
@@ -2457,6 +2927,237 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
             </div>
           )}
         </section>
+      )}
+
+      {/* 安卓专属：地区图鉴筛选、批量标记与盒位直达抽屉 */}
+      {isAndroid && activeDex && (
+        <AndroidFilterSheet
+          open={dexFilterSheetOpen}
+          onClose={() => setDexFilterSheetOpen(false)}
+          title="地区图鉴筛选与工具"
+          subtitle={`${activeDex.name} · 第 ${activeDex.gen} 世代 · ${activeDex.region}`}
+          activeCount={dexFilter !== 'all' ? 1 : 0}
+          resultCount={filteredDexEntries.length}
+          resultUnit="只宝可梦"
+          onReset={() => setDexFilter('all')}
+        >
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">收服与限定状态</span>
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="图鉴筛选">
+                {(
+                  [
+                    { id: 'all', label: `全部 (${dexStats.total})` },
+                    { id: 'uncaught', label: `未收服 (${dexStats.total - dexStats.caughtCount})` },
+                    { id: 'caught', label: `已收服 (${dexStats.caughtCount})` },
+                    { id: 'shiny', label: `异色 (${dexStats.shinyCount})` },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setDexFilter(opt.id)}
+                    className={`min-h-11 cursor-pointer rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                      dexFilter === opt.id
+                        ? 'border-sky-600 bg-sky-600 text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+                {versionInfo && versionInfo.dexIds.includes(activeDex.id) && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setDexFilter('exclusive-own')}
+                      className={`min-h-11 cursor-pointer rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                        dexFilter === 'exclusive-own'
+                          ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-500 dark:bg-emerald-500 dark:text-slate-950'
+                          : 'border-emerald-300/70 bg-emerald-50/70 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-950/35 dark:text-emerald-200'
+                      }`}
+                    >
+                      本版独占 ({dexStats.ownExclusiveCount})
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDexFilter('exclusive-other')}
+                      className={`min-h-11 cursor-pointer rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                        dexFilter === 'exclusive-other'
+                          ? 'border-amber-600 bg-amber-600 text-white dark:border-amber-500 dark:bg-amber-500 dark:text-slate-950'
+                          : 'border-amber-300/75 bg-amber-50/75 text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200'
+                      }`}
+                    >
+                      需对版交换 ({dexStats.counterpartExclusiveCount})
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 border-t border-[var(--dex-border)]/70 pt-3">
+              <span className="text-xs font-bold text-[var(--dex-text)]">快捷操作</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setBatchMode((prev) => !prev)
+                  setSelectedBatchIds(new Set())
+                  setDexFilterSheetOpen(false)
+                }}
+                className={`flex min-h-11 w-full cursor-pointer items-center justify-between rounded-2xl border px-3.5 text-xs font-semibold ${
+                  batchMode
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <CheckSquare className="size-4" />
+                  <span>{batchMode ? '退出批量勾选模式' : '开启批量标记收服'}</span>
+                </span>
+                <span className="opacity-80">{batchMode ? '已开启' : '点此开启'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setBoxScope('regional')
+                  setTab('boxes')
+                  setDexFilterSheetOpen(false)
+                }}
+                className="flex min-h-11 w-full cursor-pointer items-center justify-between rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3.5 text-xs font-semibold text-[var(--dex-text)]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Box className="size-4 text-sky-600 dark:text-sky-400" />
+                  <span>以 30 格活体盒位查看此图鉴</span>
+                </span>
+                <span className="text-[var(--dex-text-muted)]">跳转 →</span>
+              </button>
+            </div>
+          </div>
+        </AndroidFilterSheet>
+      )}
+
+      {/* 安卓专属：活体盒位范围与视图设置抽屉 */}
+      {isAndroid && (
+        <AndroidFilterSheet
+          open={boxOptionsSheetOpen}
+          onClose={() => setBoxOptionsSheetOpen(false)}
+          title="活体盒位设置"
+          subtitle={currentBox ? `当前 ${currentBox.label} · ${currentBox.rangeLabel}` : undefined}
+        >
+          <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">盒位图鉴范围</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBoxScope('national')}
+                  className={`min-h-11 cursor-pointer rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap ${
+                    boxScope === 'national'
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  全国图鉴（Box 1–{Math.max(1, Math.ceil((items.length || 1025) / BOX_SIZE))}）
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBoxScope('regional')}
+                  className={`min-h-11 cursor-pointer rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap ${
+                    boxScope === 'regional'
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  当前地区图鉴
+                </button>
+              </div>
+              {boxScope === 'regional' && activeDex && (
+                <div className="relative flex items-center">
+                  <select
+                    aria-label="选择盒位地区图鉴"
+                    value={activeDex.id}
+                    onChange={(e) => setSelectedDexId(e.target.value)}
+                    className="h-11 w-full cursor-pointer appearance-none rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-9 pl-3.5 text-xs font-bold text-[var(--dex-text)] outline-none"
+                  >
+                    {dexesByGen.map(([gen, list]) => (
+                      <optgroup key={gen} label={`第 ${gen} 世代`}>
+                        {list.map((d) => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}（{d.totalCount} 只）
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden
+                    className="pointer-events-none absolute right-3 size-4 text-[var(--dex-text-muted)]"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">立绘打卡视图</span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setBoxVisualMode('normal')}
+                  className={`min-h-11 cursor-pointer rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap ${
+                    boxVisualMode === 'normal'
+                      ? 'border-emerald-600 bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  常规图鉴视图
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBoxVisualMode('shiny')}
+                  className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap ${
+                    boxVisualMode === 'shiny'
+                      ? 'border-amber-500 bg-amber-400 text-slate-950'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  <Sparkles className="size-3.5" />
+                  异色闪光视图
+                </button>
+              </div>
+            </div>
+
+            {currentBox && (
+              <div className="flex flex-col gap-2 border-t border-[var(--dex-border)]/70 pt-3">
+                <span className="text-xs font-bold text-[var(--dex-text)]">
+                  批量操作 {currentBox.label}
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleMarkWholeBox(true)
+                      setBoxOptionsSheetOpen(false)
+                    }}
+                    className="min-h-11 cursor-pointer rounded-2xl border border-emerald-400/70 bg-emerald-50/75 px-3 text-xs font-semibold whitespace-nowrap text-emerald-800 dark:border-emerald-500/40 dark:bg-emerald-950/35 dark:text-emerald-200"
+                  >
+                    本盒全标{boxVisualMode === 'shiny' ? '已闪' : '已收'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleMarkWholeBox(false)
+                      setBoxOptionsSheetOpen(false)
+                    }}
+                    className="min-h-11 cursor-pointer rounded-2xl border border-rose-400/60 bg-rose-50/65 px-3 text-xs font-semibold whitespace-nowrap text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/30 dark:text-rose-300"
+                  >
+                    清空本盒标记
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </AndroidFilterSheet>
       )}
     </div>
   )

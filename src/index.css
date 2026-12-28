@@ -784,9 +784,19 @@ button:hover .dex-pb-catch-ball--idle,
  * 严禁凭窗口宽度触发，确保 Web 与 macOS 桌面端及其窄窗视觉与交互零变化）
  * ============================================================================ */
 
+:root[data-android-app='true'] {
+  --dex-android-header-h: calc(var(--safe-area-top, 0px) + 3rem);
+}
+
 :root[data-android-app='true'] body {
   overscroll-behavior-y: contain;
   -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-android-app='true'] .dex-android-sticky-bar {
+  position: sticky;
+  top: var(--dex-android-header-h);
+  z-index: 20;
 }
 
 :root[data-android-app='true'] .dex-android-safe-top {
@@ -802,7 +812,40 @@ button:hover .dex-pb-catch-ball--idle,
 }
 
 :root[data-android-app='true'] .dex-android-main-pad {
-  padding-bottom: calc(5.25rem + var(--safe-area-bottom) + var(--keyboard-inset));
+  padding-bottom: calc(5rem + var(--safe-area-bottom) + var(--keyboard-inset));
+}
+
+:root[data-android-app='true'] .android-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+:root[data-android-app='true'] .android-no-scrollbar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@keyframes dex-android-sheet-up {
+  from {
+    transform: translateY(18px);
+    opacity: 0.85;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+:root[data-android-app='true'] .dex-android-sheet-panel {
+  animation: dex-android-sheet-up 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-android-app='true'] .dex-android-sheet-panel {
+    animation: none;
+  }
 }
 
 /* 轻量光学材质模式：彻底跳过列表卡片与面板的 GPU backdrop-blur，适度提升表面不透明度与细腻边线保可读性 */

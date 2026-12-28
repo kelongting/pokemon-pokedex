@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowLeftRight, Search, Trash2, X } from 'lucide-react'
+import { ArrowLeft, ArrowLeftRight, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react'
+import { AndroidFilterSheet } from '@/components/AndroidFilterSheet'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
@@ -10,6 +11,7 @@ import { TypeBadge } from '@/components/TypeBadge'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { useBackHandler } from '@/lib/backHandler'
 import { loadPokemonDetail } from '@/lib/dataLoader'
+import { isAndroidApp } from '@/lib/platform'
 import {
   buildFormDetailUrl,
   getSpeciesForms,
@@ -524,6 +526,9 @@ export function ComparePage({ items }: ComparePageProps) {
 
   const [leftDetail, setLeftDetail] = useState<PokemonDetail | null>(null)
   const [rightDetail, setRightDetail] = useState<PokemonDetail | null>(null)
+  const [androidPickerSlot, setAndroidPickerSlot] = useState<0 | 1 | null>(null)
+  const [androidPickerQuery, setAndroidPickerQuery] = useState('')
+  const isAndroid = isAndroidApp()
 
   const leftIndex = useMemo(
     () => (leftId ? items.find((p) => p.id === leftId) ?? null : null),
@@ -581,6 +586,22 @@ export function ComparePage({ items }: ComparePageProps) {
 
   const leftEff = leftSide?.effectiveness ?? null
   const rightEff = rightSide?.effectiveness ?? null
+
+  const androidPickerMatches = useMemo(() => {
+    if (!isAndroid || androidPickerSlot === null) return [] as PokemonFormEntry[]
+    if (androidPickerQuery.trim()) {
+      return searchPokemonForms(items, androidPickerQuery, { limit: 16 }).map((hit) => hit.entry)
+    }
+    const featured = items.filter((p) => FEATURED_IDS.includes(p.id))
+    const pool = featured.length > 0 ? featured : items.slice(0, 20)
+    return pool.map((p) => getSpeciesForms(p)[0]).filter((x): x is PokemonFormEntry => Boolean(x))
+  }, [isAndroid, androidPickerSlot, androidPickerQuery, items])
+
+  const androidFeaturedPool = useMemo(() => {
+    if (!isAndroid) return [] as PokemonIndexItem[]
+    const featured = items.filter((p) => FEATURED_IDS.includes(p.id))
+    return (featured.length > 0 ? featured : items.slice(0, 12)).slice(0, 12)
+  }, [isAndroid, items])
 
   const renderAbilitiesCell = (
     abilities: PokemonAbilityGroup | undefined,
@@ -680,6 +701,510 @@ export function ComparePage({ items }: ComparePageProps) {
       right: rightSide?.expAt100 || '—',
     },
   ]
+
+  if (isAndroid) {
+    const handleOpenAndroidPicker = (slotIdx: 0 | 1) => {
+      setAndroidPickerSlot(slotIdx)
+      setAndroidPickerQuery('')
+    }
+
+    const handleAndroidPickEntry = (entry: PokemonFormEntry) => {
+      if (androidPickerSlot === null) return
+      setCompareSlot(androidPickerSlot, entry.id, entry.isDefault ? null : entry.formKey)
+      setAndroidPickerSlot(null)
+      setAndroidPickerQuery('')
+    }
+
+    const handleQuickAssignPokemon = (pokemonId: number) => {
+      if (!leftId) {
+        setCompareSlot(0, pokemonId, null)
+      } else if (!rightId) {
+        setCompareSlot(1, pokemonId, null)
+      } else {
+        setCompareSlot(1, pokemonId, null)
+      }
+    }
+
+    const renderCompactSlot = (
+      side: ResolvedCompareSide | null,
+      slotIdx: 0 | 1,
+      sideLabel: '左侧' | '右侧',
+    ) => {
+      if (!side) {
+        return (
+          <button
+            type="button"
+            onClick={() => handleOpenAndroidPicker(slotIdx)}
+            className="flex min-h-[132px] min-w-0 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-3 text-center transition active:scale-[0.98]"
+          >
+            <span className="inline-flex size-10 items-center justify-center rounded-full border border-sky-300/80 bg-sky-50 text-sky-700 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300">
+              <Plus className="size-5" />
+            </span>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs font-bold text-[var(--dex-text)]">选择{sideLabel}宝可梦</span>
+              <span className="text-[10.5px] text-[var(--dex-text-muted)]">支持搜形态</span>
+            </div>
+          </button>
+        )
+      }
+
+      const { item, forms, activeForm } = side
+      const typeGlow = getTypeStyle(side.types[0] ?? '一般').softGlow
+      const detailUrl = buildFormDetailUrl(item.paddedId, side.activeFormKey)
+
+      return (
+        <section
+          className="flex min-w-0 flex-col gap-1.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-2.5"
+          style={{
+            backgroundImage: `radial-gradient(circle at 50% 18%, ${typeGlow}, transparent 68%)`,
+          }}
+        >
+          {/* 顶行：编号 + 更换/清除小按钮 */}
+          <div className="flex items-center justify-between gap-1">
+            <span className="lg-num truncate font-mono text-[10.5px] font-semibold text-[var(--dex-text-muted)]">
+              {item.dexNumber}
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleOpenAndroidPicker(slotIdx)}
+                aria-label={`更换${sideLabel}宝可梦`}
+                className="inline-flex h-6.5 cursor-pointer items-center gap-0.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-2 text-[10.5px] font-semibold text-[var(--dex-text)] whitespace-nowrap active:scale-95"
+              >
+                <RefreshCw className="size-2.5" />
+                <span>更换</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCompareSlot(slotIdx, null)}
+                aria-label={`清除${sideLabel}宝可梦`}
+                className="inline-flex size-6.5 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 text-[var(--dex-text-muted)] active:scale-95 active:text-rose-600"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+          </div>
+
+          {/* 头像 + 名称 + 属性 */}
+          <div className="flex flex-col items-center text-center">
+            <Link to={detailUrl} className="flex flex-col items-center">
+              <MediaImage
+                id={side.mediaId}
+                fallbackId={item.id}
+                variant="artwork"
+                alt={`${side.displayName} 立绘`}
+                className="size-16"
+                eager
+              />
+              <span className="mt-0.5 max-w-full truncate text-sm font-extrabold text-[var(--dex-text)]">
+                {side.displayName}
+              </span>
+            </Link>
+            <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+              {side.types.map((t) => (
+                <TypeBadge key={t} type={t} size="sm" />
+              ))}
+            </div>
+            <span className="lg-num mt-1 rounded-full bg-black/[0.05] px-2 py-0 text-[10.5px] font-semibold text-[var(--dex-text-muted)] dark:bg-white/[0.08]">
+              总和 <strong className="text-[var(--dex-text)]">{side.baseStats.total}</strong>
+            </span>
+          </div>
+
+          {/* 多形态单行横滑胶囊条 */}
+          {forms.length > 1 && (
+            <div
+              role="group"
+              aria-label={`${sideLabel}形态切换`}
+              className="android-no-scrollbar mt-0.5 flex flex-nowrap items-center gap-1 overflow-x-auto border-t border-[var(--dex-border)]/50 pt-1.5"
+            >
+              {forms.map((form) => {
+                const isActive = form.key === activeForm.key
+                return (
+                  <button
+                    key={form.key}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setCompareForm(slotIdx, form.isDefault ? null : form.key)}
+                    className={`shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap ${
+                      isActive
+                        ? 'border-sky-500 bg-sky-600 text-white dark:bg-sky-500 dark:text-slate-950'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    {form.pillLabel}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </section>
+      )
+    }
+
+    return (
+      <div className="flex flex-col gap-2.5">
+        {/* 一、顶部横向双槽紧凑对比舞台（单手可点选/更换/交换/清空，直接把对比数据送上首屏） */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-1.5">
+          {renderCompactSlot(leftSide, 0, '左侧')}
+
+          {/* 中间交换与清空动作柱 */}
+          <div className="flex flex-col items-center justify-center gap-2 py-1">
+            <button
+              type="button"
+              disabled={!leftId || !rightId}
+              onClick={swapCompare}
+              aria-label="交换左右宝可梦"
+              className="inline-flex size-9 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] shadow-xs transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <ArrowLeftRight className="size-4" />
+            </button>
+            <button
+              type="button"
+              disabled={!leftId && !rightId}
+              onClick={clearCompare}
+              aria-label="清空全部对比"
+              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] transition active:scale-95 active:text-rose-600 disabled:cursor-not-allowed disabled:opacity-35"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          </div>
+
+          {renderCompactSlot(rightSide, 1, '右侧')}
+        </div>
+
+        {/* 未选满时的快捷推荐选宠区 */}
+        {!leftSide && !rightSide && androidFeaturedPool.length > 0 && (
+          <section
+            aria-label="热门宝可梦快捷对比"
+            className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold text-[var(--dex-text)]">快速选宠开始对比</h2>
+              <span className="text-[11px] text-[var(--dex-text-muted)]">点选自动填入左右槽</span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+              {androidFeaturedPool.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => handleQuickAssignPokemon(p.id)}
+                  className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 p-2 text-center active:scale-95"
+                >
+                  <MediaImage
+                    id={p.id}
+                    variant="artwork"
+                    alt={p.nameZh}
+                    className="size-11"
+                  />
+                  <span className="max-w-full truncate text-[11px] font-semibold text-[var(--dex-text)]">
+                    {p.nameZh}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* 二、六维种族值差值条（首屏即见） */}
+        {(leftSide || rightSide) && (
+          <section
+            aria-label="六维种族值对比"
+            className="rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3.5"
+          >
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-1.5">
+              <h2 className="text-sm font-bold text-[var(--dex-text)]">六维种族值对比</h2>
+              <span className="lg-num text-xs text-[var(--dex-text-muted)]">
+                总和 <strong className="text-sky-600 dark:text-sky-400">{leftSide?.baseStats.total ?? '—'}</strong>
+                {' vs '}
+                <strong className="text-rose-600 dark:text-rose-400">{rightSide?.baseStats.total ?? '—'}</strong>
+                {leftSide && rightSide && (
+                  <strong className="ml-1.5 text-[var(--dex-text)]">
+                    ({leftSide.baseStats.total - rightSide.baseStats.total >= 0 ? '+' : ''}
+                    {leftSide.baseStats.total - rightSide.baseStats.total})
+                  </strong>
+                )}
+              </span>
+            </div>
+
+            <div className="flex flex-col gap-2.5">
+              {STAT_META.map(({ key, label }) => {
+                const lv = leftSide?.baseStats[key] ?? 0
+                const rv = rightSide?.baseStats[key] ?? 0
+                const diff = lv - rv
+                const maxScale = 255
+                const lPct = Math.min(100, (lv / maxScale) * 100)
+                const rPct = Math.min(100, (rv / maxScale) * 100)
+
+                return (
+                  <div
+                    key={key}
+                    className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-xs"
+                  >
+                    <div className="flex items-center justify-end gap-1.5">
+                      <span
+                        className={`lg-num w-7 text-right text-xs font-bold ${
+                          leftSide && rightSide && diff > 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-[var(--dex-text)]'
+                        }`}
+                      >
+                        {leftSide ? lv : '—'}
+                      </span>
+                      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]">
+                        <div
+                          className="ml-auto h-full rounded-full bg-sky-500 transition-[width] duration-300"
+                          style={{ width: `${lPct}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex w-14 flex-col items-center text-center">
+                      <span className="text-[11px] font-semibold text-[var(--dex-text)]">{label}</span>
+                      {leftSide && rightSide && (
+                        <span
+                          className={`lg-num text-[9.5px] font-medium whitespace-nowrap ${
+                            diff > 0
+                              ? 'text-sky-600 dark:text-sky-400'
+                              : diff < 0
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : 'text-[var(--dex-text-muted)]'
+                          }`}
+                        >
+                          {diff === 0 ? '持平' : diff > 0 ? `左+${diff}` : `右+${Math.abs(diff)}`}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-start gap-1.5">
+                      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/[0.08]">
+                        <div
+                          className="h-full rounded-full bg-rose-500 transition-[width] duration-300"
+                          style={{ width: `${rPct}%` }}
+                        />
+                      </div>
+                      <span
+                        className={`lg-num w-7 text-left text-xs font-bold ${
+                          leftSide && rightSide && diff < 0
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-[var(--dex-text)]'
+                        }`}
+                      >
+                        {rightSide ? rv : '—'}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 三、18 属性防御倍率对比（3 列紧凑网格） */}
+        {(leftEff || rightEff) && (
+          <section
+            aria-label="18 属性防御弱点对比"
+            className="rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3.5"
+          >
+            <div className="mb-2.5 flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-bold text-[var(--dex-text)]">18 属性防御抗性</h2>
+              <span className="truncate text-[11px] text-[var(--dex-text-muted)]">
+                {leftSide?.displayName ?? '—'} vs {rightSide?.displayName ?? '—'}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+              {ALL_TYPES.map((type) => {
+                const lm = leftEff ? leftEff[type] : undefined
+                const rm = rightEff ? rightEff[type] : undefined
+                const lStyle = typeof lm === 'number' ? getEffectivenessStyle(lm) : null
+                const rStyle = typeof rm === 'number' ? getEffectivenessStyle(rm) : null
+                return (
+                  <div
+                    key={type}
+                    className="flex flex-col items-center gap-1 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] p-1.5"
+                  >
+                    <TypeBadge type={type} size="sm" />
+                    <div className="flex w-full items-center justify-between gap-0.5 text-[10px]">
+                      <span
+                        className={`lg-num flex-1 rounded-full px-1 py-0.5 text-center font-semibold ${
+                          lStyle ? lStyle.className : 'opacity-40'
+                        }`}
+                      >
+                        {lStyle ? lStyle.label : '—'}
+                      </span>
+                      <span className="text-[9px] opacity-35">:</span>
+                      <span
+                        className={`lg-num flex-1 rounded-full px-1 py-0.5 text-center font-semibold ${
+                          rStyle ? rStyle.className : 'opacity-40'
+                        }`}
+                      >
+                        {rStyle ? rStyle.label : '—'}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 四、基础档案与专属特性对照表（容器内顺滑横滑） */}
+        {(leftSide || rightSide) && (
+          <section
+            aria-label="基础档案对比"
+            className="rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3.5"
+          >
+            <div className="mb-2 flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-bold text-[var(--dex-text)]">基础档案与特性对照</h2>
+              <span className="text-[10.5px] text-[var(--dex-text-muted)]">左右滑动可看完整宽表</span>
+            </div>
+            <div className="dex-table-scroll android-no-scrollbar">
+              <table className="w-full min-w-[440px] border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-[var(--dex-border)] text-[11px] text-[var(--dex-text-muted)]">
+                    <th className="w-[39%] py-2 pr-2.5 text-right font-semibold">
+                      {leftSide?.displayName ?? '左侧'}
+                    </th>
+                    <th className="w-[22%] py-2 text-center font-semibold">项目</th>
+                    <th className="w-[39%] py-2 pl-2.5 text-left font-semibold">
+                      {rightSide?.displayName ?? '右侧'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {profileRows.map((row) => (
+                    <tr
+                      key={row.label}
+                      className="border-b border-[var(--dex-border)]/70 last:border-b-0"
+                    >
+                      <td className="py-2 pr-2.5 text-right">{row.left}</td>
+                      <td className="py-2 text-center text-[11px] font-semibold text-[var(--dex-text-muted)] whitespace-nowrap">
+                        {row.label}
+                      </td>
+                      <td className="py-2 pl-2.5 text-left">{row.right}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {/* 五、安卓单手选宠底部抽屉（复用 AndroidFilterSheet，自带硬件返回键关闭） */}
+        <AndroidFilterSheet
+          open={androidPickerSlot !== null}
+          onClose={() => {
+            setAndroidPickerSlot(null)
+            setAndroidPickerQuery('')
+          }}
+          title={androidPickerSlot === 0 ? '选择左侧对比宝可梦' : '选择右侧对比宝可梦'}
+          subtitle="输入中文 / 拼音 / 编号或形态名（如超级喷火龙 X、阿罗拉九尾）"
+          activeCount={
+            androidPickerSlot === 0 ? (leftId ? 1 : 0) : androidPickerSlot === 1 ? (rightId ? 1 : 0) : 0
+          }
+          onReset={
+            androidPickerSlot !== null
+              ? () => {
+                  setCompareSlot(androidPickerSlot, null)
+                  setAndroidPickerSlot(null)
+                  setAndroidPickerQuery('')
+                }
+              : undefined
+          }
+        >
+          <div className="flex flex-col gap-3">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+              <input
+                type="search"
+                value={androidPickerQuery}
+                onChange={(e) => setAndroidPickerQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && androidPickerMatches.length > 0) {
+                    e.preventDefault()
+                    handleAndroidPickEntry(androidPickerMatches[0])
+                  }
+                }}
+                placeholder="搜宝可梦名 / 形态名 / 编号…"
+                aria-label="搜索对比宝可梦"
+                className="h-11 w-full rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-9 pl-9 text-sm text-[var(--dex-text)] outline-none placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] dark:placeholder:text-slate-400"
+              />
+              {androidPickerQuery && (
+                <button
+                  type="button"
+                  onClick={() => setAndroidPickerQuery('')}
+                  aria-label="清空搜索"
+                  className="absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)]"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="text-[11px] font-semibold text-[var(--dex-text-muted)]">
+              {androidPickerQuery.trim()
+                ? `搜索结果（${androidPickerMatches.length}）`
+                : '热门对战宝可梦快捷选'}
+            </div>
+
+            {androidPickerMatches.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 px-3 py-6 text-center text-xs text-[var(--dex-text-muted)]">
+                未找到匹配的宝可梦或形态，试试输入「喷火龙」「阿罗拉九尾」或编号。
+              </div>
+            ) : (
+              <ul className="flex flex-col divide-y divide-[var(--dex-border)]/70 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75">
+                {androidPickerMatches.map((entry) => {
+                  const kindBadge = getFormKindBadge(entry.formKind)
+                  return (
+                    <li key={`${entry.id}:${entry.formKey}`}>
+                      <button
+                        type="button"
+                        onClick={() => handleAndroidPickEntry(entry)}
+                        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left active:bg-black/5 dark:active:bg-white/10"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <MediaImage
+                            id={entry.mediaId}
+                            fallbackId={entry.id}
+                            variant="artwork"
+                            alt={entry.displayName}
+                            className="size-10 shrink-0 rounded-xl bg-[var(--dex-panel-bg)] p-0.5"
+                            eager
+                          />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="lg-num font-mono text-[10.5px] text-[var(--dex-text-muted)]">
+                                {entry.dexNumber}
+                              </span>
+                              <span className="truncate text-sm font-bold text-[var(--dex-text)]">
+                                {entry.displayName}
+                              </span>
+                              {kindBadge && (
+                                <span className="shrink-0 rounded-full border border-sky-300/70 bg-sky-50 px-1.5 py-0 text-[9.5px] font-medium text-sky-800 whitespace-nowrap dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200">
+                                  {kindBadge}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--dex-text-muted)]">
+                              <span className="lg-num">种族 {entry.baseStats.total}</span>
+                            </div>
+                          </div>
+                        </div>
+                        <span className="flex shrink-0 items-center gap-1">
+                          {entry.types.map((t) => (
+                            <TypeBadge key={t} type={t} size="sm" />
+                          ))}
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
+        </AndroidFilterSheet>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">

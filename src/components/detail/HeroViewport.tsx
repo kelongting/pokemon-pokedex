@@ -92,7 +92,9 @@ export function HeroViewport({
   return (
     <section
       aria-label="宝可梦主观测视窗"
-      className="relative isolate flex flex-col gap-4 rounded-[26px] border border-[var(--dex-border)] p-4 sm:p-5"
+      className={`relative isolate flex flex-col border border-[var(--dex-border)] ${
+        isAndroid ? 'gap-2.5 rounded-3xl p-3' : 'gap-4 rounded-[26px] p-4 sm:p-5'
+      }`}
       style={{
         backgroundColor: 'var(--dex-stage-bg)',
         backgroundImage: [
@@ -104,9 +106,15 @@ export function HeroViewport({
       }}
     >
       {/* 顶部光学标记与显示模式切换 */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="lg-num inline-flex items-center rounded-full border border-black/10 bg-white/75 px-2.5 py-0.5 text-xs font-bold tracking-wide text-stone-800 dark:border-white/15 dark:bg-slate-900/75 dark:text-slate-100">
+      <div
+        className={`flex flex-wrap items-center justify-between ${isAndroid ? 'gap-1.5' : 'gap-2'}`}
+      >
+        <div className={`flex flex-wrap items-center ${isAndroid ? 'gap-1.5' : 'gap-2'}`}>
+          <span
+            className={`lg-num inline-flex items-center rounded-full border border-black/10 bg-white/75 py-0.5 text-xs font-bold tracking-wide text-stone-800 dark:border-white/15 dark:bg-slate-900/75 dark:text-slate-100 ${
+              isAndroid ? 'px-2' : 'px-2.5'
+            }`}
+          >
             {detail.dexNumber}
           </span>
           <span className="inline-flex shrink-0 items-center rounded-full border border-sky-300/80 bg-sky-100/90 px-2 py-0.5 text-[11px] font-bold tracking-wide text-sky-900 dark:border-sky-700/80 dark:bg-sky-950/80 dark:text-sky-200">
@@ -124,24 +132,65 @@ export function HeroViewport({
           )}
         </div>
 
-        <GlassTabs<DisplayMode>
-          aria-label="立绘显示模式"
-          size="sm"
-          value={displayMode}
-          onValueChange={(next) => {
-            setDisplayMode(next)
-            if (showFemale && next !== 'home') setShowFemale(false)
-          }}
-          options={[
-            { value: 'artwork', label: '官图' },
-            { value: 'home', label: '3D' },
-            { value: 'showdown', label: '动图' },
-          ]}
-        />
+        {isAndroid ? (
+          <div
+            role="radiogroup"
+            aria-label="立绘显示模式"
+            className="inline-flex shrink-0 items-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-0.5"
+          >
+            {(
+              [
+                { value: 'artwork', label: '官图' },
+                { value: 'home', label: '3D' },
+                { value: 'showdown', label: '动图' },
+              ] as const
+            ).map((opt) => {
+              const active = displayMode === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => {
+                    setDisplayMode(opt.value)
+                    if (showFemale && opt.value !== 'home') setShowFemale(false)
+                  }}
+                  className={`h-7 cursor-pointer rounded-full px-2.5 text-[11px] font-bold whitespace-nowrap transition ${
+                    active
+                      ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                      : 'text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+        ) : (
+          <GlassTabs<DisplayMode>
+            aria-label="立绘显示模式"
+            size="sm"
+            value={displayMode}
+            onValueChange={(next) => {
+              setDisplayMode(next)
+              if (showFemale && next !== 'home') setShowFemale(false)
+            }}
+            options={[
+              { value: 'artwork', label: '官图' },
+              { value: 'home', label: '3D' },
+              { value: 'showdown', label: '动图' },
+            ]}
+          />
+        )}
       </div>
 
       {/* 中央观测台：真实内联 SVG 轨道底纹 + 当前形态高清同源立绘 */}
-      <div className="relative flex aspect-square max-h-[360px] w-full items-center justify-center sm:max-h-[400px]">
+      <div
+        className={`relative flex w-full items-center justify-center ${
+          isAndroid ? 'h-[212px]' : 'aspect-square max-h-[360px] sm:max-h-[400px]'
+        }`}
+      >
         <svg
           viewBox="0 0 360 360"
           aria-hidden="true"
@@ -200,12 +249,18 @@ export function HeroViewport({
           fallbackVariant={fallbackVariant}
           alt={`${detail.nameZh}${!isDefaultForm ? `（${activeForm.name}）` : ''}${isShiny ? '（异色）' : ''}${showFemale && isDefaultForm ? '（雌性外观）' : ''}`}
           eager
-          className="relative z-10 size-full max-w-[340px] p-3"
+          className={`relative z-10 size-full ${
+            isAndroid ? 'max-w-[208px] p-1' : 'max-w-[340px] p-3'
+          }`}
           imgClassName="drop-shadow-[0_12px_20px_rgba(0,0,0,0.22)]"
         />
 
         {/* 右下角轻量提示：当前呈现模式 */}
-        <span className="absolute right-2 bottom-2 z-20 inline-flex items-center gap-1 rounded-full border border-black/10 bg-white/85 px-2.5 py-0.5 text-[11px] font-medium text-stone-700 dark:border-white/15 dark:bg-slate-900/85 dark:text-slate-200">
+        <span
+          className={`absolute z-20 inline-flex items-center gap-1 rounded-full border border-black/10 bg-white/85 px-2.5 py-0.5 text-[11px] font-medium text-stone-700 dark:border-white/15 dark:bg-slate-900/85 dark:text-slate-200 ${
+            isAndroid ? 'right-1 bottom-1' : 'right-2 bottom-2'
+          }`}
+        >
           <Sparkles className="size-3" />
           {!activeForm.hasDistinctMedia
             ? '该形态沿用基础立绘'
@@ -229,13 +284,17 @@ export function HeroViewport({
       <GlassCard
         tint={isDark ? 0.68 : 0.78}
         blur={6}
-        className="relative z-20 rounded-3xl p-4"
+        className={`relative z-20 ${isAndroid ? 'rounded-2xl p-3' : 'rounded-3xl p-4'}`}
       >
-        <div className="flex flex-col gap-3">
+        <div className={`flex flex-col ${isAndroid ? 'gap-2' : 'gap-3'}`}>
           {/* 名称与属性 */}
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0">
-              <h1 className="text-2xl font-extrabold tracking-tight text-stone-900 dark:text-white">
+              <h1
+                className={`font-extrabold tracking-tight text-stone-900 dark:text-white ${
+                  isAndroid ? 'text-xl leading-tight' : 'text-2xl'
+                }`}
+              >
                 {detail.nameZh}
               </h1>
               {!isDefaultForm && (
@@ -254,14 +313,22 @@ export function HeroViewport({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-stone-700 dark:text-slate-200">
+          <div
+            className={`flex flex-wrap items-center text-xs text-stone-700 dark:text-slate-200 ${
+              isAndroid ? 'gap-x-2.5 gap-y-0.5' : 'gap-x-3 gap-y-1'
+            }`}
+          >
             <span>分类：{activeCategory}</span>
             <span>·</span>
             <span>登场：{detail.originRegion || `第 ${detail.generation} 世代`}</span>
           </div>
 
           {/* 异色与雌性开关（纯 Canvas 安全控件） */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-black/8 bg-black/[0.04] px-3 py-2 dark:border-white/10 dark:bg-white/[0.06]">
+          <div
+            className={`flex flex-wrap items-center justify-between rounded-2xl border border-black/8 bg-black/[0.04] dark:border-white/10 dark:bg-white/[0.06] ${
+              isAndroid ? 'gap-2 px-2.5 py-1.5' : 'gap-3 px-3 py-2'
+            }`}
+          >
             <Switch
               size="sm"
               label="异色外观"
@@ -288,16 +355,24 @@ export function HeroViewport({
             />
           </div>
 
-          {/* 多形态完整切换（不再截断，流畅换行） */}
+          {/* 多形态完整切换（安卓单行横滑不撑高首屏，Web/桌面流畅换行） */}
           {forms.length > 1 && (
-            <div className="flex flex-col gap-1.5">
+            <div className={`flex flex-col ${isAndroid ? 'gap-1' : 'gap-1.5'}`}>
               <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-medium text-stone-600 dark:text-slate-300">
                 <span>切换形态（共 {forms.length} 种）</span>
                 {!activeForm.hasDistinctMedia && (
                   <span className="text-amber-700 dark:text-amber-300">该形态沿用基础立绘</span>
                 )}
               </div>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="宝可梦形态切换">
+              <div
+                className={
+                  isAndroid
+                    ? 'android-no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto py-0.5'
+                    : 'flex flex-wrap gap-1.5'
+                }
+                role="group"
+                aria-label="宝可梦形态切换"
+              >
                 {forms.map((form) => {
                   const active = form.key === activeForm.key
                   return (
@@ -308,7 +383,7 @@ export function HeroViewport({
                       onClick={() => onSelectForm(form.key)}
                       className={`cursor-pointer rounded-full border font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
                         isAndroid
-                          ? 'inline-flex min-h-12 min-w-12 items-center justify-center px-3.5 text-xs'
+                          ? 'inline-flex min-h-10 shrink-0 items-center justify-center px-3 text-xs whitespace-nowrap'
                           : 'px-2.5 py-0.5 text-xs'
                       } ${
                         active
@@ -325,11 +400,13 @@ export function HeroViewport({
           )}
 
           {/* 叫声与语音朗读（复用 AudioControls） */}
-          <div className="border-t border-black/10 pt-3 dark:border-white/10">
-            <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-stone-600 dark:text-slate-300">
-              <Volume2 className="size-3.5" />
-              <span>叫声与图鉴语音</span>
-            </div>
+          <div className={`border-t border-black/10 dark:border-white/10 ${isAndroid ? 'pt-2' : 'pt-3'}`}>
+            {!isAndroid && (
+              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-stone-600 dark:text-slate-300">
+                <Volume2 className="size-3.5" />
+                <span>叫声与图鉴语音</span>
+              </div>
+            )}
             <AudioControls
               id={detail.id}
               nameZh={detail.nameZh}

@@ -20,12 +20,14 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Sprout,
   Swords,
   X,
 } from 'lucide-react'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
+import { AndroidFilterSheet } from '@/components/AndroidFilterSheet'
 import { useItemDialog } from '@/components/ItemDetailDialog'
 import { ItemIcon } from '@/components/ItemIcon'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
@@ -70,6 +72,7 @@ import {
   type NaturesDataset,
 } from '@/lib/natures'
 import { matchPinyinScore } from '@/lib/pinyinMatch'
+import { isAndroidApp } from '@/lib/platform'
 import {
   buildFormDetailUrl,
   getSpeciesForms,
@@ -503,11 +506,14 @@ function PokemonFormSearchBox({
 }
 
 export function BreedingWorkshopPage({ items: externalItems }: BreedingWorkshopPageProps = {}) {
+  const isAndroid = isAndroidApp()
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
   const { openItem } = useItemDialog()
   const { openNatureMatrix } = useNatureDialog()
   const { openAbility } = useAbilityDialog()
+  const [evFilterSheetOpen, setEvFilterSheetOpen] = useState(false)
+  const androidTabRefs = useRef<Partial<Record<BreedingTab, HTMLButtonElement | null>>>({})
 
   // ---- URL 双向同步核心状态 ----
   const [tab, setTab] = useState<BreedingTab>(() => parseTabParam(searchParams.get('tab')))
@@ -890,6 +896,1461 @@ export function BreedingWorkshopPage({ items: externalItems }: BreedingWorkshopP
     speciesPaddedId,
     activeFormEntry && !activeFormEntry.isDefault ? activeFormEntry.formKey : null,
   )
+
+  // 安卓端切换子 Tab 时平滑居中
+  useEffect(() => {
+    if (!isAndroid) return
+    const el = androidTabRefs.current[tab]
+    if (!el || typeof el.scrollIntoView !== 'function') return
+    el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+  }, [isAndroid, tab])
+
+  const evAndroidFilterCount =
+    (evGen !== 'all' ? 1 : 0) +
+    (evMinYield !== 1 ? 1 : 0) +
+    (!evPureOnly ? 1 : 0) +
+    (evVersionKeyword.trim() ? 1 : 0)
+
+  // P03 门控：安卓手机端紧凑布局，隐藏重复返回大头卡，顶部横向单行 Tab + 抽屉筛选 + 结果紧贴首屏，桌面/Web 零改动
+  if (isAndroid) {
+    return (
+      <div className="flex flex-col gap-2.5">
+        {/* 单行横向平滑滚动子 Tab 胶囊条 */}
+        <nav
+          aria-label="培育工作台功能切换"
+          className="android-no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 py-0.5"
+        >
+          {(
+            [
+              { value: 'ev', label: '刷 EV 地点', icon: Sprout },
+              { value: 'plan', label: '预算与洗点', icon: Coins },
+              { value: 'iv', label: 'IV 实数逆推', icon: Calculator },
+              { value: 'hatch', label: '孵蛋与遗传', icon: Egg },
+            ] as const
+          ).map((item) => {
+            const IconComp = item.icon
+            const active = tab === item.value
+            return (
+              <button
+                key={item.value}
+                ref={(el) => {
+                  androidTabRefs.current[item.value] = el
+                }}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTab(item.value)}
+                className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold whitespace-nowrap transition-colors active:scale-[0.98] ${
+                  active
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                <IconComp className="size-3.5 shrink-0" />
+                <span>{item.label}</span>
+              </button>
+            )
+          })}
+        </nav>
+
+        {/* ==================== Tab 1：刷努力值地点（安卓紧凑版） ==================== */}
+        {tab === 'ev' && (
+          <div className="flex flex-col gap-2.5">
+            {/* 6 列单行维度选择 + 横向道具胶囊 */}
+            <section
+              aria-label="目标努力值维度选择"
+              className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-2.5"
+            >
+              <div className="grid grid-cols-6 gap-1">
+                {EV_STAT_ORDER.map((stat) => {
+                  const meta = EV_STAT_META[stat]
+                  const style = STAT_VISUAL_STYLES[stat]
+                  const active = evStat === stat
+                  return (
+                    <button
+                      key={stat}
+                      type="button"
+                      onClick={() => setEvStat(stat)}
+                      aria-pressed={active}
+                      className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border px-1 py-1.5 text-center transition-colors ${
+                        active
+                          ? style.activePill
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      <span className="text-xs font-bold whitespace-nowrap">{meta.labelZh}</span>
+                      <span
+                        className={`lg-num text-[10px] leading-tight ${
+                          active ? 'opacity-90' : 'text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        {pureCountsByStat[stat]}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {/* 配套道具单行横向条 + 去算预算 */}
+              <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                <button
+                  type="button"
+                  onClick={() => setTab('plan')}
+                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-sky-400/70 bg-sky-50 px-2.5 text-[11px] font-bold whitespace-nowrap text-sky-800 dark:border-sky-500/45 dark:bg-sky-950/60 dark:text-sky-200"
+                >
+                  算预算
+                  <ArrowRight className="size-3" />
+                </button>
+                <div className="flex shrink-0 items-center gap-1.5 [&_button]:whitespace-nowrap">
+                  <ItemPillButton
+                    name={activeStatMeta.vitaminNameZh}
+                    roleLabel="+10"
+                    tone="emerald"
+                    onOpenItem={openItem}
+                  />
+                  <ItemPillButton
+                    name={activeStatMeta.featherNameZh}
+                    roleLabel="+1"
+                    tone="sky"
+                    onOpenItem={openItem}
+                  />
+                  <ItemPillButton
+                    name={activeStatMeta.powerItemNameZh}
+                    roleLabel="+8"
+                    tone="violet"
+                    onOpenItem={openItem}
+                  />
+                  <ItemPillButton
+                    name={activeStatMeta.reducingBerryNameZh}
+                    roleLabel="-10"
+                    tone="rose"
+                    onOpenItem={openItem}
+                  />
+                </div>
+              </div>
+            </section>
+
+            {/* 单行搜索 + 筛选抽屉按钮 */}
+            <div className="flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+                <input
+                  type="search"
+                  value={evSearch}
+                  onChange={(e) => setEvSearch(e.target.value)}
+                  placeholder="搜宝可梦 / 刷怪地点 / 拼音…"
+                  aria-label="搜索刷努力值宝可梦或地点"
+                  className="h-10 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-8 pl-9 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:border-[var(--dex-accent)]"
+                />
+                {evSearch && (
+                  <button
+                    type="button"
+                    aria-label="清空搜索"
+                    onClick={() => setEvSearch('')}
+                    className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-full p-1 text-[var(--dex-text-muted)]"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setEvFilterSheetOpen(true)}
+                aria-label="打开努力值刷点筛选抽屉"
+                className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold whitespace-nowrap active:scale-[0.98] ${
+                  evAndroidFilterCount > 0
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                }`}
+              >
+                <SlidersHorizontal className="size-3.5 shrink-0" />
+                <span>筛选</span>
+                {evAndroidFilterCount > 0 && (
+                  <span className="lg-num inline-flex min-w-4.5 items-center justify-center rounded-full bg-white/25 px-1 text-[10px] font-extrabold leading-4">
+                    {evAndroidFilterCount}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {/* 紧凑匹配统计行 */}
+            <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto px-0.5 text-[11px] text-[var(--dex-text-muted)]">
+              <span className="shrink-0 whitespace-nowrap">
+                匹配 <strong className="lg-num font-bold text-[var(--dex-text)]">{filteredEvTargets.length}</strong> 只「{activeStatMeta.labelZh}」刷点
+              </span>
+              {evPureOnly && (
+                <span className="shrink-0 rounded-full border border-emerald-400/50 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-emerald-700 dark:text-emerald-300">
+                  纯产出
+                </span>
+              )}
+              {evGen !== 'all' && (
+                <span className="shrink-0 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-[var(--dex-text)]">
+                  Gen {evGen}
+                </span>
+              )}
+              {evVersionKeyword && (
+                <span className="shrink-0 rounded-full border border-sky-400/50 bg-sky-500/12 px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-sky-800 dark:text-sky-200">
+                  {evVersionKeyword}
+                </span>
+              )}
+              {evMinYield > 1 && (
+                <span className="shrink-0 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap text-[var(--dex-text)]">
+                  单只 {evMinYield}+
+                </span>
+              )}
+            </div>
+
+            {/* 刷怪结果列表 */}
+            {evLoading ? (
+              <section className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-6 text-center">
+                <Sprout className="size-7 animate-pulse text-emerald-500" />
+                <p className="text-xs font-semibold text-[var(--dex-text)]">正在载入努力值刷点…</p>
+              </section>
+            ) : evError ? (
+              <section className="flex min-h-44 flex-col items-center justify-center gap-2.5 rounded-2xl border border-rose-300/70 bg-rose-50/75 p-6 text-center dark:border-rose-500/40 dark:bg-rose-950/35">
+                <p className="text-xs font-bold text-rose-900 dark:text-rose-100">{evError}</p>
+                <GlassButton size="sm" icon={<RefreshCw />} onClick={() => void loadEvData(true)}>
+                  重新加载
+                </GlassButton>
+              </section>
+            ) : filteredEvTargets.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-6 text-center">
+                <AlertCircle className="size-6 text-[var(--dex-text-muted)]" />
+                <p className="text-xs font-semibold text-[var(--dex-text)]">未找到匹配刷怪目标</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEvPureOnly(true)
+                    setEvMinYield(1)
+                    setEvGen('all')
+                    setEvVersionKeyword('')
+                    setEvSearch('')
+                  }}
+                  className="cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 py-1 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)]"
+                >
+                  重置筛选
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 gap-2">
+                  {visibleEvTargets.map((rec) => {
+                    const targetYield = rec.evYield[evStat]
+                    const displayName = buildEvRecordDisplayName(rec)
+                    const otherYields = EV_STAT_ORDER.filter(
+                      (s) => s !== evStat && rec.evYield[s] > 0,
+                    )
+                    const locInfo = getEvLocationsToDisplay(rec, evGen, evVersionKeyword)
+                    const detailHref = buildFormDetailUrl(rec.paddedId, rec.formKey)
+
+                    return (
+                      <Link
+                        key={`${rec.id}:${rec.formKey ?? 'default'}`}
+                        to={detailHref}
+                        state={{ backTo, backLabel: '返回培育工作台' }}
+                        className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-2.5"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-[var(--dex-border)]/80 bg-[var(--dex-panel-subtle)] p-0.5">
+                            <MediaImage
+                              id={rec.mediaId}
+                              fallbackId={rec.id}
+                              variant="artwork"
+                              alt={`${displayName} 立绘`}
+                              className="size-full"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <div className="flex min-w-0 items-baseline gap-1">
+                                <span className="lg-num font-mono text-[10.5px] text-[var(--dex-text-muted)]">
+                                  #{rec.paddedId}
+                                </span>
+                                <h3 className="truncate text-sm font-bold text-[var(--dex-text)]">
+                                  {displayName}
+                                </h3>
+                              </div>
+                              <span
+                                className={`lg-num shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-extrabold whitespace-nowrap ${activeStatStyle.softBadge}`}
+                              >
+                                {activeStatMeta.labelZh} +{targetYield}
+                              </span>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              {rec.types.map((t) => (
+                                <TypeBadge key={t} type={t} size="sm" />
+                              ))}
+                              {rec.isPure ? (
+                                <span className="rounded-full border border-emerald-300/80 bg-emerald-50 px-1.5 py-0 text-[10px] font-bold text-emerald-800 dark:border-emerald-500/45 dark:bg-emerald-950/60 dark:text-emerald-200">
+                                  纯产出
+                                </span>
+                              ) : (
+                                <span className="rounded-full border border-amber-300/80 bg-amber-50 px-1.5 py-0 text-[10px] font-semibold text-amber-900 dark:border-amber-500/45 dark:bg-amber-950/60 dark:text-amber-200">
+                                  附：{otherYields.map((s) => `${EV_STAT_META[s].shortLabelZh}+${rec.evYield[s]}`).join(' ')}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {locInfo.rows.length > 0 && (
+                          <div className="rounded-xl border border-[var(--dex-border)]/70 bg-[var(--dex-panel-subtle)]/55 px-2.5 py-1.5 text-[11px]">
+                            <ul className="flex flex-col gap-0.5">
+                              {locInfo.rows.slice(0, 2).map((row, idx) => (
+                                <li key={`${row.gen}-${idx}`} className="flex items-start gap-1.5 leading-snug">
+                                  <span className="lg-num mt-0.5 shrink-0 rounded bg-black/[0.06] px-1 text-[9.5px] font-bold text-[var(--dex-text-muted)] dark:bg-white/[0.1]">
+                                    G{row.gen}
+                                  </span>
+                                  <span className="line-clamp-1 text-[var(--dex-text)]">{row.text}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                      </Link>
+                    )
+                  })}
+                </div>
+
+                {filteredEvTargets.length > visibleEvTargets.length && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setEvVisibleCount((c) => c + EV_PAGE_SIZE)}
+                      className="inline-flex h-9 cursor-pointer items-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-4 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)]"
+                    >
+                      加载更多（剩余 {filteredEvTargets.length - visibleEvTargets.length} 只）
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+
+            {/* 刷点筛选底部抽屉 */}
+            <AndroidFilterSheet
+              open={evFilterSheetOpen}
+              onClose={() => setEvFilterSheetOpen(false)}
+              title="筛选努力值刷点"
+              subtitle={`当前维度：${activeStatMeta.labelZh}`}
+              activeCount={evAndroidFilterCount}
+              resultCount={filteredEvTargets.length}
+              resultUnit="只宝可梦"
+              onReset={() => {
+                setEvPureOnly(true)
+                setEvMinYield(1)
+                setEvGen('all')
+                setEvVersionKeyword('')
+              }}
+            >
+              <div className="space-y-4">
+                {/* 纯产出与单只最低产出 */}
+                <div className="space-y-2">
+                  <span className="block text-xs font-bold text-[var(--dex-dialog-text)]">
+                    产出纯度与单只保底
+                  </span>
+                  <div className="rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 py-2">
+                    <Switch
+                      checked={evPureOnly}
+                      onChange={setEvPureOnly}
+                      label="仅看纯产出（无杂项污染）"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[1, 2, 3].map((v) => {
+                      const active = evMinYield === v
+                      return (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => setEvMinYield(v)}
+                          aria-pressed={active}
+                          className={`lg-num min-h-9 cursor-pointer rounded-xl border text-xs font-bold whitespace-nowrap transition-colors ${
+                            active
+                              ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                          }`}
+                        >
+                          单只 {v}+ EV
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 世代筛选 */}
+                <div className="space-y-2">
+                  <span className="block text-xs font-bold text-[var(--dex-dialog-text)]">
+                    所属世代
+                  </span>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setEvGen('all')}
+                      className={`min-h-9 cursor-pointer rounded-xl border text-xs font-semibold whitespace-nowrap ${
+                        evGen === 'all'
+                          ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      全部
+                    </button>
+                    {[9, 8, 7, 6, 5, 4, 3, 2, 1].map((g) => (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => setEvGen(g)}
+                        className={`lg-num min-h-9 cursor-pointer rounded-xl border text-xs font-semibold whitespace-nowrap ${
+                          evGen === g
+                            ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                        }`}
+                      >
+                        Gen {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* 游玩版本快捷选择 + 自定义词 */}
+                <div className="space-y-2">
+                  <span className="block text-xs font-bold text-[var(--dex-dialog-text)]">
+                    游玩版本地点优先
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {VERSION_QUICK_FILTERS.map((preset) => {
+                      const active = evVersionKeyword === preset.keyword
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => setEvVersionKeyword(active ? '' : preset.keyword)}
+                          className={`min-h-8 cursor-pointer rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap ${
+                            active
+                              ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  <input
+                    type="text"
+                    value={evVersionKeyword}
+                    onChange={(e) => setEvVersionKeyword(e.target.value)}
+                    placeholder="或输入版本关键词（如 白金、红宝石）"
+                    className="h-10 w-full rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs text-[var(--dex-text)] outline-none"
+                  />
+                </div>
+              </div>
+            </AndroidFilterSheet>
+          </div>
+        )}
+
+        {/* ==================== Tab 2：预算与洗点（安卓紧凑版，结论前置） ==================== */}
+        {tab === 'plan' && (
+          <div className="flex flex-col gap-2.5">
+            {/* 6 维切换 + 前置实时计算结论摘要条 */}
+            <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-2.5">
+              <div className="grid grid-cols-6 gap-1">
+                {EV_STAT_ORDER.map((stat) => {
+                  const meta = EV_STAT_META[stat]
+                  const style = STAT_VISUAL_STYLES[stat]
+                  const active = evStat === stat
+                  return (
+                    <button
+                      key={stat}
+                      type="button"
+                      onClick={() => setEvStat(stat)}
+                      aria-pressed={active}
+                      className={`cursor-pointer rounded-xl border px-1 py-1.5 text-center text-xs font-bold whitespace-nowrap transition-colors ${
+                        active
+                          ? style.activePill
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {meta.labelZh}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {/* 实时核心结果 3 格结论摘要（调滑块立刻看到结果） */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {evPlan.direction === 'increase' ? (
+                  <>
+                    <div className="rounded-xl border border-emerald-300/70 bg-emerald-50/75 px-2 py-1.5 text-center dark:border-emerald-500/35 dark:bg-emerald-950/35">
+                      <span className="block text-[10px] font-medium whitespace-nowrap text-emerald-800 dark:text-emerald-200">
+                        吃药+羽毛
+                      </span>
+                      <span className="lg-num block text-xs font-extrabold whitespace-nowrap text-emerald-950 dark:text-emerald-100">
+                        {evPlan.vitamins}瓶+{evPlan.feathers}羽
+                      </span>
+                      <span className="lg-num block text-[10px] text-emerald-800/80 dark:text-emerald-200/80">
+                        {evPlan.vitaminCost.toLocaleString()}金
+                      </span>
+                    </div>
+                    <div className="rounded-xl border border-sky-300/70 bg-sky-50/75 px-2 py-1.5 text-center dark:border-sky-500/35 dark:bg-sky-950/35">
+                      <span className="block text-[10px] font-medium whitespace-nowrap text-sky-800 dark:text-sky-200">
+                        刷怪场次
+                      </span>
+                      <span className="lg-num block text-sm font-extrabold whitespace-nowrap text-sky-950 dark:text-sky-100">
+                        {evPlan.battlesNeeded} 场
+                      </span>
+                      <span className="lg-num block text-[10px] text-sky-800/80 dark:text-sky-200/80">
+                        单场 +{evPlan.evPerBattle}
+                      </span>
+                    </div>
+                    <div className="rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-1.5 text-center">
+                      <span className="block text-[10px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]">
+                        提升目标
+                      </span>
+                      <span className="lg-num block text-sm font-extrabold whitespace-nowrap text-[var(--dex-text)]">
+                        +{evPlan.delta}
+                      </span>
+                      <span className="lg-num block text-[10px] text-[var(--dex-text-muted)]">
+                        {planCurrentEv}→{planTargetEv}
+                      </span>
+                    </div>
+                  </>
+                ) : evPlan.direction === 'decrease' ? (
+                  <>
+                    <div className="rounded-xl border border-rose-300/70 bg-rose-50/75 px-2 py-1.5 text-center dark:border-rose-500/35 dark:bg-rose-950/35">
+                      <span className="block text-[10px] font-medium whitespace-nowrap text-rose-800 dark:text-rose-200">
+                        {activeStatMeta.reducingBerryNameZh}
+                      </span>
+                      <span className="lg-num block text-sm font-extrabold whitespace-nowrap text-rose-950 dark:text-rose-100">
+                        {evPlan.berriesNeeded} 颗
+                      </span>
+                      <span className="lg-num block text-[10px] text-rose-800/80 dark:text-rose-200/80">
+                        降至 {evPlan.evAfterBerries}
+                      </span>
+                    </div>
+                    <div className="rounded-xl border border-sky-300/70 bg-sky-50/75 px-2 py-1.5 text-center dark:border-sky-500/35 dark:bg-sky-950/35">
+                      <span className="block text-[10px] font-medium whitespace-nowrap text-sky-800 dark:text-sky-200">
+                        回补羽毛
+                      </span>
+                      <span className="lg-num block text-sm font-extrabold whitespace-nowrap text-sky-950 dark:text-sky-100">
+                        {evPlan.refillEvAfterBerries} 根
+                      </span>
+                      <span className="block text-[10px] text-sky-800/80 dark:text-sky-200/80">
+                        精准落点
+                      </span>
+                    </div>
+                    <div className="rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-1.5 text-center">
+                      <span className="block text-[10px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]">
+                        清洗差值
+                      </span>
+                      <span className="lg-num block text-sm font-extrabold whitespace-nowrap text-rose-600 dark:text-rose-300">
+                        {evPlan.delta}
+                      </span>
+                      <span className="lg-num block text-[10px] text-[var(--dex-text-muted)]">
+                        {planCurrentEv}→{planTargetEv}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <div className="col-span-3 flex items-center justify-center gap-1.5 rounded-xl border border-emerald-300/60 bg-emerald-50/60 py-2 text-xs font-semibold text-emerald-800 dark:border-emerald-500/35 dark:bg-emerald-950/30 dark:text-emerald-200">
+                    <CheckCircle2 className="size-4 shrink-0" />
+                    当前与目标一致（{planCurrentEv} EV），无需调整
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* 紧凑参数调节卡 */}
+            <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+              {/* 快捷情景横向滚条 */}
+              <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                {[
+                  { label: '0→252 拉满', curr: 0, target: 252 },
+                  { label: '252→0 洗空', curr: 252, target: 0 },
+                  { label: '128→4 留尾', curr: 128, target: 4 },
+                  { label: '0→128 耐力', curr: 0, target: 128 },
+                ].map((scene) => (
+                  <button
+                    key={scene.label}
+                    type="button"
+                    onClick={() => {
+                      setPlanCurrentEv(scene.curr)
+                      setPlanTargetEv(scene.target)
+                    }}
+                    className="shrink-0 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text)]"
+                  >
+                    {scene.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* 当前 EV */}
+              <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--dex-border)]/80 bg-[var(--dex-panel-subtle)]/55 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="plan-current-ev" className="text-xs font-bold whitespace-nowrap text-[var(--dex-text)]">
+                    当前 {activeStatMeta.labelZh} EV
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {QUICK_EV_PRESETS.map((v) => (
+                      <button
+                        key={`curr-${v}`}
+                        type="button"
+                        onClick={() => setPlanCurrentEv(v)}
+                        className={`lg-num cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap ${
+                          planCurrentEv === v
+                            ? 'border-sky-500 bg-sky-600 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        {v}
+                      </button>
+                    ))}
+                    <input
+                      id="plan-current-ev"
+                      type="number"
+                      min={0}
+                      max={MAX_SINGLE_EV}
+                      value={planCurrentEv}
+                      onChange={(e) =>
+                        setPlanCurrentEv(clampInteger(Number(e.target.value), 0, MAX_SINGLE_EV))
+                      }
+                      className="lg-num h-7 w-13 rounded-lg border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-1 text-center text-xs font-bold text-[var(--dex-text)] outline-none"
+                    />
+                  </div>
+                </div>
+                <RangeSlider
+                  min={0}
+                  max={MAX_SINGLE_EV}
+                  step={1}
+                  value={planCurrentEv}
+                  onChange={setPlanCurrentEv}
+                  label={`当前 ${activeStatMeta.labelZh} EV`}
+                  color={activeStatStyle.barColor}
+                  showValue={false}
+                />
+              </div>
+
+              {/* 目标 EV */}
+              <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--dex-border)]/80 bg-[var(--dex-panel-subtle)]/55 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="plan-target-ev" className="text-xs font-bold whitespace-nowrap text-[var(--dex-text)]">
+                    目标 {activeStatMeta.labelZh} EV
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {QUICK_EV_PRESETS.map((v) => (
+                      <button
+                        key={`target-${v}`}
+                        type="button"
+                        onClick={() => setPlanTargetEv(v)}
+                        className={`lg-num cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap ${
+                          planTargetEv === v
+                            ? 'border-sky-500 bg-sky-600 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        {v}
+                      </button>
+                    ))}
+                    <input
+                      id="plan-target-ev"
+                      type="number"
+                      min={0}
+                      max={MAX_SINGLE_EV}
+                      value={planTargetEv}
+                      onChange={(e) =>
+                        setPlanTargetEv(clampInteger(Number(e.target.value), 0, MAX_SINGLE_EV))
+                      }
+                      className="lg-num h-7 w-13 rounded-lg border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-1 text-center text-xs font-bold text-[var(--dex-text)] outline-none"
+                    />
+                  </div>
+                </div>
+                <RangeSlider
+                  min={0}
+                  max={MAX_SINGLE_EV}
+                  step={1}
+                  value={planTargetEv}
+                  onChange={setPlanTargetEv}
+                  label={`目标 ${activeStatMeta.labelZh} EV`}
+                  color={activeStatStyle.barColor}
+                  showValue={false}
+                />
+              </div>
+
+              {/* 实战刷怪加成 + 商店单价 */}
+              <div className="flex flex-col gap-2 rounded-xl border border-[var(--dex-border)]/80 bg-[var(--dex-panel-subtle)]/55 p-2.5">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                  <Switch
+                    checked={planPowerItem}
+                    onChange={setPlanPowerItem}
+                    label={`护具 (+${planGen <= 6 ? 4 : 8})`}
+                  />
+                  <Switch checked={planPokerus} onChange={setPlanPokerus} label="宝可病毒 (×2)" />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="shrink-0 whitespace-nowrap text-[var(--dex-text-muted)]">野怪基础</span>
+                  <div className="flex gap-1">
+                    {[1, 2, 3].map((y) => (
+                      <button
+                        key={y}
+                        type="button"
+                        onClick={() => setPlanBattleYield(y)}
+                        className={`lg-num cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ${
+                          planBattleYield === y
+                            ? 'border-sky-500 bg-sky-600 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                        }`}
+                      >
+                        +{y} EV
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="shrink-0 whitespace-nowrap text-[var(--dex-text-muted)]">护具/单价</span>
+                  <div className="android-no-scrollbar flex items-center gap-1 overflow-x-auto">
+                    {[
+                      { gen: 9, label: 'G7–9(+8)' },
+                      { gen: 6, label: 'G4–6(+4)' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.gen}
+                        type="button"
+                        onClick={() => setPlanGen(opt.gen)}
+                        className={`shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap ${
+                          planGen === opt.gen
+                            ? 'border-violet-500 bg-violet-600 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                    {[
+                      { price: 10000, label: '1万金' },
+                      { price: 5000, label: '5千半价' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.price}
+                        type="button"
+                        onClick={() => setPlanVitaminPrice(opt.price)}
+                        className={`lg-num shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap ${
+                          planVitaminPrice === opt.price
+                            ? 'border-emerald-500 bg-emerald-600 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* 关键防溢出 / 省钱提醒与直达按钮 */}
+              {evPlan.direction === 'increase' && !evPlan.battleHitsExactOrCap && (
+                <div className="flex items-start gap-1.5 rounded-xl border border-amber-300/80 bg-amber-50/90 px-2.5 py-2 text-[11px] leading-snug text-amber-950 dark:border-amber-500/45 dark:bg-amber-950/45 dark:text-amber-100">
+                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
+                  <span>
+                    防溢出：建议先打 <strong>{evPlan.exactBattles} 场</strong>，剩余{' '}
+                    <strong>{evPlan.remainderEvAfterExactBattles} 点</strong>喂{activeStatMeta.featherNameZh}。
+                  </span>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEvMinYield(planBattleYield)
+                    setTab('ev')
+                  }}
+                  className="inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1 rounded-full border border-sky-300/80 bg-sky-50 px-3 text-xs font-bold whitespace-nowrap text-sky-800 dark:border-sky-500/45 dark:bg-sky-950/60 dark:text-sky-200"
+                >
+                  查「{activeStatMeta.labelZh} +{planBattleYield}」刷点
+                  <ArrowRight className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openItem(activeStatMeta.vitaminNameZh)}
+                  className="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)]"
+                >
+                  <ItemIcon itemName={activeStatMeta.vitaminNameZh} size="xs" />
+                  道具百科
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ==================== Tab 3：IV 实数逆推（安卓紧凑版） ==================== */}
+        {tab === 'iv' && (
+          <div className="flex flex-col gap-2.5">
+            {indexLoading && items.length === 0 ? (
+              <section className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-6 text-center">
+                <Calculator className="size-7 animate-pulse text-sky-500" />
+                <p className="text-xs font-semibold text-[var(--dex-text)]">正在载入全图鉴种族值数据…</p>
+              </section>
+            ) : indexError && items.length === 0 ? (
+              <section className="flex min-h-44 flex-col items-center justify-center gap-2.5 rounded-2xl border border-rose-300/70 bg-rose-50/75 p-6 text-center dark:border-rose-500/40 dark:bg-rose-950/35">
+                <p className="text-xs font-bold text-rose-900 dark:text-rose-100">{indexError}</p>
+                <GlassButton size="sm" icon={<RefreshCw />} onClick={() => void loadIndex(true)}>
+                  重新加载
+                </GlassButton>
+              </section>
+            ) : (
+              <>
+                {/* 紧凑头部参数卡：搜宝可梦 + 当前宝可梦 + 等级 + 性格 */}
+                <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+                  <PokemonFormSearchBox
+                    items={items}
+                    placeholder="搜宝可梦 / 编号 / 形态 / 拼音…"
+                    ariaLabel="搜索待测个体值的宝可梦"
+                    onSelect={handleSelectPokemonEntry}
+                  />
+
+                  {/* 热门快捷宝可梦单行横向条 */}
+                  <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                    {FEATURED_IV_POKEMON_IDS.map((pid) => {
+                      const it = items.find((x) => x.id === pid)
+                      if (!it) return null
+                      const active = selectedPokemonId === pid
+                      return (
+                        <button
+                          key={pid}
+                          type="button"
+                          onClick={() => {
+                            setSelectedPokemonId(pid)
+                            setSelectedFormKey('default')
+                          }}
+                          className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                            active
+                              ? 'border-sky-500 bg-sky-600 text-white'
+                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                          }`}
+                        >
+                          {it.nameZh}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  {/* 当前宝可梦信息行 + 多形态 */}
+                  <div className="flex items-center justify-between gap-2.5 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 p-2">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-0.5">
+                        <MediaImage
+                          id={speciesMediaId}
+                          fallbackId={selectedPokemonId}
+                          variant="artwork"
+                          alt={speciesDisplayName}
+                          className="size-full"
+                          eager
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex items-baseline gap-1">
+                          <span className="lg-num font-mono text-[10.5px] text-[var(--dex-text-muted)]">
+                            {speciesDexNumber}
+                          </span>
+                          <span className="truncate text-sm font-bold text-[var(--dex-text)]">
+                            {speciesDisplayName}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 flex items-center gap-1">
+                          {speciesTypes.map((t) => (
+                            <TypeBadge key={t} type={t} size="sm" />
+                          ))}
+                          <span className="lg-num text-[10.5px] font-semibold text-[var(--dex-text-muted)]">
+                            总 {EV_STAT_ORDER.reduce((sum, k) => sum + activeBaseStats[k], 0)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                    <Link
+                      to={speciesDetailUrl}
+                      state={{ backTo, backLabel: '返回培育工作台' }}
+                      className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-sky-700 dark:text-sky-300"
+                    >
+                      图鉴
+                      <ArrowUpRight className="size-3" />
+                    </Link>
+                  </div>
+
+                  {selectedForms.length > 1 && (
+                    <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                      {selectedForms.map((f) => {
+                        const active = (activeFormEntry?.formKey ?? 'default') === f.formKey
+                        return (
+                          <button
+                            key={f.formKey}
+                            type="button"
+                            onClick={() => setSelectedFormKey(f.isDefault ? 'default' : f.formKey)}
+                            className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                              active
+                                ? 'border-sky-600 bg-sky-600 text-white'
+                                : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                            }`}
+                          >
+                            {f.isDefault ? '默认形态' : f.formName}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )}
+
+                  {/* 等级 + 性格 紧凑一行两列 */}
+                  <div className="grid grid-cols-[135px_minmax(0,1fr)] gap-2">
+                    <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--dex-border)]/80 bg-[var(--dex-panel-subtle)]/55 p-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-bold text-[var(--dex-text)]">等级</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={ivLevel}
+                          aria-label="当前等级"
+                          onChange={(e) =>
+                            setIvLevel(clampInteger(Number(e.target.value), 1, 100))
+                          }
+                          className="lg-num h-7 w-13 rounded-lg border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-1 text-center text-xs font-bold text-[var(--dex-text)] outline-none"
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {[50, 100].map((lv) => (
+                          <button
+                            key={lv}
+                            type="button"
+                            onClick={() => setIvLevel(lv)}
+                            className={`lg-num cursor-pointer rounded-lg border py-0.5 text-[10.5px] font-bold whitespace-nowrap ${
+                              ivLevel === lv
+                                ? 'border-sky-500 bg-sky-600 text-white'
+                                : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                            }`}
+                          >
+                            Lv.{lv}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--dex-border)]/80 bg-[var(--dex-panel-subtle)]/55 p-2">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-bold text-[var(--dex-text)]">性格</span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openNatureMatrix({
+                              selectedNature: ivNature,
+                              onSelectNature: (name) => setIvNature(name),
+                            })
+                          }
+                          className="inline-flex cursor-pointer items-center gap-0.5 rounded-full border border-violet-300/80 bg-violet-50 px-2 py-0 text-[10px] font-bold whitespace-nowrap text-violet-900 dark:border-violet-500/45 dark:bg-violet-950/60 dark:text-violet-200"
+                        >
+                          <Grid3x3 className="size-2.5" />
+                          矩阵
+                        </button>
+                      </div>
+                      <select
+                        aria-label="选择 25 性格"
+                        value={ivNature}
+                        onChange={(e) => setIvNature(e.target.value)}
+                        className="h-7 w-full cursor-pointer rounded-lg border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                      >
+                        {natureSelectOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* 常用实战性格横向滚条 */}
+                  <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                    {COMMON_NATURE_PRESETS.map((preset) => {
+                      const active = ivNature === preset.nameZh
+                      return (
+                        <button
+                          key={preset.nameZh}
+                          type="button"
+                          onClick={() => setIvNature(preset.nameZh)}
+                          className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                            active
+                              ? 'border-violet-500 bg-violet-600 text-white'
+                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                          }`}
+                        >
+                          {preset.nameZh} {preset.shortLabel}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </section>
+
+                {/* 六维实数逆推主表（紧凑两行卡片） */}
+                <section
+                  aria-label="六维个体值逆推表"
+                  className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`lg-num rounded-full border px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ${
+                        ivInference.evSpreadValid
+                          ? 'border-emerald-300/80 bg-emerald-50 text-emerald-800 dark:border-emerald-500/45 dark:bg-emerald-950/60 dark:text-emerald-200'
+                          : 'border-rose-400 bg-rose-50 text-rose-800 dark:border-rose-500/60 dark:bg-rose-950/60 dark:text-rose-200'
+                      }`}
+                    >
+                      EV {ivInference.totalEv}/{MAX_TOTAL_EV}
+                    </span>
+                    <div className="android-no-scrollbar flex items-center gap-1 overflow-x-auto">
+                      <button
+                        type="button"
+                        onClick={() => handleFillFixedIv(31)}
+                        className="shrink-0 cursor-pointer rounded-full border border-emerald-400/80 bg-emerald-50 px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-emerald-900 dark:border-emerald-500/50 dark:bg-emerald-950/60 dark:text-emerald-200"
+                      >
+                        填 31V
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleFillFixedIv(0)}
+                        className="shrink-0 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text)]"
+                      >
+                        填 0V
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setIvEvs({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 })
+                        }
+                        className="shrink-0 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text-muted)]"
+                      >
+                        EV清零
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    {EV_STAT_ORDER.map((stat) => {
+                      const meta = EV_STAT_META[stat]
+                      const r = ivInference.results[stat]
+                      const baseVal = activeBaseStats[stat]
+                      const isShedinjaHp = stat === 'hp' && baseVal <= 1
+                      const mult = r.natureMultiplier
+                      const isMaxV = r.valid && r.minIv === 31 && r.maxIv === 31
+                      const isZeroV = r.valid && r.minIv === 0 && r.maxIv === 0
+                      const isExactSingle = r.valid && r.isExact
+
+                      return (
+                        <div
+                          key={stat}
+                          className={`flex flex-col gap-1.5 rounded-xl border p-2.5 ${
+                            r.valid
+                              ? 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45'
+                              : 'border-rose-400/90 bg-rose-50/75 dark:border-rose-500/60 dark:bg-rose-950/35'
+                          }`}
+                        >
+                          {/* 第 1 行：维度 + 种族/性格 + 逆推结果徽章 */}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                aria-hidden
+                                className="size-2 shrink-0 rounded-full"
+                                style={{ backgroundColor: STAT_VISUAL_STYLES[stat].barColor }}
+                              />
+                              <span className="text-xs font-bold whitespace-nowrap text-[var(--dex-text)]">
+                                {meta.labelZh}
+                              </span>
+                              <span className="lg-num text-[10.5px] whitespace-nowrap text-[var(--dex-text-muted)]">
+                                种{baseVal}
+                              </span>
+                              {mult > 1 && (
+                                <span className="rounded bg-rose-100 px-1 text-[9.5px] font-bold text-rose-700 dark:bg-rose-500/25 dark:text-rose-200">
+                                  ↑
+                                </span>
+                              )}
+                              {mult < 1 && (
+                                <span className="rounded bg-sky-100 px-1 text-[9.5px] font-bold text-sky-700 dark:bg-sky-500/25 dark:text-sky-200">
+                                  ↓
+                                </span>
+                              )}
+                            </div>
+
+                            {!r.valid ? (
+                              <span className="rounded-full border border-rose-400 bg-rose-100 px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-rose-800 dark:bg-rose-900/60 dark:text-rose-200">
+                                合法 {r.possibleStatMin}–{r.possibleStatMax}
+                              </span>
+                            ) : isShedinjaHp ? (
+                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                                恒为 1
+                              </span>
+                            ) : isMaxV ? (
+                              <span className="lg-num rounded-full border border-emerald-400/80 bg-emerald-100 px-2 py-0.5 text-[11px] font-extrabold whitespace-nowrap text-emerald-900 dark:bg-emerald-500/25 dark:text-emerald-200">
+                                31 满V
+                              </span>
+                            ) : isZeroV ? (
+                              <span className="lg-num rounded-full border border-indigo-400/80 bg-indigo-100 px-2 py-0.5 text-[11px] font-extrabold whitespace-nowrap text-indigo-900 dark:bg-indigo-500/25 dark:text-indigo-200">
+                                0 {stat === 'spe' ? '零速' : stat === 'atk' ? '零攻' : '零V'}
+                              </span>
+                            ) : isExactSingle ? (
+                              <span className="lg-num rounded-full border border-sky-300/80 bg-sky-50 px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-sky-900 dark:bg-sky-950/60 dark:text-sky-200">
+                                精确 {r.judgeLabel}
+                              </span>
+                            ) : (
+                              <span className="lg-num rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 py-0.5 text-[11px] font-bold whitespace-nowrap text-[var(--dex-text)]">
+                                IV {r.minIv}–{r.maxIv}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* 第 2 行：EV 输入 + 0/252 快捷 + 实数输入 */}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10.5px] text-[var(--dex-text-muted)]">EV</span>
+                              <input
+                                type="number"
+                                min={0}
+                                max={MAX_SINGLE_EV}
+                                value={ivEvs[stat]}
+                                aria-label={`${meta.labelZh} 努力值`}
+                                onChange={(e) => {
+                                  const val = clampInteger(Number(e.target.value), 0, MAX_SINGLE_EV)
+                                  setIvEvs((prev) => ({ ...prev, [stat]: val }))
+                                }}
+                                className="lg-num h-7.5 w-13 rounded-lg border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-1 text-center text-xs font-bold text-[var(--dex-text)] outline-none"
+                              />
+                              {[0, 252].map((evQuick) => (
+                                <button
+                                  key={evQuick}
+                                  type="button"
+                                  onClick={() =>
+                                    setIvEvs((prev) => ({ ...prev, [stat]: evQuick }))
+                                  }
+                                  className={`lg-num cursor-pointer rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                    ivEvs[stat] === evQuick
+                                      ? 'border-sky-500 bg-sky-600 text-white'
+                                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                                  }`}
+                                >
+                                  {evQuick}
+                                </button>
+                              ))}
+                            </div>
+
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10.5px] text-[var(--dex-text-muted)]">实数</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={999}
+                                value={ivObserved[stat]}
+                                aria-label={`${meta.labelZh} 实测能力值`}
+                                onChange={(e) => {
+                                  const val = clampInteger(Number(e.target.value), 1, 999)
+                                  setIvObserved((prev) => ({ ...prev, [stat]: val }))
+                                }}
+                                className={`lg-num h-7.5 w-15 rounded-lg border px-1 text-center text-xs font-extrabold outline-none ${
+                                  r.valid
+                                    ? 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                                    : 'border-rose-500 bg-white text-rose-700 dark:bg-slate-950 dark:text-rose-300'
+                                }`}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </section>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ==================== Tab 4：孵蛋与遗传（安卓紧凑版） ==================== */}
+        {tab === 'hatch' && (
+          <div className="flex flex-col gap-2.5">
+            {/* 孵蛋步数计算器紧凑卡 */}
+            <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+              <PokemonFormSearchBox
+                items={items}
+                placeholder="搜宝可梦自动带入孵化周期…"
+                ariaLabel="搜索待计算孵蛋步数的宝可梦"
+                onSelect={handleSelectPokemonEntry}
+              />
+
+              {/* 当前宝可梦与蛋群/周期 */}
+              <div className="flex items-center gap-2.5 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 p-2">
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-0.5">
+                  <MediaImage
+                    id={selectedPokemonId}
+                    variant="artwork"
+                    alt={selectedSpecies?.nameZh ?? '烈咬陆鲨'}
+                    className="size-full"
+                    eager
+                  />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="truncate text-sm font-bold text-[var(--dex-text)]">
+                      {selectedSpecies?.nameZh ?? '烈咬陆鲨'}
+                    </span>
+                    <span className="lg-num shrink-0 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--dex-text)] dark:bg-white/[0.1]">
+                      {effectiveHatchCycles !== null ? `${effectiveHatchCycles} 周期` : '未知周期'}
+                    </span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                    <span className="rounded bg-amber-100 px-1.5 py-0 text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
+                      蛋群：{(selectedEvRecord?.eggGroups ?? selectedSpecies?.eggGroups ?? []).join('/') || '未知'}
+                    </span>
+                    <span className="truncate text-[var(--dex-text-muted)]">
+                      {selectedEvRecord?.genderRatio || selectedSpecies?.genderRatio || '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 世代单行横向滚条 */}
+              <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                {HATCH_CYCLE_SPECS_BY_GEN.map((spec) => {
+                  const active = hatchGen === spec.gen
+                  return (
+                    <button
+                      key={spec.gen}
+                      type="button"
+                      onClick={() => setHatchGen(spec.gen)}
+                      className={`lg-num shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-xs font-bold whitespace-nowrap ${
+                        active
+                          ? 'border-orange-500 bg-orange-600 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      Gen {spec.gen}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {/* 火焰之躯提速开关 */}
+              <div className="flex flex-col gap-1.5 rounded-xl border border-[var(--dex-border)]/80 bg-[var(--dex-panel-subtle)]/55 px-2.5 py-2">
+                <Switch
+                  checked={hatchFlameBody}
+                  onChange={setHatchFlameBody}
+                  disabled={hatchGen < 3}
+                  label="队伍携带火焰之躯等提速特性（减半）"
+                />
+                <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                  {HATCH_ACCELERATION_ABILITIES.map((ab) => (
+                    <button
+                      key={ab}
+                      type="button"
+                      onClick={() => openAbility(ab)}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-orange-300/80 bg-orange-50 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-orange-900 dark:border-orange-500/45 dark:bg-orange-950/60 dark:text-orange-200"
+                    >
+                      <Flame className="size-2.5" />
+                      {ab}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 核心步数结果双卡 */}
+              {hatchResult.canHatch && hatchResult.effectiveSteps !== null && hatchResult.baseSteps !== null ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl border border-orange-300/80 bg-orange-50/75 p-2.5 dark:border-orange-500/40 dark:bg-orange-950/35">
+                    <span className="block text-[11px] font-semibold text-orange-900 dark:text-orange-200">
+                      {hatchFlameBody && hatchGen >= 3 ? '提速实走步数' : '所需孵蛋步数'}
+                    </span>
+                    <div className="lg-num mt-0.5 text-xl font-extrabold text-orange-950 dark:text-orange-100">
+                      {hatchResult.effectiveSteps.toLocaleString()}
+                      <span className="ml-0.5 text-[11px] font-medium opacity-75">步</span>
+                    </div>
+                    <span className="lg-num text-[10px] text-orange-900/80 dark:text-orange-200/80">
+                      {hatchResult.effectiveCycles}周期×{hatchResult.stepsPerCycle}步
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/65 p-2.5">
+                    <span className="block text-[11px] font-medium text-[var(--dex-text-muted)]">
+                      无加速原步数
+                    </span>
+                    <div className="lg-num mt-0.5 text-lg font-bold text-[var(--dex-text)]">
+                      {hatchResult.baseSteps.toLocaleString()}
+                      <span className="ml-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">步</span>
+                    </div>
+                    <span className="lg-num text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                      {hatchResult.stepsSaved > 0
+                        ? `省 ${hatchResult.stepsSaved.toLocaleString()} 步`
+                        : '未开启加速'}
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[var(--dex-border)] p-3 text-center text-xs text-[var(--dex-text-muted)]">
+                  当前物种无孵化周期记录，可点下方常用周期试算。
+                </div>
+              )}
+
+              {/* 常用周期横向滚条 */}
+              <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+                <span className="shrink-0 text-[10.5px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]">
+                  试算：
+                </span>
+                {QUICK_CYCLE_PRESETS.map((c) => {
+                  const active = effectiveHatchCycles === c
+                  return (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setCustomCyclesOverride(c)}
+                      className={`lg-num shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap ${
+                        active
+                          ? 'border-orange-500 bg-orange-600 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {c}周期
+                    </button>
+                  )
+                })}
+                {customCyclesOverride !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setCustomCyclesOverride(null)}
+                    className="shrink-0 cursor-pointer text-[10.5px] font-semibold whitespace-nowrap text-sky-700 dark:text-sky-300"
+                  >
+                    恢复原值
+                  </button>
+                )}
+              </div>
+
+              {/* 全世代 4×2 步数速览 */}
+              {hatchResult.stepsByGen.length > 0 && (
+                <div className="grid grid-cols-4 gap-1.5 border-t border-[var(--dex-border)]/70 pt-2">
+                  {hatchResult.stepsByGen.map((row) => {
+                    const active = row.gen === hatchGen
+                    return (
+                      <button
+                        key={row.gen}
+                        type="button"
+                        onClick={() => setHatchGen(row.gen)}
+                        className={`flex cursor-pointer flex-col rounded-xl border px-2 py-1.5 text-left ${
+                          active
+                            ? 'border-orange-500 bg-orange-50 dark:border-orange-400 dark:bg-orange-950/50'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55'
+                        }`}
+                      >
+                        <span className="lg-num text-[9.5px] font-bold text-[var(--dex-text-muted)]">
+                          G{row.gen}
+                        </span>
+                        <span className="lg-num text-xs font-extrabold text-[var(--dex-text)]">
+                          {row.effectiveSteps.toLocaleString()}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </section>
+
+            {/* 蛋招式亲本 & 跨蛋群遗传链直达卡 */}
+            <section className="flex flex-col gap-2 rounded-2xl border border-violet-300/75 bg-gradient-to-br from-violet-50/85 via-[var(--dex-panel-bg)] to-amber-50/65 p-3 dark:border-violet-500/35 dark:from-violet-950/35 dark:via-[var(--dex-panel-bg)] dark:to-amber-950/25">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-violet-900 dark:text-violet-200">
+                  <GitBranch className="size-3.5 shrink-0" />
+                  找蛋亲本 & 跨蛋群遗传链
+                </span>
+                <Link
+                  to="/moves?tab=combo&mode=egg"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-violet-600 px-3 py-1 text-[11px] font-bold whitespace-nowrap text-white dark:bg-violet-500"
+                >
+                  前往查遗传链
+                  <ArrowUpRight className="size-3" />
+                </Link>
+              </div>
+              <div className="grid grid-cols-1 gap-1.5">
+                <Link
+                  to="/moves?tab=combo&mode=egg&target=0004&gen=6&move=%E5%8F%8C%E5%80%8D%E5%A5%89%E8%BF%98"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-2.5 py-1.5 text-xs font-semibold text-[var(--dex-text)]"
+                >
+                  <span className="truncate">2 步链：Gen 6 小火龙 · 双倍奉还</span>
+                  <ArrowUpRight className="size-3.5 shrink-0" />
+                </Link>
+                <Link
+                  to="/moves?tab=combo&mode=egg&target=0001&gen=4&move=%E6%B1%A1%E6%B3%A5%E6%94%BB%E5%87%BB"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-2.5 py-1.5 text-xs font-semibold text-[var(--dex-text)]"
+                >
+                  <span className="truncate">3 步链：Gen 4 妙蛙种子 · 污泥攻击</span>
+                  <ArrowUpRight className="size-3.5 shrink-0" />
+                </Link>
+              </div>
+            </section>
+
+            {/* 8 条官方孵蛋遗传规则速查 */}
+            <section className="flex flex-col gap-2">
+              <h2 className="flex items-center gap-1.5 px-0.5 text-xs font-bold text-[var(--dex-text)]">
+                <ShieldCheck className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                官方孵蛋与遗传规则速查（{BREEDING_RULES_REFERENCE.length} 条）
+              </h2>
+              <div className="flex flex-col gap-2">
+                {BREEDING_RULES_REFERENCE.map((rule: BreedingRuleItem) => {
+                  const catStyle = RULE_CATEGORY_STYLE[rule.category]
+                  const linkedItems = RULE_LINKED_ITEMS[rule.id] ?? []
+                  const isHatchAccel = rule.id === 'hatch-acceleration'
+                  return (
+                    <article
+                      key={rule.id}
+                      className={`flex flex-col gap-2 rounded-2xl border bg-[var(--dex-panel-bg)] p-3 ${catStyle.borderClass}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className={`rounded-full px-2 py-0.5 text-[10.5px] font-bold whitespace-nowrap ${catStyle.badgeClass}`}>
+                          {catStyle.label}
+                        </span>
+                        <span className="lg-num text-[10px] font-semibold whitespace-nowrap text-[var(--dex-text-muted)]">
+                          Gen {rule.sinceGen}+
+                        </span>
+                      </div>
+                      <div>
+                        <h3 className="text-xs font-bold text-[var(--dex-text)]">{rule.title}</h3>
+                        <p className="mt-1 text-[11.5px] leading-relaxed text-[var(--dex-text)]/88">
+                          {rule.summary}
+                        </p>
+                      </div>
+                      {rule.pitfallNote && (
+                        <div className="flex items-start gap-1.5 rounded-xl border border-amber-300/75 bg-amber-50/80 px-2.5 py-1.5 text-[11px] leading-snug text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/40 dark:text-amber-200">
+                          <AlertTriangle className="mt-0.5 size-3 shrink-0 text-amber-600" />
+                          <span>{rule.pitfallNote}</span>
+                        </div>
+                      )}
+                      {(linkedItems.length > 0 || isHatchAccel) && (
+                        <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-[var(--dex-border)]/65 pt-2 [&_button]:shrink-0 [&_button]:whitespace-nowrap">
+                          {linkedItems.map((itemName) => (
+                            <ItemPillButton key={itemName} name={itemName} onOpenItem={openItem} />
+                          ))}
+                          {isHatchAccel &&
+                            HATCH_ACCELERATION_ABILITIES.map((ab) => (
+                              <button
+                                key={ab}
+                                type="button"
+                                onClick={() => openAbility(ab)}
+                                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-orange-300/80 bg-orange-50 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-orange-900 dark:border-orange-500/45 dark:bg-orange-950/60 dark:text-orange-200"
+                              >
+                                <Flame className="size-3" />
+                                {ab}
+                              </button>
+                            ))}
+                        </div>
+                      )}
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">

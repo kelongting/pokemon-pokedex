@@ -440,32 +440,52 @@ export function AndroidSettingsPage() {
   const nextPolaritySkin = getSkinDefinition(getPreferredSkinForPolarity(isDark ? 'light' : 'dark'))
 
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4">
-        <div>
-          <h1 className="text-lg font-extrabold tracking-tight text-[var(--dex-text)]">
-            应用设置与离线资源
-          </h1>
-          <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
-            管理单容器离线图包、在线缓存、存档备份、外观皮肤与渲染模式
-          </p>
+    <div className={`flex flex-col ${android ? 'gap-2.5' : 'gap-4'}`}>
+      {android ? (
+        <div className="flex items-center justify-between gap-2 px-0.5 text-xs">
+          <span className="truncate font-medium text-[var(--dex-text-muted)]">
+            离线资源、存档备份、皮肤外观与渲染性能
+          </span>
+          <button
+            type="button"
+            onClick={() => void refreshAllStats()}
+            disabled={loadingStats}
+            aria-label="刷新存储与设备状态"
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text)] active:scale-95 disabled:opacity-50"
+          >
+            <RefreshCw className={`size-3.5 ${loadingStats ? 'animate-spin' : ''}`} />
+            <span>刷新</span>
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshAllStats()}
-          disabled={loadingStats}
-          aria-label="刷新存储与设备状态"
-          className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] active:scale-95 disabled:opacity-50"
-        >
-          <RefreshCw className={`size-4 ${loadingStats ? 'animate-spin' : ''}`} />
-        </button>
-      </header>
+      ) : (
+        <header className="flex items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4">
+          <div>
+            <h1 className="text-lg font-extrabold tracking-tight text-[var(--dex-text)]">
+              应用设置与离线资源
+            </h1>
+            <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
+              管理单容器离线图包、在线缓存、存档备份、外观皮肤与渲染模式
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refreshAllStats()}
+            disabled={loadingStats}
+            aria-label="刷新存储与设备状态"
+            className="inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] active:scale-95 disabled:opacity-50"
+          >
+            <RefreshCw className={`size-4 ${loadingStats ? 'animate-spin' : ''}`} />
+          </button>
+        </header>
+      )}
 
       {/* 区块 1：离线资源管理（单容器图包预检 + 前台服务导入 + 重连 + 移除二次确认） */}
       <section
         id="offline-pack"
         aria-label="离线资源管理"
-        className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4"
+        className={`flex flex-col border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] ${
+          android ? 'gap-2.5 rounded-2xl p-3' : 'gap-3 rounded-3xl p-4'
+        }`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -720,7 +740,9 @@ export function AndroidSettingsPage() {
       {/* 区块 2：400 MB 在线按需缓存 */}
       <section
         aria-label="在线按需缓存"
-        className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4"
+        className={`flex flex-col border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] ${
+          android ? 'gap-2.5 rounded-2xl p-3' : 'gap-3 rounded-3xl p-4'
+        }`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -769,7 +791,9 @@ export function AndroidSettingsPage() {
       {/* 区块 3：备份、外观与游玩版本 */}
       <section
         aria-label="存档外观与游戏版本"
-        className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4"
+        className={`flex flex-col border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] ${
+          android ? 'gap-2.5 rounded-2xl p-3' : 'gap-3 rounded-3xl p-4'
+        }`}
       >
         <h2 className="text-sm font-bold text-[var(--dex-text)]">存档备份、外观与游玩版本</h2>
 
@@ -890,7 +914,9 @@ export function AndroidSettingsPage() {
       {/* 区块 4：渲染性能（高清液态玻璃实验性开关，独立本地偏好不写入全站备份） */}
       <section
         aria-label="渲染与视觉性能"
-        className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4"
+        className={`flex flex-col border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] ${
+          android ? 'gap-2.5 rounded-2xl p-3' : 'gap-3 rounded-3xl p-4'
+        }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-2.5">
@@ -941,7 +967,9 @@ export function AndroidSettingsPage() {
       {/* 区块 5：设备与 WebView 诊断信息 */}
       <section
         aria-label="设备与 WebView 诊断信息"
-        className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4"
+        className={`flex flex-col border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] ${
+          android ? 'gap-2.5 rounded-2xl p-3' : 'gap-3 rounded-3xl p-4'
+        }`}
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">

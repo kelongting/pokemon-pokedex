@@ -15,6 +15,7 @@ import { TypeBadge } from '@/components/TypeBadge'
 import { TypeIcon } from '@/components/TypeIcon'
 import { useTheme } from '@/hooks/useTheme'
 import { analyzeOffensiveCoverage, ERA_ACTIVE_TYPES } from '@/lib/battleEngine'
+import { isAndroidApp } from '@/lib/platform'
 import { ALL_TYPES, getEffectivenessStyle, getTypeStyle } from '@/lib/typeColors'
 import type { BattleRosterEntry, SpecialMoveCoverageFlags } from '@/types/battle'
 import type { PokemonTypeZh } from '@/types/pokemon'
@@ -52,6 +53,7 @@ function extractFormKeyFromSpot(spotKey: string): string | null {
 }
 
 export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) {
+  const isAndroid = isAndroidApp()
   const { isDark } = useTheme()
   const [attackTypes, setAttackTypes] = useState<PokemonTypeZh[]>(['地面', '岩石', '冰'])
   const [specialMoves, setSpecialMoves] = useState<SpecialMoveCoverageFlags>({
@@ -111,6 +113,378 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
     if (firstSuggested) query.set('type', firstSuggested)
     return `/moves?${query.toString()}`
   }, [topSuggestion])
+
+  // P03 门控：安卓手机端紧凑布局，重要计算结论与 6×3 属性矩阵/热力表首屏可见，零改动桌面/Web 分支
+  if (isAndroid) {
+    return (
+      <div className="flex flex-col gap-2.5">
+        {/* 1. 紧凑 1~4 攻击属性选槽 + 6×3 属性矩阵 + 横向预设与特例 */}
+        <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+          {/* 已选 4 槽位 + 清空 */}
+          <div className="flex items-center justify-between gap-1.5">
+            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto android-no-scrollbar">
+              {[0, 1, 2, 3].map((slotIdx) => {
+                const t = attackTypes[slotIdx]
+                if (!t) {
+                  return (
+                    <span
+                      key={slotIdx}
+                      className="inline-flex h-6.5 w-12 shrink-0 items-center justify-center rounded-full border border-dashed border-[var(--dex-border)] text-[10.5px] whitespace-nowrap text-[var(--dex-text-muted)]"
+                    >
+                      槽{slotIdx + 1}
+                    </span>
+                  )
+                }
+                return (
+                  <button
+                    key={slotIdx}
+                    type="button"
+                    onClick={() => toggleAttackType(t)}
+                    title="点击移除此属性"
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-0.5 rounded-full pr-0.5"
+                  >
+                    <TypeBadge type={t} size="sm" />
+                    <X className="size-3 text-[var(--dex-text-muted)]" />
+                  </button>
+                )
+              })}
+            </div>
+            {attackTypes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAttackTypes([])}
+                className="inline-flex h-6.5 shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-[var(--dex-border)] px-2 text-[11px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]"
+              >
+                <X className="size-3" />
+                清空
+              </button>
+            )}
+          </div>
+
+          {/* 快捷预设横向条 */}
+          <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+            {COVERAGE_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setAttackTypes([...preset.types])
+                  setVisibleCount(BLIND_BATCH)
+                }}
+                className="shrink-0 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text)]"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 18 属性 6×3 紧凑键盘矩阵 */}
+          <div className="grid grid-cols-6 gap-1">
+            {ALL_TYPES.map((type) => {
+              const style = getTypeStyle(type)
+              const selected = attackTypes.includes(type)
+              return (
+                <button
+                  key={type}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => toggleAttackType(type)}
+                  className={`inline-flex h-7.5 cursor-pointer items-center justify-center gap-0.5 rounded-lg border px-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
+                    selected ? 'shadow-xs ring-1 ring-offset-1 ring-offset-[var(--dex-panel-bg)]' : ''
+                  }`}
+                  style={{
+                    backgroundColor: selected
+                      ? style.hex
+                      : isDark
+                        ? style.bgDark
+                        : style.bgLight,
+                    color: selected
+                      ? '#ffffff'
+                      : isDark
+                        ? style.textDark
+                        : style.textLight,
+                    borderColor: selected
+                      ? style.hex
+                      : isDark
+                        ? style.borderDark
+                        : style.borderLight,
+                  }}
+                >
+                  <TypeIcon
+                    type={type}
+                    className="size-3 shrink-0"
+                    color={selected ? '#ffffff' : isDark ? style.textDark : style.hex}
+                  />
+                  <span>{type}</span>
+                </button>
+              )
+            })}
+          </div>
+
+          {/* 破防特例 + 范围筛选单行横向条 */}
+          <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t border-[var(--dex-border)]/70 pt-2">
+            {SPECIAL_RULES.map((rule) => {
+              const active = Boolean(specialMoves[rule.key])
+              return (
+                <button
+                  key={rule.key}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleSpecial(rule.key)}
+                  className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                    active
+                      ? 'border-cyan-500/80 bg-cyan-500/15 text-cyan-950 dark:border-cyan-400/60 dark:bg-cyan-500/25 dark:text-cyan-100'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  {rule.label}
+                </button>
+              )
+            })}
+
+            <select
+              aria-label="打击面目标图鉴范围"
+              value={genFilter === null ? 'all' : String(genFilter)}
+              onChange={(e) => {
+                setGenFilter(e.target.value === 'all' ? null : Number(e.target.value))
+                setVisibleCount(BLIND_BATCH)
+              }}
+              className="h-7 shrink-0 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-[11px] font-semibold text-[var(--dex-text)] outline-none"
+            >
+              <option value="all">全图鉴</option>
+              {[9, 8, 7, 6, 5, 4, 3, 2, 1].map((g) => (
+                <option key={g} value={String(g)}>
+                  Gen {g}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              aria-pressed={finalEvoOnly}
+              onClick={() => {
+                setFinalEvoOnly((p) => !p)
+                setVisibleCount(BLIND_BATCH)
+              }}
+              className={`h-7 shrink-0 cursor-pointer rounded-full border px-2.5 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                finalEvoOnly
+                  ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
+                  : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+              }`}
+            >
+              仅终阶
+            </button>
+          </div>
+        </section>
+
+        {/* 2. 打击面覆盖体检报告（核心结论紧凑卡 + 6×3 单属性热力表） */}
+        <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-1.5 text-sm font-bold text-[var(--dex-text)]">
+              <Target className="size-4 text-sky-500" />
+              覆盖体检报告
+            </h3>
+            <span className="lg-num shrink-0 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text-muted)]">
+              池 {coverage.poolCount} 只
+            </span>
+          </div>
+
+          {/* 比例条 */}
+          <div
+            role="img"
+            aria-label={`绝佳 ${sePct.toFixed(1)}%，等倍 ${nuPct.toFixed(1)}%，抵抗 ${rePct.toFixed(1)}%，免疫 ${imPct.toFixed(1)}%`}
+            className="flex h-3 w-full overflow-hidden rounded-full bg-black/8 dark:bg-white/10"
+          >
+            {sePct > 0 && <div className="h-full bg-emerald-500" style={{ width: `${sePct}%` }} />}
+            {nuPct > 0 && <div className="h-full bg-sky-400/80" style={{ width: `${nuPct}%` }} />}
+            {rePct > 0 && <div className="h-full bg-orange-400" style={{ width: `${rePct}%` }} />}
+            {imPct > 0 && (
+              <div className="h-full bg-slate-700 dark:bg-slate-400" style={{ width: `${imPct}%` }} />
+            )}
+          </div>
+
+          {/* 4 列单行核心指标 */}
+          <div className="grid grid-cols-4 gap-1.5">
+            {[
+              { label: '绝佳', dot: 'bg-emerald-500', count: coverage.superEffectiveCount, pct: sePct },
+              { label: '等倍', dot: 'bg-sky-400', count: coverage.neutralCount, pct: nuPct },
+              { label: '抵抗', dot: 'bg-orange-400', count: coverage.resistedCount, pct: rePct },
+              { label: '免疫', dot: 'bg-slate-700 dark:bg-slate-400', count: coverage.immuneCount, pct: imPct },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="flex flex-col items-center rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/65 px-1.5 py-1.5 text-center"
+              >
+                <div className="flex items-center gap-1 text-[10px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]">
+                  <span className={`size-1.5 rounded-full ${item.dot}`} />
+                  {item.label}
+                </div>
+                <div className="lg-num text-sm font-extrabold leading-tight text-[var(--dex-text)]">
+                  {item.pct.toFixed(0)}%
+                </div>
+                <span className="lg-num text-[10px] text-[var(--dex-text-muted)]">{item.count}只</span>
+              </div>
+            ))}
+          </div>
+
+          {/* 最佳补盲建议 + 一键补属性 + 招式反查 */}
+          <div className="flex flex-col gap-2 rounded-xl border border-amber-300/75 bg-amber-50/80 p-2.5 dark:border-amber-500/35 dark:bg-amber-950/25">
+            <div className="flex items-start gap-1.5">
+              <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              <p className="text-[11.5px] font-bold leading-snug text-amber-950 dark:text-amber-100">
+                {topSuggestion
+                  ? topSuggestion.reason
+                  : attackTypes.length === 0
+                    ? '点选至少 1 个攻击属性，自动推算最佳补盲属性'
+                    : '当前组合覆盖极佳，几乎无明显盲点！'}
+              </p>
+            </div>
+            <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+              {coverage.suggestedAdditions.length > 0 &&
+                attackTypes.length < 4 &&
+                coverage.suggestedAdditions.map((sug) => (
+                  <button
+                    key={sug.type}
+                    type="button"
+                    onClick={() => toggleAttackType(sug.type)}
+                    className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-amber-400/70 bg-white/85 px-2.5 text-[11px] font-semibold whitespace-nowrap text-amber-950 dark:border-amber-400/40 dark:bg-amber-900/40 dark:text-amber-100"
+                  >
+                    <Plus className="size-3" />
+                    补{sug.type}
+                    <span className="lg-num opacity-75">+{sug.gainedSuperEffective}</span>
+                  </button>
+                ))}
+              <Link
+                to={movesLink}
+                className="ml-auto inline-flex h-7 shrink-0 items-center gap-1 rounded-full bg-amber-600 px-2.5 text-[11px] font-bold whitespace-nowrap text-white dark:bg-amber-500 dark:text-neutral-950"
+              >
+                <Sparkles className="size-3" />
+                反查招式
+                <ArrowRight className="size-3" />
+              </Link>
+            </div>
+          </div>
+
+          {/* 18 属性打击面热力表（6×3 整齐网格） */}
+          <div className="grid grid-cols-6 gap-1">
+            {ERA_ACTIVE_TYPES['gen6+'].map((defType) => {
+              const mult = coverage.singleTypeMultipliers[defType] ?? 1
+              const eff = getEffectivenessStyle(mult)
+              return (
+                <span
+                  key={defType}
+                  title={`对纯「${defType}」最佳倍率：${mult}×`}
+                  className={`lg-num inline-flex flex-col items-center justify-center rounded-lg px-1 py-1 text-[10px] font-semibold leading-tight whitespace-nowrap ${eff.className}`}
+                >
+                  <span>{defType}</span>
+                  <span>{eff.label}</span>
+                </span>
+              )
+            })}
+          </div>
+        </section>
+
+        {/* 3. 盲点宝可梦名单 */}
+        <section className="flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3 py-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <h3 className="truncate text-xs font-bold text-[var(--dex-text)]">盲点名单</h3>
+              <span className="lg-num shrink-0 rounded-full bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[10.5px] font-semibold text-[var(--dex-text-muted)]">
+                {filteredBlindSpots.length}
+              </span>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyImmune(false)
+                  setVisibleCount(BLIND_BATCH)
+                }}
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  !onlyImmune
+                    ? 'border-sky-500/80 bg-sky-500/15 text-sky-900 dark:border-sky-400/60 dark:bg-sky-500/25 dark:text-sky-100'
+                    : 'border-[var(--dex-border)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                全部 ({coverage.blindSpots.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setOnlyImmune(true)
+                  setVisibleCount(BLIND_BATCH)
+                }}
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap transition-colors ${
+                  onlyImmune
+                    ? 'border-slate-600 bg-slate-800 text-white dark:border-slate-400 dark:bg-slate-200 dark:text-slate-900'
+                    : 'border-[var(--dex-border)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                仅免疫 ({coverage.immuneSpots.length})
+              </button>
+            </div>
+          </div>
+
+          {filteredBlindSpots.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-5 text-center text-xs text-[var(--dex-text-muted)]">
+              {onlyImmune
+                ? '当前组合没有被任何宝可梦属性完全免疫。'
+                : '恭喜！当前攻击属性组合在检测池中实现零盲点全覆盖。'}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-3 gap-2">
+                {displayedBlind.map((spot) => {
+                  const eff = getEffectivenessStyle(spot.bestMultiplier)
+                  const padded = String(spot.id).padStart(4, '0')
+                  const formKey = extractFormKeyFromSpot(spot.key)
+                  const detailTo = formKey
+                    ? `/pokemon/${padded}?form=${encodeURIComponent(formKey)}`
+                    : `/pokemon/${padded}`
+                  return (
+                    <Link
+                      key={spot.key}
+                      to={detailTo}
+                      state={{ backTo, backLabel: '返回对战工坊' }}
+                      className="flex flex-col items-center gap-1 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-2 text-center"
+                    >
+                      <div className="flex size-11 items-center justify-center rounded-xl bg-[var(--dex-panel-subtle)]/65 p-1">
+                        <MediaImage
+                          id={spot.mediaId}
+                          fallbackId={spot.id}
+                          alt={spot.nameZh}
+                          className="size-full"
+                        />
+                      </div>
+                      <span className="w-full truncate text-[11.5px] font-bold text-[var(--dex-text)]">
+                        {spot.nameZh}
+                      </span>
+                      <span className={`lg-num rounded-full px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap ${eff.className}`}>
+                        最高 {eff.label}
+                      </span>
+                    </Link>
+                  )
+                })}
+              </div>
+
+              {remainingBlind > 0 && (
+                <div className="flex justify-center pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + BLIND_BATCH)}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-4 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)]"
+                  >
+                    <ChevronDown className="size-3.5" />
+                    加载更多（剩余 {remainingBlind} 只）
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">

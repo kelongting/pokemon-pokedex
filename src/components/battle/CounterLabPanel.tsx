@@ -27,6 +27,7 @@ import {
   TERRAIN_RULES,
   WEATHER_RULES,
 } from '@/lib/battleEngine'
+import { isAndroidApp } from '@/lib/platform'
 import { getEffectivenessStyle } from '@/lib/typeColors'
 import type {
   BattleRosterEntry,
@@ -130,6 +131,7 @@ export function CounterLabPanel({
   onSelectTeraType,
   onEnsureMoveData,
 }: CounterLabPanelProps) {
+  const isAndroid = isAndroidApp()
   const { caughtSet } = useTrainerProgress()
 
   const [era, setEra] = useState<TypeChartEra>('gen6+')
@@ -139,6 +141,7 @@ export function CounterLabPanel({
   const [selectedAbility, setSelectedAbility] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [showAllHints, setShowAllHints] = useState(false)
+  const [showAllTypeMatrix, setShowAllTypeMatrix] = useState(false)
 
   // 打手顶部 3 枚一键开关胶囊 + 世代下拉 + 方案 A（弱点属性快筛 / 4 档大白话排序）
   const [finalEvoOnly, setFinalEvoOnly] = useState(true)
@@ -410,49 +413,96 @@ export function CounterLabPanel({
   const hasRealMoves = Boolean(movesMap && learnsetIndex)
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* 融合双输入条 */}
-      <TypePickerBar
-        era={era}
-        selectedTypes={origTypes}
-        selectedEntry={selectedEntry}
-        availableForms={availableForms}
-        teraType={teraType}
-        teraEnabled={teraEnabled}
-        roster={roster}
-        onToggleType={onToggleType}
-        onClearTypes={() => {
-          onClearTypes()
-          setSelectedAbility(null)
-        }}
-        onSelectEntry={onSelectEntry}
-        onClearEntry={onClearEntry}
-        onToggleTeraEnabled={onToggleTeraEnabled}
-        onSelectTeraType={onSelectTeraType}
-      />
+    <div className={isAndroid ? 'flex flex-col gap-2.5' : 'flex flex-col gap-4'}>
+      {/* 融合双输入条（P03 门控：安卓端包裹紧凑内边距与按钮不折行约束，零改动子组件与桌面端） */}
+      {isAndroid ? (
+        <div className="[&_section]:!gap-2.5 [&_section]:!rounded-2xl [&_section]:!p-3 [&_section_button]:whitespace-nowrap">
+          <TypePickerBar
+            era={era}
+            selectedTypes={origTypes}
+            selectedEntry={selectedEntry}
+            availableForms={availableForms}
+            teraType={teraType}
+            teraEnabled={teraEnabled}
+            roster={roster}
+            onToggleType={onToggleType}
+            onClearTypes={() => {
+              onClearTypes()
+              setSelectedAbility(null)
+            }}
+            onSelectEntry={onSelectEntry}
+            onClearEntry={onClearEntry}
+            onToggleTeraEnabled={onToggleTeraEnabled}
+            onSelectTeraType={onSelectTeraType}
+          />
+        </div>
+      ) : (
+        <TypePickerBar
+          era={era}
+          selectedTypes={origTypes}
+          selectedEntry={selectedEntry}
+          availableForms={availableForms}
+          teraType={teraType}
+          teraEnabled={teraEnabled}
+          roster={roster}
+          onToggleType={onToggleType}
+          onClearTypes={() => {
+            onClearTypes()
+            setSelectedAbility(null)
+          }}
+          onSelectEntry={onSelectEntry}
+          onClearEntry={onClearEntry}
+          onToggleTeraEnabled={onToggleTeraEnabled}
+          onSelectTeraType={onSelectTeraType}
+        />
+      )}
 
       {/* 默认折叠的 1 行进阶条（天气 / 场地 / 世代规则 / 极值预设） */}
-      <section className="rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/85 px-4 py-2.5">
+      <section
+        className={
+          isAndroid
+            ? 'rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3 py-2'
+            : 'rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/85 px-4 py-2.5'
+        }
+      >
         <button
           type="button"
           onClick={() => setAdvancedOpen((prev) => !prev)}
           aria-expanded={advancedOpen}
-          className="flex w-full cursor-pointer items-center justify-between gap-3 text-left"
+          className={
+            isAndroid
+              ? 'flex w-full cursor-pointer items-center justify-between gap-2 text-left'
+              : 'flex w-full cursor-pointer items-center justify-between gap-3 text-left'
+          }
         >
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <CloudSun className="size-4 text-[var(--dex-text-muted)]" />
-            <span className="font-semibold text-[var(--dex-text)]">
-              进阶环境与极值预设
-            </span>
-            <span className="text-[var(--dex-text-muted)]">
-              天气 / 场地 / 世代相克 / 破格 / 百科铁桶脆皮
-            </span>
-            {envActiveCount > 0 && (
-              <span className="lg-num rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-bold text-sky-800 dark:bg-sky-500/25 dark:text-sky-200">
-                已启用 {envActiveCount} 项
+          {isAndroid ? (
+            <div className="flex min-w-0 items-center gap-1.5 text-xs">
+              <CloudSun className="size-3.5 shrink-0 text-[var(--dex-text-muted)]" />
+              <span className="truncate font-semibold text-[var(--dex-text)]">
+                环境·世代·极值预设
               </span>
-            )}
-          </div>
+              {envActiveCount > 0 && (
+                <span className="lg-num shrink-0 rounded-full bg-sky-500/15 px-1.5 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-sky-800 dark:bg-sky-500/25 dark:text-sky-200">
+                  已启 {envActiveCount}
+                </span>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <CloudSun className="size-4 text-[var(--dex-text-muted)]" />
+              <span className="font-semibold text-[var(--dex-text)]">
+                进阶环境与极值预设
+              </span>
+              <span className="text-[var(--dex-text-muted)]">
+                天气 / 场地 / 世代相克 / 破格 / 百科铁桶脆皮
+              </span>
+              {envActiveCount > 0 && (
+                <span className="lg-num rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-bold text-sky-800 dark:bg-sky-500/25 dark:text-sky-200">
+                  已启用 {envActiveCount} 项
+                </span>
+              )}
+            </div>
+          )}
           {advancedOpen ? (
             <ChevronUp className="size-4 shrink-0 text-[var(--dex-text-muted)]" />
           ) : (
@@ -461,12 +511,24 @@ export function CounterLabPanel({
         </button>
 
         {advancedOpen && (
-          <div className="mt-3 flex flex-col gap-3 border-t border-[var(--dex-border)]/75 pt-3 text-xs">
+          <div
+            className={
+              isAndroid
+                ? 'mt-2.5 flex flex-col gap-2.5 border-t border-[var(--dex-border)]/75 pt-2.5 text-xs [&_button]:shrink-0 [&_button]:whitespace-nowrap'
+                : 'mt-3 flex flex-col gap-3 border-t border-[var(--dex-border)]/75 pt-3 text-xs'
+            }
+          >
             <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
               {/* 世代规则 */}
               <div className="flex flex-col gap-1.5">
                 <span className="font-semibold text-[var(--dex-text-muted)]">相克规则</span>
-                <div className="flex flex-wrap gap-1.5">
+                <div
+                  className={
+                    isAndroid
+                      ? 'android-no-scrollbar flex items-center gap-1.5 overflow-x-auto'
+                      : 'flex flex-wrap gap-1.5'
+                  }
+                >
                   {ERA_OPTIONS.map((opt) => (
                     <button
                       key={opt.value}
@@ -487,7 +549,13 @@ export function CounterLabPanel({
               {/* 天气 */}
               <div className="flex flex-col gap-1.5">
                 <span className="font-semibold text-[var(--dex-text-muted)]">天气修正</span>
-                <div className="flex flex-wrap gap-1.5">
+                <div
+                  className={
+                    isAndroid
+                      ? 'android-no-scrollbar flex items-center gap-1.5 overflow-x-auto'
+                      : 'flex flex-wrap gap-1.5'
+                  }
+                >
                   {WEATHER_OPTIONS.map((wk) => (
                     <button
                       key={wk}
@@ -508,7 +576,13 @@ export function CounterLabPanel({
               {/* 场地 */}
               <div className="flex flex-col gap-1.5">
                 <span className="font-semibold text-[var(--dex-text-muted)]">场地修正</span>
-                <div className="flex flex-wrap gap-1.5">
+                <div
+                  className={
+                    isAndroid
+                      ? 'android-no-scrollbar flex items-center gap-1.5 overflow-x-auto'
+                      : 'flex flex-wrap gap-1.5'
+                  }
+                >
                   {TERRAIN_OPTIONS.map((tk) => (
                     <button
                       key={tk}
@@ -528,8 +602,22 @@ export function CounterLabPanel({
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--dex-border)]/60 pt-2.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 font-semibold text-[var(--dex-text-muted)]">百科极值预设：</span>
+              <div
+                className={
+                  isAndroid
+                    ? 'android-no-scrollbar flex w-full items-center gap-1.5 overflow-x-auto'
+                    : 'flex flex-wrap items-center gap-1.5'
+                }
+              >
+                <span
+                  className={
+                    isAndroid
+                      ? 'mr-1 shrink-0 font-semibold whitespace-nowrap text-[var(--dex-text-muted)]'
+                      : 'mr-1 font-semibold text-[var(--dex-text-muted)]'
+                  }
+                >
+                  百科极值预设：
+                </span>
                 {DEFENSE_EXTREME_PRESETS.map((preset) => (
                   <button
                     key={preset.id}
@@ -580,40 +668,79 @@ export function CounterLabPanel({
 
       {/* 空状态：一键热门示例 */}
       {!hasTarget || !matchupResult ? (
-        <section className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/75 px-5 py-10 text-center">
-          <div className="flex size-12 items-center justify-center rounded-2xl bg-sky-500/12 text-sky-600 dark:text-sky-400">
-            <ShieldCheck className="size-6" />
-          </div>
-          <div className="max-w-md space-y-1">
-            <h2 className="text-base font-bold text-[var(--dex-text)]">
-              点 1～2 个对手属性，或搜一只宝可梦开始
-            </h2>
-            <p className="text-xs text-[var(--dex-text-muted)]">
-              即刻算出 4×/2× 弱点、免疫特性避坑提醒，并列出能稳定压制对手的推荐打手与可学克制实招。
-            </p>
-          </div>
-          <div className="flex flex-wrap justify-center gap-2">
-            {QUICK_EXAMPLES.map((ex) => (
-              <button
-                key={ex.label}
-                type="button"
-                onClick={() => onApplyTypes(ex.types, ex.tera ?? null)}
-                className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400/70 hover:bg-sky-500/5"
-              >
-                <span>{ex.label}</span>
-                <span className="text-[11px] font-normal text-[var(--dex-text-muted)]">
-                  · {ex.desc}
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
+        isAndroid ? (
+          <section className="flex flex-col gap-2.5 rounded-2xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3.5">
+            <div className="flex items-center gap-2">
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-sky-500/12 text-sky-600 dark:text-sky-400">
+                <ShieldCheck className="size-4.5" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold text-[var(--dex-text)]">
+                  点选对手属性或搜宝可梦查克制
+                </h2>
+                <p className="text-[11px] text-[var(--dex-text-muted)]">
+                  也可以先点下方热门实战组合试试
+                </p>
+              </div>
+            </div>
+            <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              {QUICK_EXAMPLES.map((ex) => (
+                <button
+                  key={ex.label}
+                  type="button"
+                  onClick={() => onApplyTypes(ex.types, ex.tera ?? null)}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)] active:scale-[0.98]"
+                >
+                  <span>{ex.label}</span>
+                  <span className="text-[10.5px] font-normal text-[var(--dex-text-muted)]">
+                    · {ex.desc}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        ) : (
+          <section className="flex flex-col items-center gap-4 rounded-3xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/75 px-5 py-10 text-center">
+            <div className="flex size-12 items-center justify-center rounded-2xl bg-sky-500/12 text-sky-600 dark:text-sky-400">
+              <ShieldCheck className="size-6" />
+            </div>
+            <div className="max-w-md space-y-1">
+              <h2 className="text-base font-bold text-[var(--dex-text)]">
+                点 1～2 个对手属性，或搜一只宝可梦开始
+              </h2>
+              <p className="text-xs text-[var(--dex-text-muted)]">
+                即刻算出 4×/2× 弱点、免疫特性避坑提醒，并列出能稳定压制对手的推荐打手与可学克制实招。
+              </p>
+            </div>
+            <div className="flex flex-wrap justify-center gap-2">
+              {QUICK_EXAMPLES.map((ex) => (
+                <button
+                  key={ex.label}
+                  type="button"
+                  onClick={() => onApplyTypes(ex.types, ex.tera ?? null)}
+                  className="flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400/70 hover:bg-sky-500/5"
+                >
+                  <span>{ex.label}</span>
+                  <span className="text-[11px] font-normal text-[var(--dex-text-muted)]">
+                    · {ex.desc}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )
       ) : (
         <>
           {/* 中屏：弱点 / 抗性速览 + 特性芯片 + 1 行实战避坑提醒 */}
-          <section className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-4 backdrop-blur-md">
+          <section
+            className={
+              isAndroid
+                ? 'flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3'
+                : 'flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-4 backdrop-blur-md'
+            }
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
+              <div className={isAndroid ? 'flex flex-wrap items-center gap-1.5' : 'flex flex-wrap items-center gap-2'}>
                 <h2 className="text-sm font-bold text-[var(--dex-text)]">防御相性速览</h2>
                 <div className="flex flex-wrap items-center gap-1">
                   {activeTera ? (
@@ -625,7 +752,9 @@ export function CounterLabPanel({
                       <TypeBadge type={activeTera} size="sm" />
                       {origTypes.length > 0 && (
                         <span className="text-[11px] text-[var(--dex-text-muted)]">
-                          （原属性：{origTypes.join('/')}，仍纳入来袭威胁）
+                          {isAndroid
+                            ? `（原:${origTypes.join('/')}）`
+                            : `（原属性：${origTypes.join('/')}，仍纳入来袭威胁）`}
                         </span>
                       )}
                     </>
@@ -640,10 +769,22 @@ export function CounterLabPanel({
                 )}
               </div>
 
-              {/* 特性芯片切换/高亮免疫特性 */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-medium text-[var(--dex-text-muted)]">
-                  {selectedEntry ? '自带特性：' : '模拟防御特性：'}
+              {/* 特性芯片切换/高亮免疫特性（安卓端单行横向可滚，不挤占弱点结论高度） */}
+              <div
+                className={
+                  isAndroid
+                    ? 'android-no-scrollbar flex w-full items-center gap-1.5 overflow-x-auto pb-0.5 [&>button]:shrink-0 [&>button]:whitespace-nowrap'
+                    : 'flex flex-wrap items-center gap-1.5'
+                }
+              >
+                <span
+                  className={
+                    isAndroid
+                      ? 'shrink-0 text-[11px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]'
+                      : 'text-[11px] font-medium text-[var(--dex-text-muted)]'
+                  }
+                >
+                  {selectedEntry ? '自带特性：' : isAndroid ? '防御特性：' : '模拟防御特性：'}
                 </span>
                 {abilityChipList.map((chip) => {
                   const active = selectedAbility === chip.name
@@ -675,13 +816,23 @@ export function CounterLabPanel({
             </div>
 
             {/* 4× / 2× / ½× / ¼× / 0× 分桶 */}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            <div
+              className={
+                isAndroid
+                  ? 'grid grid-cols-1 gap-1.5'
+                  : 'grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3'
+              }
+            >
               {BUCKET_META.filter((m) => matchupResult.buckets[m.key].length > 0).map((m) => (
                 <div
                   key={m.key}
-                  className="flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/50 px-3 py-2"
+                  className={
+                    isAndroid
+                      ? 'flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 px-2.5 py-1.5'
+                      : 'flex flex-wrap items-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/50 px-3 py-2'
+                  }
                 >
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${m.cls}`}>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${isAndroid ? 'whitespace-nowrap' : ''} ${m.cls}`}>
                     {m.label}
                   </span>
                   <div className="flex flex-wrap gap-1">
@@ -713,23 +864,54 @@ export function CounterLabPanel({
               ))}
             </div>
 
-            {/* 18（或当世代）属性紧凑条 */}
-            <div className="flex flex-wrap gap-1.5 pt-0.5">
-              {matchupResult.activeTypes.map((atk) => {
-                const mult = matchupResult.multipliers[atk] ?? 1
-                const eff = getEffectivenessStyle(mult)
-                return (
-                  <span
-                    key={atk}
-                    title={`受「${atk}」属性攻击倍率：${mult}×`}
-                    className={`lg-num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${eff.className}`}
-                  >
-                    <span>{atk}</span>
-                    <span className="opacity-85">{eff.label}</span>
-                  </span>
-                )
-              })}
-            </div>
+            {/* 18（或当世代）属性紧凑条：安卓端可折叠以将推荐打手结论大幅上移 */}
+            {isAndroid ? (
+              <div className="flex flex-col gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setShowAllTypeMatrix((v) => !v)}
+                  className="inline-flex w-fit cursor-pointer items-center gap-1 text-[11px] font-semibold text-[var(--dex-text-muted)]"
+                >
+                  {showAllTypeMatrix ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+                  <span>{showAllTypeMatrix ? '收起全属性倍率表' : `展开全 ${matchupResult.activeTypes.length} 属性倍率明细`}</span>
+                </button>
+                {showAllTypeMatrix && (
+                  <div className="grid grid-cols-6 gap-1">
+                    {matchupResult.activeTypes.map((atk) => {
+                      const mult = matchupResult.multipliers[atk] ?? 1
+                      const eff = getEffectivenessStyle(mult)
+                      return (
+                        <span
+                          key={atk}
+                          title={`受「${atk}」属性攻击倍率：${mult}×`}
+                          className={`lg-num inline-flex flex-col items-center justify-center rounded-lg px-1 py-1 text-[10px] font-semibold leading-tight whitespace-nowrap ${eff.className}`}
+                        >
+                          <span>{atk}</span>
+                          <span className="opacity-85">{eff.label}</span>
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {matchupResult.activeTypes.map((atk) => {
+                  const mult = matchupResult.multipliers[atk] ?? 1
+                  const eff = getEffectivenessStyle(mult)
+                  return (
+                    <span
+                      key={atk}
+                      title={`受「${atk}」属性攻击倍率：${mult}×`}
+                      className={`lg-num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${eff.className}`}
+                    >
+                      <span>{atk}</span>
+                      <span className="opacity-85">{eff.label}</span>
+                    </span>
+                  )
+                })}
+              </div>
+            )}
 
             {/* 1 行清爽「实战避坑提醒」 */}
             {unsupportedTypes.length > 0 && (
@@ -741,20 +923,30 @@ export function CounterLabPanel({
               </div>
             )}
             {primaryHint && (
-              <div className="flex flex-col gap-1.5 rounded-2xl border border-amber-300/70 bg-amber-50/75 px-3 py-2 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/25 dark:text-amber-100">
+              <div
+                className={
+                  isAndroid
+                    ? 'flex flex-col gap-1 rounded-xl border border-amber-300/70 bg-amber-50/75 px-2.5 py-1.5 text-[11.5px] text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/25 dark:text-amber-100'
+                    : 'flex flex-col gap-1.5 rounded-2xl border border-amber-300/70 bg-amber-50/75 px-3 py-2 text-xs text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/25 dark:text-amber-100'
+                }
+              >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-1.5">
                     <AlertTriangle className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span className="font-semibold">实战避坑：</span>
+                    <span className={isAndroid ? 'shrink-0 font-semibold' : 'font-semibold'}>
+                      {isAndroid ? '避坑：' : '实战避坑：'}
+                    </span>
                     <span className="truncate">{primaryHint}</span>
                   </div>
                   {extraHints.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setShowAllHints((p) => !p)}
-                      className="shrink-0 cursor-pointer text-[11px] font-semibold text-amber-800 underline-offset-2 hover:underline dark:text-amber-300"
+                      className={`shrink-0 cursor-pointer text-[11px] font-semibold text-amber-800 underline-offset-2 hover:underline dark:text-amber-300 ${
+                        isAndroid ? 'whitespace-nowrap' : ''
+                      }`}
                     >
-                      {showAllHints ? '收起' : `另有 ${extraHints.length} 条`}
+                      {showAllHints ? '收起' : isAndroid ? `+${extraHints.length}条` : `另有 ${extraHints.length} 条`}
                     </button>
                   )}
                 </div>
@@ -772,22 +964,67 @@ export function CounterLabPanel({
           </section>
 
           {/* 下屏：推荐打手 */}
-          <section className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--dex-text)]">
-                  <Swords className="size-4 text-rose-500" />
-                  推荐克制打手
-                </h2>
-                <span className="lg-num rounded-full bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--dex-text-muted)]">
-                  {isNeutralFallback
-                    ? `共 ${sortedRecommendations.length} 只 · 无直接弱点，按稳健等倍推荐`
-                    : `共 ${sortedRecommendations.length} 只${activeWeakType ? ` · 仅看${activeWeakType}系` : ''}${!finalEvoOnly && nonFinalCount > 0 ? ` · 含 ${nonFinalCount} 只未进化` : ''}${!excludeLegendary && legendaryCount > 0 ? ` · 含 ${legendaryCount} 只神兽` : ''}`}
-                </span>
-              </div>
+          <section className={isAndroid ? 'flex flex-col gap-2.5' : 'flex flex-col gap-3'}>
+            <div
+              className={
+                isAndroid
+                  ? 'flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3'
+                  : 'flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-4 py-3'
+              }
+            >
+              {isAndroid ? (
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <h2 className="flex shrink-0 items-center gap-1.5 text-sm font-bold whitespace-nowrap text-[var(--dex-text)]">
+                      <Swords className="size-4 text-rose-500" />
+                      推荐克制打手
+                    </h2>
+                    <span className="lg-num truncate rounded-full bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--dex-text-muted)]">
+                      {`${sortedRecommendations.length} 只${activeWeakType ? ` · ${activeWeakType}系` : ''}`}
+                    </span>
+                  </div>
+
+                  <div className="relative inline-flex shrink-0 items-center">
+                    <select
+                      aria-label="排序方式"
+                      value={sortMode}
+                      onChange={(e) => setSortMode(e.target.value as CounterSortMode)}
+                      className="h-7 cursor-pointer appearance-none rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pl-2.5 pr-6 text-[11px] font-semibold text-[var(--dex-text)] outline-none"
+                    >
+                      {SORT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      aria-hidden
+                      className="pointer-events-none absolute right-2 size-3 text-[var(--dex-text-muted)]"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--dex-text)]">
+                    <Swords className="size-4 text-rose-500" />
+                    推荐克制打手
+                  </h2>
+                  <span className="lg-num rounded-full bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--dex-text-muted)]">
+                    {isNeutralFallback
+                      ? `共 ${sortedRecommendations.length} 只 · 无直接弱点，按稳健等倍推荐`
+                      : `共 ${sortedRecommendations.length} 只${activeWeakType ? ` · 仅看${activeWeakType}系` : ''}${!finalEvoOnly && nonFinalCount > 0 ? ` · 含 ${nonFinalCount} 只未进化` : ''}${!excludeLegendary && legendaryCount > 0 ? ` · 含 ${legendaryCount} 只神兽` : ''}`}
+                  </span>
+                </div>
+              )}
 
               {/* 顶部 3 枚一键胶囊 + 世代下拉 + 4 档排序 + 实招加载状态 */}
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div
+                className={
+                  isAndroid
+                    ? 'android-no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5 [&>*]:shrink-0 [&>button]:whitespace-nowrap'
+                    : 'flex flex-wrap items-center gap-1.5'
+                }
+              >
                 <button
                   type="button"
                   aria-pressed={finalEvoOnly}
@@ -857,24 +1094,26 @@ export function CounterLabPanel({
                   />
                 </div>
 
-                <div className="relative inline-flex items-center">
-                  <select
-                    aria-label="排序方式"
-                    value={sortMode}
-                    onChange={(e) => setSortMode(e.target.value as CounterSortMode)}
-                    className="h-7 cursor-pointer appearance-none rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 pl-3 pr-7 text-xs font-semibold text-[var(--dex-text)] outline-none transition-colors hover:border-sky-400/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
-                  >
-                    {SORT_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown
-                    aria-hidden
-                    className="pointer-events-none absolute right-2 size-3.5 text-[var(--dex-text-muted)]"
-                  />
-                </div>
+                {!isAndroid && (
+                  <div className="relative inline-flex items-center">
+                    <select
+                      aria-label="排序方式"
+                      value={sortMode}
+                      onChange={(e) => setSortMode(e.target.value as CounterSortMode)}
+                      className="h-7 cursor-pointer appearance-none rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 pl-3 pr-7 text-xs font-semibold text-[var(--dex-text)] outline-none transition-colors hover:border-sky-400/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+                    >
+                      {SORT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown
+                      aria-hidden
+                      className="pointer-events-none absolute right-2 size-3.5 text-[var(--dex-text-muted)]"
+                    />
+                  </div>
+                )}
 
                 {!hasRealMoves && (
                   <button
@@ -892,7 +1131,13 @@ export function CounterLabPanel({
 
             {/* 弱点属性快筛条（仅当对手有 2+ 个弱点且非无弱点回退时显示） */}
             {!isNeutralFallback && weakTypeOptions.length >= 2 && (
-              <div className="flex flex-wrap items-center gap-1.5 px-1">
+              <div
+                className={
+                  isAndroid
+                    ? 'android-no-scrollbar flex items-center gap-1.5 overflow-x-auto px-0.5 pb-0.5 [&>*]:shrink-0 [&>*]:whitespace-nowrap'
+                    : 'flex flex-wrap items-center gap-1.5 px-1'
+                }
+              >
                 <span className="mr-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
                   按弱点筛：
                 </span>

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
   Compass,
   Crown,
   Flame,
@@ -43,6 +44,7 @@ import {
   type PokeballMeta,
 } from '@/lib/catchRateEngine'
 import { loadPokedexIndex, loadPokemonDetail } from '@/lib/dataLoader'
+import { isAndroidApp } from '@/lib/platform'
 import {
   buildFormDetailUrl,
   getSpeciesForms,
@@ -358,9 +360,11 @@ function getFormPillLabel(form: PokemonFormProfile, speciesName: string, isDefau
 }
 
 export function CatchCalculatorPage({ items: propItems }: CatchCalculatorPageProps) {
+  const isAndroid = isAndroidApp()
   const { openItem } = useItemDialog()
   const [searchParams, setSearchParams] = useSearchParams()
   const { caught, caughtSet } = useTrainerProgress()
+  const resultsSectionRef = useRef<HTMLDivElement>(null)
 
   // 支持从 App 传入 items 或独立运行按需加载
   const [localItems, setLocalItems] = useState<PokemonIndexItem[]>(propItems ?? [])
@@ -758,6 +762,811 @@ export function CatchCalculatorPage({ items: propItems }: CatchCalculatorPagePro
         : playerLevel > targetLevel
           ? '等级球 ×2'
           : '等级球 ×1'
+
+  const bestRec = simulation.topRecommendations[0] ?? simulation.results[0] ?? null
+  const currentStatusShortLabel =
+    status === 'none'
+      ? '无异常'
+      : status === 'sleep'
+        ? '睡眠'
+        : status === 'freeze'
+          ? '冰冻'
+          : '麻/灼/毒'
+
+  // P03 门控：安卓手机端紧凑单手布局（吸顶捕获率摘要条 + 紧凑操控台），桌面/Web 端零改动
+  if (isAndroid) {
+    return (
+      <div className="flex flex-col gap-2.5">
+        {/* 1. 吸顶实时捕获率摘要条：复用 .dex-android-sticky-bar 紧贴安卓顶栏正下方，调参时实时反馈单球概率、期望投球与最优球种 */}
+        {bestRec && (
+          <div
+            aria-label="当前最优捕获率实时摘要"
+            className="dex-android-sticky-bar -mx-2.5 -mt-2 border-b border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-2 shadow-sm"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <PokeballIcon meta={bestRec.meta} size={32} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openItem(bestRec.meta.nameZh)}
+                      className="truncate text-sm font-extrabold text-[var(--dex-text)] underline decoration-[var(--dex-accent)]/40 decoration-dashed underline-offset-2"
+                    >
+                      {bestRec.meta.nameZh}
+                    </button>
+                    <span
+                      className={`lg-num shrink-0 rounded-full border px-1.5 py-0 text-[10px] font-bold whitespace-nowrap ${
+                        bestRec.isTriggered
+                          ? 'border-emerald-400/70 bg-emerald-50 text-emerald-800 dark:border-emerald-500/45 dark:bg-emerald-950/60 dark:text-emerald-200'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {bestRec.modifierText}
+                    </span>
+                  </div>
+                  <p className="lg-num truncate text-[10.5px] text-[var(--dex-text-muted)]">
+                    {displayName} · {isOneHp ? '1 HP' : `${Math.round(hpPercent)}%HP`} ·{' '}
+                    {currentStatusShortLabel}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="text-right">
+                  <div className="lg-num text-lg font-black leading-none tracking-tight text-[var(--dex-accent-text)]">
+                    {formatChancePercent(bestRec.totalChance)}
+                  </div>
+                  <div className="lg-num mt-0.5 text-[10px] font-semibold whitespace-nowrap text-[var(--dex-text-muted)]">
+                    均 {formatExpectedBalls(bestRec.expectedBalls)} 球 · 90%带{formatBallCount(bestRec.ballsFor90)}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    resultsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  }
+                  className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-[11px] font-bold whitespace-nowrap text-[var(--dex-text)] active:scale-95"
+                >
+                  排行
+                  <ChevronDown className="size-3" />
+                </button>
+              </div>
+            </div>
+
+            {bestRec.totalChance < 0.08 && !(isOneHp && status === 'sleep') && (
+              <div className="mt-1.5 flex items-center justify-between gap-2 rounded-xl border border-amber-300/70 bg-amber-50/80 px-2.5 py-1 text-[10.5px] text-amber-950 dark:border-amber-600/40 dark:bg-amber-950/40 dark:text-amber-100">
+                <span className="truncate">当前成功率偏低，试试刀背打留 1 血+睡眠</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOneHp(true)
+                    setHpPercent(1)
+                    setStatus('sleep')
+                  }}
+                  className="shrink-0 cursor-pointer rounded-full bg-amber-600 px-2.5 py-0.5 text-[10.5px] font-bold whitespace-nowrap text-white"
+                >
+                  一键1HP+睡眠
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 2. 单行横向世代公式切换条 */}
+        <div className="android-no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pt-0.5">
+          {CATCH_GEN_OPTIONS.map((opt) => {
+            const active = genGroup === opt.value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setGenGroup(opt.value)}
+                className={`h-8 shrink-0 cursor-pointer rounded-full border px-3 text-xs font-bold whitespace-nowrap transition-colors ${
+                  active
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                {opt.shortLabel}
+              </button>
+            )
+          })}
+          {activeGenMeta.supportsCritical && (
+            <span className="lg-num ml-auto shrink-0 rounded-full border border-violet-300/70 bg-violet-50 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-violet-800 dark:border-violet-500/40 dark:bg-violet-950/50 dark:text-violet-200">
+              暴击 ×{simulation.dexCritMultiplier.toFixed(1)}
+            </span>
+          )}
+        </div>
+
+        {indexLoading && items.length === 0 ? (
+          <section className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-6 text-center">
+            <Target className="size-7 animate-pulse text-red-500/75" />
+            <p className="text-xs font-semibold text-[var(--dex-text)]">正在载入全图鉴捕获档案…</p>
+          </section>
+        ) : indexError && items.length === 0 ? (
+          <section className="flex min-h-44 flex-col items-center justify-center gap-2.5 rounded-2xl border border-rose-300/70 bg-rose-50/75 p-6 text-center dark:border-rose-500/40 dark:bg-rose-950/35">
+            <p className="text-xs font-bold text-rose-900 dark:text-rose-100">{indexError}</p>
+            <GlassButton size="sm" icon={<RefreshCw />} onClick={() => void loadIndex(true)}>
+              重新加载
+            </GlassButton>
+          </section>
+        ) : (
+          <>
+            {/* 3. 目标宝可梦选择紧凑卡 */}
+            <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+              {/* 搜索 + 热门快选并排 */}
+              <div ref={searchBoxRef} className="relative flex items-center gap-1.5">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onFocus={() => setSearchFocused(true)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value)
+                      setSearchFocused(true)
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        setSearchQuery('')
+                        setSearchFocused(false)
+                      } else if (e.key === 'Enter' && searchMatches.length > 0) {
+                        e.preventDefault()
+                        handlePickSearchEntry(searchMatches[0].entry)
+                      }
+                    }}
+                    placeholder="搜宝可梦 / 编号 / 形态…"
+                    aria-label="搜索目标宝可梦或形态"
+                    className="h-9.5 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-7 pl-9 text-xs outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:border-[var(--dex-accent)]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      aria-label="清空搜索词"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer rounded-full p-0.5 text-[var(--dex-text-muted)]"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <select
+                  aria-label="热门目标快捷选"
+                  value={String(selectedId)}
+                  onChange={(e) => handleSelectQuickPokemon(e.target.value)}
+                  className="h-9.5 max-w-[38%] shrink-0 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                >
+                  {featuredOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+
+                {/* 搜索联想浮层 */}
+                {searchFocused && searchQuery.trim().length > 0 && (
+                  <div className="absolute top-full right-0 left-0 z-30 mt-1.5 overflow-hidden rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] shadow-xl">
+                    {searchMatches.length > 0 ? (
+                      <ul className="dex-scroll max-h-64 divide-y divide-[var(--dex-border)]/70 overflow-y-auto">
+                        {searchMatches.map(({ entry }) => (
+                          <li key={`${entry.id}:${entry.formKey}`}>
+                            <button
+                              type="button"
+                              onClick={() => handlePickSearchEntry(entry)}
+                              className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-xs active:bg-black/5 dark:active:bg-white/5"
+                            >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <MediaImage
+                                  id={entry.mediaId}
+                                  fallbackId={entry.id}
+                                  variant="artwork"
+                                  alt={entry.displayName}
+                                  className="size-8 shrink-0 rounded-lg bg-[var(--dex-panel-subtle)] p-0.5"
+                                  eager
+                                />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1">
+                                    <span className="lg-num font-mono text-[10.5px] text-[var(--dex-text-muted)]">
+                                      {entry.dexNumber}
+                                    </span>
+                                    <span className="truncate font-bold text-[var(--dex-text)]">
+                                      {entry.displayName}
+                                    </span>
+                                  </div>
+                                  <span className="block truncate text-[10px] text-[var(--dex-text-muted)]">
+                                    速度 {entry.baseStats.spe}
+                                  </span>
+                                </div>
+                              </div>
+                              <div className="flex shrink-0 items-center gap-1">
+                                {entry.types.map((t) => (
+                                  <TypeBadge key={t} type={t} size="sm" />
+                                ))}
+                              </div>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <div className="px-4 py-3 text-center text-xs text-[var(--dex-text-muted)]">
+                        未找到匹配宝可梦，换个名字或编号试试。
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* 当前目标立绘与三大核心数值 */}
+              <div
+                className="flex flex-col gap-2 rounded-xl border border-[var(--dex-border)] p-2.5"
+                style={{
+                  backgroundImage: `radial-gradient(circle at 88% 18%, ${accentHex}20 0%, transparent 62%)`,
+                }}
+              >
+                <div className="flex items-center gap-2.5">
+                  <div className="flex size-14 shrink-0 items-center justify-center rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-1">
+                    <MediaImage
+                      id={displayMediaId}
+                      fallbackId={selectedId}
+                      variant="artwork"
+                      alt={displayName}
+                      className="size-full"
+                      eager
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex min-w-0 items-baseline gap-1">
+                        <span className="lg-num font-mono text-[11px] text-[var(--dex-text-muted)]">
+                          {displayDexNumber}
+                        </span>
+                        <h3 className="truncate text-sm font-bold text-[var(--dex-text)]">
+                          {displayName}
+                        </h3>
+                      </div>
+                      <Link
+                        to={detailUrl}
+                        className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap text-sky-700 dark:text-sky-300"
+                      >
+                        图鉴
+                        <ArrowUpRight className="size-2.5" />
+                      </Link>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1">
+                      {targetInfo.types.map((t) => (
+                        <TypeBadge key={t} type={t} size="sm" />
+                      ))}
+                      {targetInfo.isUltraBeast && (
+                        <span className="rounded-full bg-violet-100 px-1.5 py-0 text-[9.5px] font-bold text-violet-900 dark:bg-violet-950/70 dark:text-violet-200">
+                          究极异兽
+                        </span>
+                      )}
+                      {targetInfo.isMoonStoneFamily && (
+                        <span className="rounded-full bg-indigo-100 px-1.5 py-0 text-[9.5px] font-bold text-indigo-900 dark:bg-indigo-950/70 dark:text-indigo-200">
+                          月之石链
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {availableForms.length > 1 && (
+                  <div className="android-no-scrollbar flex items-center gap-1 overflow-x-auto border-t border-[var(--dex-border)]/70 pt-2">
+                    {availableForms.map((form, idx) => {
+                      const active = activeForm?.key === form.key
+                      return (
+                        <button
+                          key={form.key}
+                          type="button"
+                          onClick={() => setSelectedFormKey(idx === 0 ? 'default' : form.key)}
+                          className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ${
+                            active
+                              ? 'border-sky-600 bg-sky-600 text-white'
+                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                          }`}
+                        >
+                          {getFormPillLabel(form, currentDetail?.nameZh ?? '', idx === 0)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-3 gap-1.5">
+                  <div className="rounded-lg border border-[var(--dex-border)]/75 bg-[var(--dex-panel-bg)]/85 px-2 py-1 text-center">
+                    <span className="block text-[9.5px] text-[var(--dex-text-muted)]">捕获率</span>
+                    <span className="lg-num text-xs font-bold text-[var(--dex-text)]">
+                      {targetInfo.catchRate}
+                      <span className="text-[9.5px] font-normal text-[var(--dex-text-muted)]">/255</span>
+                    </span>
+                  </div>
+                  <div className="rounded-lg border border-[var(--dex-border)]/75 bg-[var(--dex-panel-bg)]/85 px-2 py-1 text-center">
+                    <span className="block text-[9.5px] text-[var(--dex-text-muted)]">体重</span>
+                    <span className="lg-num text-xs font-bold text-[var(--dex-text)]">
+                      {targetInfo.weightKg.toFixed(1)}kg
+                    </span>
+                  </div>
+                  <div className="rounded-lg border border-[var(--dex-border)]/75 bg-[var(--dex-panel-bg)]/85 px-2 py-1 text-center">
+                    <span className="block text-[9.5px] text-[var(--dex-text-muted)]">速度</span>
+                    <span className="lg-num text-xs font-bold text-[var(--dex-text)]">
+                      {targetInfo.baseSpeed}
+                      {targetInfo.baseSpeed >= 100 && (
+                        <span className="ml-0.5 text-[9.5px] text-amber-600 dark:text-amber-400">4×</span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* 4. 血量滑块与异常状态紧凑卡 */}
+            <section className="flex flex-col gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+              {/* 血量 */}
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-1.5 text-xs font-bold text-[var(--dex-text)]">
+                    <Heart className="size-3.5 text-rose-500" />
+                    目标剩余 HP
+                  </h2>
+                  <span className="lg-num text-xs font-bold text-[var(--dex-text)]">
+                    {isOneHp
+                      ? `1 / ${simulation.estimatedMaxHp} HP（刀背打）`
+                      : `${simulation.currentHp} / ${simulation.estimatedMaxHp} HP（${Math.round(hpPercent)}%）`}
+                  </span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
+                  <div
+                    className="h-full rounded-full transition-all duration-150"
+                    style={{
+                      width: `${Math.max(isOneHp ? 2 : displayedHpPct, 2)}%`,
+                      backgroundColor: hpBarColor,
+                    }}
+                  />
+                </div>
+
+                <RangeSlider
+                  label="血量百分比"
+                  min={1}
+                  max={100}
+                  step={1}
+                  value={isOneHp ? 1 : hpPercent}
+                  onChange={handleHpSliderChange}
+                  color={hpBarColor}
+                  showValue={false}
+                />
+
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      { key: 'one', label: '1 HP' },
+                      { key: 25, label: '25% 红' },
+                      { key: 50, label: '50% 黄' },
+                      { key: 100, label: '100% 满' },
+                    ] as const
+                  ).map((preset) => {
+                    const active =
+                      preset.key === 'one'
+                        ? isOneHp
+                        : !isOneHp && hpPercent === preset.key
+                    return (
+                      <button
+                        key={String(preset.key)}
+                        type="button"
+                        onClick={() => handleApplyHpPreset(preset.key)}
+                        aria-pressed={active}
+                        className={`h-8 cursor-pointer rounded-xl border px-1 text-xs font-bold whitespace-nowrap transition-colors ${
+                          active
+                            ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              <div className="h-px bg-[var(--dex-border)]/70" />
+
+              {/* 异常状态 2×2 */}
+              <div className="flex flex-col gap-1.5">
+                <h2 className="flex items-center gap-1.5 text-xs font-bold text-[var(--dex-text)]">
+                  <Flame className="size-3.5 text-amber-500" />
+                  异常状态
+                </h2>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {statusButtons.map((btn) => {
+                    const IconComp = btn.icon
+                    const active =
+                      btn.value === 'paralysis'
+                        ? status === 'paralysis' || status === 'burn' || status === 'poison'
+                        : status === btn.value
+                    return (
+                      <button
+                        key={btn.value}
+                        type="button"
+                        onClick={() => setStatus(btn.value)}
+                        aria-pressed={active}
+                        className={`flex min-h-10 cursor-pointer items-center justify-between gap-1.5 rounded-xl border px-2.5 py-1.5 text-left transition-colors ${
+                          active
+                            ? 'border-sky-600 bg-sky-600/12 text-sky-900 dark:border-sky-400 dark:bg-sky-500/20 dark:text-sky-100'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 text-[var(--dex-text)]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-1 text-xs font-bold whitespace-nowrap">
+                          <IconComp className="size-3.5 shrink-0" />
+                          {btn.label}
+                        </span>
+                        <span className="lg-num shrink-0 rounded-full bg-black/[0.06] px-1.5 py-0.5 text-[10.5px] font-bold whitespace-nowrap dark:bg-white/[0.1]">
+                          {btn.bonusText}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* 5. 回合数、等级与环境条件紧凑卡 */}
+            <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+              {/* 战斗回合 */}
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold whitespace-nowrap text-[var(--dex-text)]">
+                  战斗回合
+                </span>
+                <div className="android-no-scrollbar flex items-center gap-1 overflow-x-auto">
+                  {[
+                    { value: 1, label: '1回合' },
+                    { value: 5, label: '5回合' },
+                    { value: 11, label: '11+(封顶)' },
+                  ].map((item) => (
+                    <button
+                      key={item.value}
+                      type="button"
+                      onClick={() => setTurn(item.value)}
+                      className={`shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap ${
+                        turn === item.value
+                          ? 'border-sky-600 bg-sky-600 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="减少回合数"
+                    onClick={() => setTurn((t) => Math.max(1, t - 1))}
+                    className="flex size-7 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]"
+                  >
+                    <Minus className="size-3" />
+                  </button>
+                  <span className="lg-num w-6 text-center text-xs font-bold text-[var(--dex-text)]">
+                    {turn}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="增加回合数"
+                    onClick={() => setTurn((t) => Math.min(99, t + 1))}
+                    className="flex size-7 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]"
+                  >
+                    <Plus className="size-3" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 等级双列 */}
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex items-center justify-between gap-1.5 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 px-2.5 py-1.5">
+                  <span className="text-[11px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]">
+                    目标 Lv
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={targetLevel}
+                    onChange={(e) => {
+                      const n = Number.parseInt(e.target.value, 10)
+                      if (Number.isFinite(n)) setTargetLevel(Math.min(100, Math.max(1, n)))
+                    }}
+                    className="lg-num h-7 w-14 rounded-lg border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-1.5 text-center text-xs font-bold outline-none"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-1.5 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 px-2.5 py-1.5">
+                  <span className="text-[11px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]">
+                    我方 Lv
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={playerLevel}
+                    onChange={(e) => {
+                      const n = Number.parseInt(e.target.value, 10)
+                      if (Number.isFinite(n)) setPlayerLevel(Math.min(100, Math.max(1, n)))
+                    }}
+                    className="lg-num h-7 w-14 rounded-lg border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-1.5 text-center text-xs font-bold outline-none"
+                  />
+                </label>
+              </div>
+
+              {/* 遭遇地形三选一 */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { value: 'land', label: '陆地/草丛' },
+                    { value: 'water', label: '水面/水下' },
+                    { value: 'fishing', label: '钓鱼遭遇' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setWaterMode(opt.value)}
+                    aria-pressed={waterMode === opt.value}
+                    className={`h-8 cursor-pointer rounded-xl border px-1.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                      waterMode === opt.value
+                        ? 'border-sky-600 bg-sky-600 text-white'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* 环境与暴击开关 */}
+              <div className="flex flex-col gap-2 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-2.5">
+                <Switch
+                  checked={isNightOrCave}
+                  onChange={setIsNightOrCave}
+                  label="夜晚 / 洞窟（黑暗球）"
+                />
+                <div className="h-px bg-[var(--dex-border)]/60" />
+                <Switch
+                  checked={isAlreadyCaught}
+                  onChange={(checked) => {
+                    setCaughtOverrideDirty(true)
+                    setIsAlreadyCaught(checked)
+                  }}
+                  label="图鉴已登录（重复球）"
+                />
+                <div className="h-px bg-[var(--dex-border)]/60" />
+                <Switch
+                  checked={!targetInfo.genderless && isOppositeGender}
+                  disabled={Boolean(targetInfo.genderless)}
+                  onChange={setIsOppositeGender}
+                  label={targetInfo.genderless ? '同物种异性（无性别不可用）' : '同物种异性（甜蜜球 8×）'}
+                />
+                {genGroup === 'gen8-9' && (
+                  <>
+                    <div className="h-px bg-[var(--dex-border)]/60" />
+                    <Switch
+                      checked={hasCatchingCharm}
+                      onChange={setHasCatchingCharm}
+                      label="持有捕获护符（暴击 ×2）"
+                    />
+                  </>
+                )}
+              </div>
+
+              {/* 暴击图鉴档位紧凑行 */}
+              {activeGenMeta.supportsCritical && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="shrink-0 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text-muted)]">
+                    图鉴暴击档
+                  </span>
+                  <select
+                    aria-label="已收服图鉴数档位"
+                    value={currentDexTier.id}
+                    onChange={(e) => {
+                      const tier = POKEDEX_TIER_OPTIONS.find((t) => t.id === e.target.value)
+                      if (tier) {
+                        setDexCountManual(true)
+                        setPokedexCaughtCount(tier.representativeCount)
+                      }
+                    }}
+                    className="h-8 min-w-0 flex-1 cursor-pointer rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                  >
+                    {POKEDEX_TIER_OPTIONS.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </section>
+
+            {/* 6. 最佳推荐 Top 3 + 全量 23 种球对比排行 */}
+            <div ref={resultsSectionRef} className="flex flex-col gap-2.5 scroll-mt-32">
+              {targetInfo.isUltraBeast && (
+                <div className="flex items-center gap-2 rounded-2xl border border-violet-400/60 bg-violet-50/90 px-3 py-2 text-[11.5px] text-violet-950 dark:border-violet-500/45 dark:bg-violet-950/45 dark:text-violet-100">
+                  <Sparkles className="size-3.5 shrink-0 text-violet-600 dark:text-violet-300" />
+                  <span>
+                    <strong>究极异兽抗性：</strong>除究极球(×5)与大师球外，其余球倍率降至 ×0.1。
+                  </span>
+                </div>
+              )}
+
+              {hasGhostType && (
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-indigo-300/70 bg-indigo-50/80 px-3 py-2 text-[11.5px] text-indigo-950 dark:border-indigo-500/40 dark:bg-indigo-950/35 dark:text-indigo-100">
+                  <span>
+                    <strong>幽灵系免疫点到为止</strong>，可搭浸水/识破/胆量。
+                  </span>
+                  <Link
+                    to="/moves?tab=combo&preset=catch-ghost"
+                    className="shrink-0 font-bold whitespace-nowrap text-indigo-700 dark:text-indigo-300"
+                  >
+                    工具人 →
+                  </Link>
+                </div>
+              )}
+
+              {/* Top 3 最佳推荐（横向精简卡片列表） */}
+              <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+                <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--dex-text)]">
+                  <Crown className="size-4 text-amber-500" />
+                  Top 3 实战球种推荐
+                </h2>
+                <div className="flex flex-col gap-2">
+                  {simulation.topRecommendations.map((rec, index) => {
+                    const isFirst = index === 0
+                    return (
+                      <article
+                        key={rec.meta.id}
+                        className={`flex items-center justify-between gap-2.5 rounded-xl border p-2.5 ${
+                          isFirst
+                            ? 'border-amber-400/80 bg-amber-50/60 dark:border-amber-500/50 dark:bg-amber-950/30'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55'
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <PokeballIcon meta={rec.meta} size={32} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`rounded-full px-1.5 py-0 text-[9.5px] font-bold whitespace-nowrap ${
+                                  isFirst
+                                    ? 'bg-amber-500 text-white'
+                                    : 'bg-black/10 text-[var(--dex-text-muted)] dark:bg-white/12'
+                                }`}
+                              >
+                                #{index + 1}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => openItem(rec.meta.nameZh)}
+                                className="truncate text-xs font-bold text-[var(--dex-text)]"
+                              >
+                                {rec.meta.nameZh}
+                              </button>
+                              <span className="lg-num shrink-0 text-[10.5px] font-bold text-emerald-700 dark:text-emerald-300">
+                                {rec.modifierText}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 truncate text-[10.5px] text-[var(--dex-text-muted)]">
+                              {rec.recommendReason}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div className="lg-num text-base font-extrabold leading-tight text-[var(--dex-text)]">
+                            {formatChancePercent(rec.totalChance)}
+                          </div>
+                          <div className="lg-num text-[10px] whitespace-nowrap text-[var(--dex-text-muted)]">
+                            90%带{formatBallCount(rec.ballsFor90)} · 均{formatExpectedBalls(rec.expectedBalls)}
+                          </div>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              </section>
+
+              {/* 全量 23 种球横向对比 */}
+              <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-[var(--dex-text)]">
+                    全量精灵球对比（{filteredResults.length}/{simulation.results.length}）
+                  </h2>
+                </div>
+
+                {/* 单行横向分类筛选条 */}
+                <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {(Object.keys(CATEGORY_LABELS) as BallCategoryFilter[]).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat)}
+                      className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
+                        categoryFilter === cat
+                          ? 'border-sky-600 bg-sky-600 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {CATEGORY_LABELS[cat]}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setOnlyBoosted((v) => !v)}
+                    className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap ${
+                      onlyBoosted
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    仅看加成
+                  </button>
+                </div>
+
+                <div className="flex flex-col divide-y divide-[var(--dex-border)]/70">
+                  {filteredResults.map((row) => (
+                    <BallComparisonRow
+                      key={row.meta.id}
+                      row={row}
+                      rank={simulation.results.findIndex((r) => r.meta.id === row.meta.id) + 1}
+                      supportsCritical={activeGenMeta.supportsCritical}
+                      compact
+                    />
+                  ))}
+                  {filteredResults.length === 0 && (
+                    <div className="py-6 text-center text-xs text-[var(--dex-text-muted)]">
+                      当前筛选无符合球种，试试切回「全部球种」。
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* 底部抓宠工具人联动横向卡 */}
+              <section className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3">
+                <h2 className="flex items-center gap-1.5 text-xs font-bold text-[var(--dex-text)]">
+                  <Swords className="size-3.5 text-sky-600 dark:text-sky-400" />
+                  抓宠搭档速配 · 招式工坊
+                </h2>
+                <div className="android-no-scrollbar flex items-stretch gap-2 overflow-x-auto pb-0.5">
+                  {CATCH_WORKSHOP_PRESETS.map((preset) => {
+                    const highlightGhost = preset.id === 'catch-ghost' && hasGhostType
+                    return (
+                      <Link
+                        key={preset.id}
+                        to={preset.to}
+                        className={`flex w-48 shrink-0 flex-col justify-between gap-1 rounded-xl border p-2.5 ${
+                          highlightGhost
+                            ? 'border-indigo-400/80 bg-indigo-50/75 dark:border-indigo-500/55 dark:bg-indigo-950/40'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="truncate text-xs font-bold text-[var(--dex-text)]">
+                            {preset.emoji} {preset.label}
+                          </span>
+                          <ArrowUpRight className="size-3.5 shrink-0 text-[var(--dex-text-muted)]" />
+                        </div>
+                        <p className="line-clamp-2 text-[10.5px] leading-snug text-[var(--dex-text-muted)]">
+                          {preset.desc}
+                        </p>
+                      </Link>
+                    )
+                  })}
+                </div>
+              </section>
+            </div>
+          </>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -1714,16 +2523,91 @@ function BallComparisonRow({
   row,
   rank,
   supportsCritical,
+  compact = false,
 }: {
   row: BallCatchResult
   rank: number
   supportsCritical: boolean
+  compact?: boolean
 }) {
   const { openItem } = useItemDialog()
   const normalPct = Math.min(100, Math.max(0, row.normalChance * 100))
   const totalPct = Math.min(100, Math.max(0, row.totalChance * 100))
   const critGainPct = Math.max(0, totalPct - normalPct)
   const isMaster = row.meta.id === 'master'
+
+  if (compact) {
+    return (
+      <div className="flex flex-col gap-1.5 py-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="lg-num w-4 shrink-0 text-center font-mono text-[10.5px] font-semibold text-[var(--dex-text-muted)]">
+              {rank}
+            </span>
+            <PokeballIcon meta={row.meta} size={28} />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => openItem(row.meta.nameZh)}
+                  className="truncate text-xs font-bold text-[var(--dex-text)]"
+                >
+                  {row.meta.nameZh}
+                </button>
+                <span
+                  className={`lg-num shrink-0 rounded-full border px-1.5 py-0 text-[10px] font-bold whitespace-nowrap ${
+                    isMaster
+                      ? 'border-violet-400/70 bg-violet-50 text-violet-800 dark:border-violet-500/45 dark:bg-violet-950/60 dark:text-violet-200'
+                      : row.isUltraBeastPenalized || row.effectiveMultiplier < 1
+                        ? 'border-rose-300/70 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/50 dark:text-rose-200'
+                        : row.isTriggered
+                          ? 'border-emerald-400/70 bg-emerald-50 text-emerald-800 dark:border-emerald-500/45 dark:bg-emerald-950/60 dark:text-emerald-200'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  {row.modifierText}
+                </span>
+              </div>
+              <p className="truncate text-[10.5px] text-[var(--dex-text-muted)]">
+                {row.conditionNote}
+              </p>
+            </div>
+          </div>
+
+          <div className="shrink-0 text-right">
+            <div className="lg-num text-sm font-extrabold leading-tight text-[var(--dex-text)]">
+              {formatChancePercent(row.totalChance)}
+            </div>
+            <div className="lg-num text-[10px] whitespace-nowrap text-[var(--dex-text-muted)]">
+              90%带{formatBallCount(row.ballsFor90)} · 均{formatExpectedBalls(row.expectedBalls)}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-black/8 dark:bg-white/10">
+          <div
+            className="h-full transition-[width] duration-300"
+            style={{
+              width: `${normalPct}%`,
+              backgroundColor: isMaster
+                ? '#7c3aed'
+                : row.isGuaranteed
+                  ? '#10b981'
+                  : row.isTriggered
+                    ? '#0284c7'
+                    : '#64748b',
+            }}
+          />
+          {supportsCritical && critGainPct > 0 && (
+            <div
+              className="h-full bg-violet-500 transition-[width] duration-300"
+              style={{ width: `${critGainPct}%` }}
+            />
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="grid grid-cols-1 items-center gap-2.5 py-3 lg:grid-cols-[minmax(170px,1.2fr)_88px_minmax(190px,1.5fr)_196px] lg:gap-3">

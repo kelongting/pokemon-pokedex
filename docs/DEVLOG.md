@@ -10,6 +10,17 @@
 
 ## 2026 Q4
 
+### 2026-12-28 — `[优化]` 全站 14 页安卓专属首屏紧凑化重设计、底部筛选抽屉与 P03 零污染验证
+
+- **改动内容**：
+  - **通用底部筛选抽屉与紧凑外壳底座（`[新增]` / `[优化]`）**：新增 `src/components/AndroidFilterSheet.tsx`（Portal 渲染、`max-h-[84dvh]`、背景滚动引用计数锁定、避让安全区与软键盘底部固定操作栏 ≥ 48dp、统一接入 `useBackHandler` priority 10 硬件返回键关闭），在 `src/index.css` 的 `:root[data-android-app='true']` 内新增 `--dex-android-header-h`、`.dex-android-sticky-bar` 与 `.android-no-scrollbar`，并仅在 `PokedexFrame.tsx` 的 `isAndroid` 分支将顶栏收紧至 `h-12`、主内容区外边距收紧至 `px-2.5 pt-2 pb-2`。
+  - **高频主屏与详情页首屏直达改造（`[优化]`）**：重构全国图鉴首页（`HomePage.tsx`：极简单行状态微条 + 吸顶单行搜索/筛选角标/列数切换 + 横滑已选胶囊 + 筛选与跳页底部抽屉，首屏直接呈现前排双列宝可梦卡且消除筛选按钮折行）、收集中心（`CollectionHubPage.tsx`：隐藏重复返回头、三段切换条 + 默认单行折叠游玩版本 + 双进度微条与地区图鉴/活体盒位抽屉）、宝可梦详情页（`PokemonDetailPage.tsx` + `HeroViewport.tsx`：隐藏重复返回按钮、单行合并 `< #XXXX >` 与 4 枚快捷操作钮、收紧立绘舞台并将 7 个详情标签改为单行横向自动居中胶囊条）及工具/设置页（`AndroidToolsPage.tsx`、`AndroidSettingsPage.tsx`）。
+  - **5 大百科与对比页紧凑改造（`[优化]`）**：重构招式工坊（`MovesWorkshopPage.tsx`、`MoveCatalogView.tsx`、`MoveComboFinder.tsx`）、特性百科（`AbilitiesPage.tsx`）、道具与招式机总库（`ItemsPage.tsx`、`ItemListPreview.tsx`）、特殊进化总览（`EvolutionsPage.tsx`）与多维对比（`ComparePage.tsx`），全面隐藏重复返回大头，将多维筛选与排序收进 `AndroidFilterSheet`、统一对齐 `.dex-android-sticky-bar` 吸顶条与手机卡片/横向双槽选宠舞台，确保首屏直出内容项。
+  - **4 大功能工坊单手交互升级（`[优化]`）**：重构对战工坊（`BattleWorkshopPage.tsx` + `BossGuidePanel.tsx` / `CounterLabPanel.tsx` / `CoverageCheckPanel.tsx` / `TeamBuilderPanel.tsx`：横向自动居中子 Tab、头目筛选抽屉、6×3 紧凑属性矩阵与两行不折行配队条）、孵蛋与养成工坊（`BreedingWorkshopPage.tsx`：横滑子 Tab、刷 EV 抽屉与前置计算结论）、捕获率计算器（`CatchCalculatorPage.tsx`：新增吸顶实时捕获率摘要条，调参即看单球概率/期望投球与最优球）与趣味猜谜（`QuizPage.tsx`：2×2 精简模式网格、世代范围抽屉且与连胜保护确认条及硬件返回键自动协同、单屏 2×2 四选一答题布局）。
+  - **P03 零污染审计与终版 Debug APK 归档**：逐文件审阅全部 25 个改动文件 diff 与 Rules of Hooks 检查，确认全部重构 100% 严格门控在 `isAndroidApp()` 或 `:root[data-android-app='true']` 内，Web 与 Electron 桌面端（含窄窗）零改动；全站 13 处 `AndroidFilterSheet` 均已接入硬件返回键关闭；通过 `npm run typecheck`、57 组 193 条前端单测、`npm run build`、14/14 安卓 Kotlin 单测及全新 `npm run android:debug` 重编归档（`19.02 MiB` / `19,946,278 B`，`.DS_Store = 0`、`.zip = 0`、`1,045` 份 JSON 全量 DEFLATE 压缩）。
+- **原因 / 复盘**：
+  - 原先多页在手机窄屏下直接复用桌面端大头介绍卡与平铺多行筛选区，导致进入图鉴/收集/详情/工坊后需滑动一至两屏才看到正文且出现多行按钮折行；本次以 `isAndroidApp()` 双层隔离、全站统一底部筛选抽屉与吸顶摘要控制条一次性收敛 14 个核心页面，兼顾手机首屏效率与桌面/Web 零回归。
+
 ### 2026-12-28 — `[修复]` 修复安卓真机叫声音频焦点自抢断音，并将默认应用图标与启动画面替换为精灵球
 
 - **改动内容**：

@@ -11,6 +11,7 @@ import {
   loadMovesList,
   loadMovesMap,
 } from '@/lib/dataLoader'
+import { isAndroidApp } from '@/lib/platform'
 import {
   buildDraftSignature,
   buildWorkshopSearchParams,
@@ -218,48 +219,113 @@ export function MovesWorkshopPage({ items }: MovesWorkshopPageProps) {
     [],
   )
 
-  return (
-    <div className="flex flex-col gap-4">
-      {/* 顶部紧凑标题与双 Tab 切换栏 */}
-      <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md">
-        <div className="flex items-center gap-3">
-          <GlassButton asChild size="lg" icon={<ArrowLeft />} iconPosition="start">
-            <Link to="/">返回图鉴</Link>
-          </GlassButton>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-lg font-bold tracking-tight sm:text-xl">招式工坊</h1>
-              {movesList.length > 0 && (
-                <span className="lg-num rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
-                  全世代 {movesList.length} 招（独立招式）
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-[var(--dex-text-muted)]">
-              按独立招式检索全世代 {movesList.length > 0 ? movesList.length : 935} 招（属性、威力、机制与习得），或按多招式组合反查宝可梦与遗传亲本
-            </p>
-          </div>
-        </div>
+  const isAndroid = isAndroidApp()
+  const comboSelectedMoveCount = useMemo(
+    () => draft.slots.reduce((acc, s) => acc + s.moveNames.length, 0),
+    [draft.slots],
+  )
 
-        <GlassTabs<MoveWorkshopTab>
+  return (
+    <div className={isAndroid ? 'flex flex-col gap-2.5' : 'flex flex-col gap-4'}>
+      {/* 顶部标题与双 Tab 切换栏（P03 门控：安卓端隐藏重复大头，直接展示紧凑双段切换） */}
+      {isAndroid ? (
+        <div
+          role="tablist"
           aria-label="招式工坊视图切换"
-          value={tab}
-          onValueChange={setTab}
-          size="lg"
-          options={[
-            {
-              value: 'catalog',
-              label: '全量招式百科',
-              icon: <BookOpen />,
-            },
-            {
-              value: 'combo',
-              label: '多招式反查',
-              icon: <Sparkles />,
-            },
-          ]}
-        />
-      </header>
+          className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'catalog'}
+            onClick={() => setTab('catalog')}
+            className={`inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold whitespace-nowrap transition-colors ${
+              tab === 'catalog'
+                ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                : 'text-[var(--dex-text-muted)] active:bg-black/5 dark:active:bg-white/10'
+            }`}
+          >
+            <BookOpen className="size-3.5 shrink-0" />
+            <span>招式百科</span>
+            {movesList.length > 0 && (
+              <span
+                className={`lg-num rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                  tab === 'catalog'
+                    ? 'bg-white/20 text-current'
+                    : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                }`}
+              >
+                {movesList.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'combo'}
+            onClick={() => setTab('combo')}
+            className={`inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-bold whitespace-nowrap transition-colors ${
+              tab === 'combo'
+                ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                : 'text-[var(--dex-text-muted)] active:bg-black/5 dark:active:bg-white/10'
+            }`}
+          >
+            <Sparkles className="size-3.5 shrink-0" />
+            <span>组合反查</span>
+            {comboSelectedMoveCount > 0 && (
+              <span
+                className={`lg-num rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                  tab === 'combo'
+                    ? 'bg-white/20 text-current'
+                    : 'bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                }`}
+              >
+                {comboSelectedMoveCount}
+              </span>
+            )}
+          </button>
+        </div>
+      ) : (
+        <header className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4 backdrop-blur-md">
+          <div className="flex items-center gap-3">
+            <GlassButton asChild size="lg" icon={<ArrowLeft />} iconPosition="start">
+              <Link to="/">返回图鉴</Link>
+            </GlassButton>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-bold tracking-tight sm:text-xl">招式工坊</h1>
+                {movesList.length > 0 && (
+                  <span className="lg-num rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+                    全世代 {movesList.length} 招（独立招式）
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-[var(--dex-text-muted)]">
+                按独立招式检索全世代 {movesList.length > 0 ? movesList.length : 935} 招（属性、威力、机制与习得），或按多招式组合反查宝可梦与遗传亲本
+              </p>
+            </div>
+          </div>
+
+          <GlassTabs<MoveWorkshopTab>
+            aria-label="招式工坊视图切换"
+            value={tab}
+            onValueChange={setTab}
+            size="lg"
+            options={[
+              {
+                value: 'catalog',
+                label: '全量招式百科',
+                icon: <BookOpen />,
+              },
+              {
+                value: 'combo',
+                label: '多招式反查',
+                icon: <Sparkles />,
+              },
+            ]}
+          />
+        </header>
+      )}
 
       {/* 主体内容 */}
       {loading ? (

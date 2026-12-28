@@ -3,12 +3,16 @@ import { Link } from 'react-router-dom'
 import {
   ArrowDownWideNarrow,
   ArrowUpNarrowWide,
+  ChevronRight,
   Disc3,
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
+  Sparkles,
   X,
 } from 'lucide-react'
+import { AndroidFilterSheet } from '@/components/AndroidFilterSheet'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { TypeBadge } from '@/components/TypeBadge'
@@ -19,6 +23,7 @@ import {
   loadTmCatalogDataset,
 } from '@/lib/itemsLoader'
 import { dispatchOpenMoveDialog } from '@/lib/moveWorkshopState'
+import { isAndroidApp } from '@/lib/platform'
 import { ALL_TYPES, GENERATIONS, getCategoryStyle } from '@/lib/typeColors'
 import type { MoveEntryDict } from '@/types/pokemon'
 
@@ -119,6 +124,8 @@ export function MoveCatalogView({
   const [sortBy, setSortBy] = useState<CatalogSortKey>('id')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc')
   const [visibleCount, setVisibleCount] = useState(BATCH_SIZE)
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const isAndroid = isAndroidApp()
 
   const [tmMoveIdSet, setTmMoveIdSet] = useState<ReadonlySet<number>>(() => {
     const cached = getCachedTmCatalogDataset()
@@ -265,6 +272,627 @@ export function MoveCatalogView({
     setSortBy('id')
     setSortDir('asc')
     setVisibleCount(BATCH_SIZE)
+  }
+
+  const handleResetSheetFilters = () => {
+    setTypeFilter('all')
+    setCategoryFilter('all')
+    setGenFilter('all')
+    setTagFilter(null)
+    setTmOnly(false)
+    setSortBy('id')
+    setSortDir('asc')
+    setVisibleCount(BATCH_SIZE)
+  }
+
+  const currentSortLabel =
+    SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? '按编号'
+
+  const androidActiveChips = useMemo(() => {
+    if (!isAndroid) return [] as Array<{ key: string; label: string; onClear: () => void }>
+    const chips: Array<{ key: string; label: string; onClear: () => void }> = []
+    if (typeFilter !== 'all') {
+      chips.push({
+        key: 'type',
+        label: `属性：${typeFilter}`,
+        onClear: () => {
+          setTypeFilter('all')
+          setVisibleCount(BATCH_SIZE)
+        },
+      })
+    }
+    if (categoryFilter !== 'all') {
+      chips.push({
+        key: 'category',
+        label: `分类：${categoryFilter}`,
+        onClear: () => {
+          setCategoryFilter('all')
+          setVisibleCount(BATCH_SIZE)
+        },
+      })
+    }
+    if (genFilter !== 'all') {
+      chips.push({
+        key: 'gen',
+        label: `第 ${genFilter} 代`,
+        onClear: () => {
+          setGenFilter('all')
+          setVisibleCount(BATCH_SIZE)
+        },
+      })
+    }
+    if (tagFilter) {
+      chips.push({
+        key: 'tag',
+        label: `机制：${tagFilter}`,
+        onClear: () => {
+          setTagFilter(null)
+          setVisibleCount(BATCH_SIZE)
+        },
+      })
+    }
+    if (tmOnly) {
+      chips.push({
+        key: 'tm',
+        label: '仅招式机',
+        onClear: () => {
+          setTmOnly(false)
+          setVisibleCount(BATCH_SIZE)
+        },
+      })
+    }
+    if (sortBy !== 'id' || sortDir !== 'asc') {
+      chips.push({
+        key: 'sort',
+        label: `${currentSortLabel} ${sortDir === 'asc' ? '↑' : '↓'}`,
+        onClear: () => {
+          setSortBy('id')
+          setSortDir('asc')
+          setVisibleCount(BATCH_SIZE)
+        },
+      })
+    }
+    return chips
+  }, [isAndroid, typeFilter, categoryFilter, genFilter, tagFilter, tmOnly, sortBy, sortDir, currentSortLabel])
+
+  if (isAndroid) {
+    const activeFilterCount = androidActiveChips.length
+    return (
+      <div className="flex flex-col gap-2.5">
+        {/* 安卓吸顶单行：搜索招式 + 筛选角标按钮 + 已选横滑胶囊 */}
+        <section
+          aria-label="招式百科筛选条件"
+          className="dex-android-sticky-bar -mx-2.5 border-b border-[var(--dex-border)]/70 bg-[var(--dex-screen-bg)]/95 px-2.5 py-2"
+        >
+          <div className="flex items-center gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setVisibleCount(BATCH_SIZE)
+                }}
+                placeholder="搜招式 / 旧译 / 英文 / 编号"
+                aria-label="搜索招式百科"
+                className="h-10 w-full rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-8 pl-9 text-sm text-[var(--dex-text)] outline-none placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] dark:placeholder:text-slate-400"
+              />
+              {query && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setQuery('')
+                    setVisibleCount(BATCH_SIZE)
+                  }}
+                  aria-label="清空搜索"
+                  className="absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] active:bg-black/10 dark:active:bg-white/10"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setFilterSheetOpen(true)}
+              aria-label={activeFilterCount > 0 ? `打开招式筛选（已选 ${activeFilterCount} 项）` : '打开招式筛选'}
+              className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[0.98] ${
+                activeFilterCount > 0
+                  ? 'border-[var(--dex-accent)] bg-[var(--dex-accent-soft)] text-[var(--dex-accent-text)]'
+                  : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+              }`}
+            >
+              <SlidersHorizontal className="size-3.5 shrink-0" />
+              <span>筛选</span>
+              {activeFilterCount > 0 && (
+                <span className="lg-num inline-flex min-w-4.5 items-center justify-center rounded-full bg-[var(--dex-accent)] px-1 text-[10px] font-bold text-[var(--dex-accent-contrast)]">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {activeFilterCount > 0 && (
+            <div className="android-no-scrollbar mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+              {androidActiveChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={chip.onClear}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-accent-border)] bg-[var(--dex-accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--dex-accent-text)] whitespace-nowrap active:scale-95"
+                >
+                  <span>{chip.label}</span>
+                  <X className="size-3 shrink-0 opacity-75" />
+                </button>
+              ))}
+              {activeFilterCount > 1 && (
+                <button
+                  type="button"
+                  onClick={handleResetSheetFilters}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--dex-text-muted)] whitespace-nowrap active:scale-95"
+                >
+                  <RotateCcw className="size-3" />
+                  <span>清空</span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* 极简结果计数微行 */}
+        <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-[var(--dex-text-muted)]">
+          <span className="lg-num truncate">
+            共 <strong className="text-[var(--dex-text)]">{filtered.length}</strong> /{' '}
+            {movesList.length} 招
+            {shownRows.length < filtered.length ? ` · 已显 ${shownRows.length}` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => setFilterSheetOpen(true)}
+            className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)] whitespace-nowrap active:bg-black/5 dark:active:bg-white/10"
+          >
+            {sortDir === 'asc' ? (
+              <ArrowUpNarrowWide className="size-3" />
+            ) : (
+              <ArrowDownWideNarrow className="size-3" />
+            )}
+            <span>{currentSortLabel}</span>
+          </button>
+        </div>
+
+        {/* 手机紧凑招式卡片列表（零横向拖表） */}
+        <section aria-label="全量招式列表" className="flex flex-col gap-2">
+          {filtered.length === 0 ? (
+            <div className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-4 py-10 text-center text-sm text-[var(--dex-text-muted)]">
+              {tmOnly && tmLoading ? (
+                <>
+                  <Disc3 className="size-6 animate-spin text-sky-500/80" />
+                  <p className="font-semibold text-[var(--dex-text)]">正在加载历代招式机索引…</p>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold text-[var(--dex-text)]">未找到符合条件的招式</p>
+                  <p className="text-xs">尝试放宽属性、机制标签或搜索关键词。</p>
+                  <button
+                    type="button"
+                    onClick={handleReset}
+                    className="mt-1 inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-4 py-1.5 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap"
+                  >
+                    <RotateCcw className="size-3.5" />
+                    清空全部筛选
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <>
+              {shownRows.map(({ move, matchedAlias }) => {
+                const catClass = getCategoryStyle(move.category)
+                const specialBadge = move.isGmaxMove
+                  ? '超极巨'
+                  : move.isMaxMove
+                    ? '极巨'
+                    : move.isZMove
+                      ? 'Z招式'
+                      : null
+                const hasTm = tmMoveIdSet.has(move.id)
+                return (
+                  <article
+                    key={move.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => dispatchOpenMoveDialog({ name: move.nameZh, id: move.id })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault()
+                        dispatchOpenMoveDialog({ name: move.nameZh, id: move.id })
+                      }
+                    }}
+                    className="flex cursor-pointer flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3 text-left transition active:scale-[0.99]"
+                  >
+                    {/* 第 1 行：招式名 + 编号/微标 + 右侧反查按钮 */}
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-[15px] font-bold leading-snug text-[var(--dex-text)]">
+                            {move.nameZh}
+                          </span>
+                          <span className="lg-num font-mono text-[11px] text-[var(--dex-text-muted)]">
+                            #{String(move.id).padStart(3, '0')}
+                          </span>
+                          {specialBadge && (
+                            <span className="rounded-md bg-violet-100 px-1.5 py-0.5 text-[10px] font-semibold text-violet-800 whitespace-nowrap dark:bg-violet-500/20 dark:text-violet-200">
+                              {specialBadge}
+                            </span>
+                          )}
+                          {hasTm && (
+                            <span className="rounded-md border border-slate-300/80 bg-slate-100/90 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 whitespace-nowrap dark:border-slate-500/35 dark:bg-slate-500/15 dark:text-slate-300">
+                              招式机
+                            </span>
+                          )}
+                          {matchedAlias && (
+                            <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 whitespace-nowrap dark:bg-amber-500/20 dark:text-amber-200">
+                              别名：{matchedAlias}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          onAddMoveToCombo(move.nameZh)
+                        }}
+                        className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-full border border-sky-300/80 bg-sky-50 px-2.5 text-[11px] font-semibold text-sky-800 whitespace-nowrap active:scale-95 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200"
+                      >
+                        <Plus className="size-3" />
+                        <span>反查</span>
+                      </button>
+                    </div>
+
+                    {/* 第 2 行：属性 + 分类 + 威力/命中/PP/优先度 */}
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+                      <div className="flex items-center gap-1.5">
+                        <TypeBadge type={move.type} size="sm" />
+                        <span
+                          className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[10.5px] font-medium leading-4 whitespace-nowrap ${catClass}`}
+                        >
+                          {move.category}
+                        </span>
+                        <span className="lg-num text-[10.5px] text-[var(--dex-text-muted)] whitespace-nowrap">
+                          G{move.generation}
+                        </span>
+                      </div>
+
+                      <div className="lg-num flex items-center gap-2.5 text-[11px] text-[var(--dex-text-muted)] whitespace-nowrap">
+                        <span>
+                          威 <strong className="text-[var(--dex-text)]">{formatMetric(move.power)}</strong>
+                        </span>
+                        <span>
+                          命 <strong className="text-[var(--dex-text)]">{formatMetric(move.accuracy)}</strong>
+                        </span>
+                        <span>
+                          PP <strong className="text-[var(--dex-text)]">{formatMetric(move.pp)}</strong>
+                        </span>
+                        {move.priority !== 0 && (
+                          <span
+                            className={`font-bold ${
+                              move.priority > 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-amber-600 dark:text-amber-400'
+                            }`}
+                          >
+                            {move.priority > 0 ? `+${move.priority}` : move.priority}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* 第 3 行：简介 + 精简机制标签 */}
+                    {(move.shortDesc || (move.tags && move.tags.length > 0)) && (
+                      <div className="flex flex-col gap-1">
+                        {move.shortDesc && (
+                          <p className="line-clamp-2 text-xs leading-relaxed text-[var(--dex-text-muted)]">
+                            {move.shortDesc}
+                          </p>
+                        )}
+                        {move.tags && move.tags.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {move.tags.slice(0, 4).map((tag) => (
+                              <span
+                                key={tag}
+                                className="rounded-md bg-black/[0.045] px-1.5 py-0.5 text-[10px] text-[var(--dex-text-muted)] whitespace-nowrap dark:bg-white/[0.07]"
+                              >
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                )
+              })}
+
+              {remaining > 0 && (
+                <div className="mt-1 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleCount((prev) => prev + BATCH_SIZE)}
+                    className="min-h-11 w-full cursor-pointer rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-5 py-2 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap active:scale-[0.99]"
+                  >
+                    <span className="lg-num">加载更多（剩余 {remaining} 条）</span>
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* 安卓底部筛选抽屉 */}
+        <AndroidFilterSheet
+          open={filterSheetOpen}
+          onClose={() => setFilterSheetOpen(false)}
+          title="筛选招式"
+          subtitle="按属性、分类、初登场世代、机制与排序精细查找"
+          activeCount={activeFilterCount}
+          resultCount={filtered.length}
+          resultUnit="个招式"
+          onReset={handleResetSheetFilters}
+        >
+          <div className="flex flex-col gap-4">
+            {/* 1. 排序方式与升降序 */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">排序方式</span>
+                <button
+                  type="button"
+                  onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap"
+                >
+                  {sortDir === 'asc' ? (
+                    <ArrowUpNarrowWide className="size-3.5" />
+                  ) : (
+                    <ArrowDownWideNarrow className="size-3.5" />
+                  )}
+                  <span>{sortDir === 'asc' ? '升序' : '降序'}</span>
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {SORT_OPTIONS.map((opt) => {
+                  const active = sortBy === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => handleSortChange(opt.value as CatalogSortKey)}
+                      className={`h-9 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                        active
+                          ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 2. 仅看有招式机 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">快捷限定</span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={tmOnly}
+                  onClick={() => {
+                    setTmOnly((prev) => !prev)
+                    setVisibleCount(BATCH_SIZE)
+                  }}
+                  className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition ${
+                    tmOnly
+                      ? 'border-sky-500 bg-sky-500 text-white'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  <Disc3 className="size-3.5" />
+                  <span>仅看有招式机</span>
+                  {tmMoveIdSet.size > 0 && (
+                    <span className="lg-num opacity-80">({tmMoveIdSet.size})</span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* 3. 分类 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">招式分类</span>
+              <div className="flex flex-wrap gap-1.5">
+                {CATEGORY_OPTIONS.map((opt) => {
+                  const active = categoryFilter === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setCategoryFilter(active && opt.value !== 'all' ? 'all' : opt.value)
+                        setVisibleCount(BATCH_SIZE)
+                      }}
+                      className={`h-9 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                        active
+                          ? 'border-sky-500 bg-sky-500 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 4. 属性 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">招式属性</span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTypeFilter('all')
+                    setVisibleCount(BATCH_SIZE)
+                  }}
+                  className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                    typeFilter === 'all'
+                      ? 'border-sky-500 bg-sky-500 text-white'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  全部属性
+                </button>
+                {ALL_TYPES.map((t) => {
+                  const active = typeFilter === t
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setTypeFilter(active ? 'all' : t)
+                        setVisibleCount(BATCH_SIZE)
+                      }}
+                      className={`h-8 cursor-pointer rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap transition ${
+                        active
+                          ? 'border-sky-500 bg-sky-500 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 5. 初登场世代 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">初登场世代</span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setGenFilter('all')
+                    setVisibleCount(BATCH_SIZE)
+                  }}
+                  className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                    genFilter === 'all'
+                      ? 'border-sky-500 bg-sky-500 text-white'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  全部世代
+                </button>
+                {GENERATIONS.map((g) => {
+                  const val = String(g.gen)
+                  const active = genFilter === val
+                  return (
+                    <button
+                      key={g.gen}
+                      type="button"
+                      onClick={() => {
+                        setGenFilter(active ? 'all' : val)
+                        setVisibleCount(BATCH_SIZE)
+                      }}
+                      className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                        active
+                          ? 'border-sky-500 bg-sky-500 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      第 {g.gen} 代
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 6. 机制标签 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">机制标签</span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTagFilter(null)
+                    setVisibleCount(BATCH_SIZE)
+                  }}
+                  className={`h-8 cursor-pointer rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition ${
+                    tagFilter === null
+                      ? 'border-sky-500 bg-sky-500 text-white'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  全部
+                </button>
+                {FEATURED_TAGS.map((tag) => {
+                  const active = tagFilter === tag
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        setTagFilter(active ? null : tag)
+                        setVisibleCount(BATCH_SIZE)
+                      }}
+                      className={`h-8 cursor-pointer rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition ${
+                        active
+                          ? 'border-sky-500 bg-sky-500 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {tag}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 7. 快捷入口（招式机总库与组合反查） */}
+            <div className="flex flex-col gap-2 border-t border-[var(--dex-border)]/70 pt-3">
+              <span className="text-xs font-bold text-[var(--dex-text)]">相关入口</span>
+              <div className="grid grid-cols-2 gap-2">
+                <Link
+                  to="/items?tab=tm"
+                  onClick={() => setFilterSheetOpen(false)}
+                  className="inline-flex min-h-10 items-center justify-between gap-1.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Disc3 className="size-3.5 text-sky-600 dark:text-sky-400" />
+                    招式机总库
+                  </span>
+                  <ChevronRight className="size-3.5 opacity-60" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterSheetOpen(false)
+                    onSwitchToCombo()
+                  }}
+                  className="inline-flex min-h-10 cursor-pointer items-center justify-between gap-1.5 rounded-2xl border border-sky-300/80 bg-sky-50 px-3 text-xs font-semibold text-sky-800 whitespace-nowrap dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Sparkles className="size-3.5" />
+                    多招式反查
+                  </span>
+                  <ChevronRight className="size-3.5 opacity-60" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </AndroidFilterSheet>
+      </div>
+    )
   }
 
   return (

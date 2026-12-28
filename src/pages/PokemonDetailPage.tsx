@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ArrowLeft,
@@ -70,6 +70,21 @@ const VALID_TABS: readonly DetailTabKey[] = [
   'moves',
   'gallery',
   'lore',
+]
+
+const ANDROID_DETAIL_TABS: ReadonlyArray<{
+  key: DetailTabKey
+  label: string
+  fullLabel: string
+  icon: typeof Info
+}> = [
+  { key: 'profile', label: '档案', fullLabel: '基础档案', icon: Info },
+  { key: 'distribution', label: '分布', fullLabel: '地区分布', icon: MapPin },
+  { key: 'evolution', label: '进化', fullLabel: '进化形态', icon: GitBranch },
+  { key: 'battle', label: '对战', fullLabel: '对战能力', icon: Swords },
+  { key: 'moves', label: '招式', fullLabel: '招式全表', icon: Zap },
+  { key: 'gallery', label: '画廊', fullLabel: '形象画廊', icon: Images },
+  { key: 'lore', label: '趣闻', fullLabel: '衍生趣闻', icon: Sparkles },
 ]
 
 function parseValidDexId(raw: string | undefined): number | null {
@@ -205,6 +220,16 @@ export default function PokemonDetailPage() {
 
   const activeTab = resolveTabParam(searchParams.get('tab'))
   const formParam = searchParams.get('form')
+  const androidTabRefs = useRef<Partial<Record<DetailTabKey, HTMLButtonElement | null>>>({})
+
+  // 安卓端切换 7 个横向详情标签时，平滑居中滚入可视区域
+  useEffect(() => {
+    if (!isAndroidApp()) return
+    const btn = androidTabRefs.current[activeTab]
+    if (btn && typeof btn.scrollIntoView === 'function') {
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    }
+  }, [activeTab])
 
   const forms = useMemo(() => resolveForms(detail), [detail])
   const activeForm = useMemo<PokemonFormProfile | null>(() => {
@@ -425,12 +450,155 @@ export default function PokemonDetailPage() {
   const androidGroupItemTouchClass = isAndroid ? 'min-h-12 min-w-12' : ''
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* 顶部动作栏：独立按钮间距 gap-2（>= 8px），同行统一 size="md" (40px)；安卓端确保主要交互热区 >= 48dp */}
-      <nav
-        aria-label="详情页快捷操作"
-        className="flex flex-wrap items-center justify-between gap-2.5"
-      >
+    <div className={`flex flex-col ${isAndroid ? 'gap-2.5' : 'gap-4'}`}>
+      {isAndroid ? (
+        /* 安卓专属顶部动作栏：彻底隐藏重复「← 返回大厅」，将 < #XXXX > 与 遇见/收服/收藏/对比 压缩为同一单行 */
+        <nav aria-label="详情页快捷操作" className="flex flex-col gap-1.5">
+          {resumeDialog && (
+            <button
+              type="button"
+              onClick={() => {
+                if (resumeDialog.kind === 'move') {
+                  openMoveFromBridge(resumeDialog.name, {
+                    gen: resumeDialog.gen,
+                    method: resumeDialog.method,
+                    sort: resumeDialog.sort,
+                    filter: resumeDialog.filter,
+                    clearHistory: true,
+                  })
+                } else {
+                  openAbilityFromBridge(resumeDialog.name, { clearHistory: true })
+                }
+              }}
+              className="inline-flex h-9 w-fit max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-sky-400/70 bg-sky-50/90 px-3 text-xs font-semibold text-sky-900 dark:border-sky-500/45 dark:bg-sky-950/60 dark:text-sky-100"
+            >
+              <RotateCcw className="size-3.5 shrink-0" />
+              <span className="truncate">
+                回到{resumeDialog.kind === 'move' ? '招式' : '特性'}：{resumeDialog.name}
+              </span>
+            </button>
+          )}
+
+          <div className="flex flex-nowrap items-center justify-between gap-2">
+            {/* 左侧：< #XXXX > 上下一只切换 */}
+            <div
+              role="group"
+              aria-label="连续翻页"
+              className="inline-flex shrink-0 items-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-0.5"
+            >
+              <button
+                type="button"
+                disabled={prevId === null}
+                aria-label={
+                  prevId !== null
+                    ? `上一只：#${padPokemonId(prevId)} ${neighborMap.get(prevId) ?? ''}`
+                    : '已是第一只宝可梦'
+                }
+                onClick={() => {
+                  if (prevId !== null) {
+                    navigate(`/pokemon/${padPokemonId(prevId)}${neighborTabQuery}`, {
+                      state: preservedState,
+                    })
+                  }
+                }}
+                className="inline-flex h-11 w-10 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text)] transition active:scale-95 active:bg-black/5 disabled:opacity-35 dark:active:bg-white/10"
+              >
+                <ChevronLeft className="size-4.5" />
+              </button>
+              <span className="lg-num px-1.5 text-xs font-extrabold tracking-wide whitespace-nowrap text-[var(--dex-text)]">
+                #{padPokemonId(dexId)}
+              </span>
+              <button
+                type="button"
+                disabled={nextId === null}
+                aria-label={
+                  nextId !== null
+                    ? `下一只：#${padPokemonId(nextId)} ${neighborMap.get(nextId) ?? ''}`
+                    : '已是最后一只宝可梦'
+                }
+                onClick={() => {
+                  if (nextId !== null) {
+                    navigate(`/pokemon/${padPokemonId(nextId)}${neighborTabQuery}`, {
+                      state: preservedState,
+                    })
+                  }
+                }}
+                className="inline-flex h-11 w-10 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text)] transition active:scale-95 active:bg-black/5 disabled:opacity-35 dark:active:bg-white/10"
+              >
+                <ChevronRight className="size-4.5" />
+              </button>
+            </div>
+
+            {/* 右侧：遇见 / 收服 / 收藏 / 对比 4 枚紧凑按钮（不折行，每枚 ≥ 44px 热区） */}
+            <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={isSeen}
+                aria-label={isSeen ? '取消已遇见' : '标记为已遇见'}
+                title={isSeen ? '已遇见' : '遇见'}
+                onClick={handleToggleSeen}
+                className={`inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
+                  isSeen
+                    ? 'border-sky-500/70 bg-sky-500/16 text-sky-700 dark:border-sky-400/60 dark:bg-sky-400/20 dark:text-sky-200'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                <Eye className="size-4.5" />
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={isCaught}
+                aria-label={isCaught ? '取消已收服' : '标记为已收服'}
+                title={isCaught ? '已收服' : '收服'}
+                onClick={handleToggleCaught}
+                className={`inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
+                  isCaught
+                    ? 'border-emerald-500/70 bg-emerald-500/16 text-emerald-700 dark:border-emerald-400/60 dark:bg-emerald-400/20 dark:text-emerald-200'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                <CircleCheck className="size-4.5" />
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={isFav}
+                aria-label={isFav ? '取消收藏' : '加入收藏'}
+                title={isFav ? '已收藏' : '收藏'}
+                onClick={handleToggleFavorite}
+                className={`inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
+                  isFav
+                    ? 'border-rose-500/70 bg-rose-500/16 text-rose-700 dark:border-rose-400/60 dark:bg-rose-400/20 dark:text-rose-200'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                <Heart className={`size-4.5 ${isFav ? 'fill-current' : ''}`} />
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={isCompared}
+                aria-label={isCompared ? '从对比槽移出' : '加入双精灵对比'}
+                title={isCompared ? '已选对比' : '对比'}
+                onClick={handleToggleCompare}
+                className={`inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
+                  isCompared
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                <GitCompareArrows className="size-4.5" />
+              </button>
+            </div>
+          </div>
+        </nav>
+      ) : (
+        /* 顶部动作栏：独立按钮间距 gap-2（>= 8px），同行统一 size="md" (40px)；Web/桌面端原样保留 */
+        <nav
+          aria-label="详情页快捷操作"
+          className="flex flex-wrap items-center justify-between gap-2.5"
+        >
         <div className="flex flex-wrap items-center gap-2">
           <GlassButton
             asChild
@@ -574,6 +742,7 @@ export default function PokemonDetailPage() {
           </GlassButton>
         </div>
       </nav>
+      )}
 
       {/* 加载中 / 出错 / 主体双栏内容 */}
       {loading && (
@@ -611,7 +780,13 @@ export default function PokemonDetailPage() {
       )}
 
       {!loading && !error && detail && activeForm && (
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,410px)_minmax(0,1fr)] xl:gap-5">
+        <div
+          className={`grid grid-cols-1 items-start ${
+            isAndroid
+              ? 'gap-2.5 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)]'
+              : 'gap-4 lg:grid-cols-[minmax(0,380px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,410px)_minmax(0,1fr)] xl:gap-5'
+          }`}
+        >
           {/* 左侧：主观测视窗（桌面端吸附随屏） */}
           <div className="lg:sticky lg:top-4">
             <HeroViewport
@@ -624,9 +799,43 @@ export default function PokemonDetailPage() {
           </div>
 
           {/* 右侧：7 标签深度资料区 */}
-          <div className="flex min-w-0 flex-col gap-3">
-            {/* 双排 GlassTabs（4 + 3，遵守 2-5 项规范，全部 7 项 1 次点击直达，320px/390px 均不溢出） */}
-            <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex min-w-0 flex-col ${isAndroid ? 'gap-2' : 'gap-3'}`}>
+            {isAndroid ? (
+              /* 安卓专属：7 个详情标签改为单行横向平滑滚动胶囊条，绝不折两行 */
+              <div
+                role="tablist"
+                aria-label="详情资料标签"
+                className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5"
+              >
+                {ANDROID_DETAIL_TABS.map((t) => {
+                  const Icon = t.icon
+                  const isActive = activeTab === t.key
+                  return (
+                    <button
+                      key={t.key}
+                      ref={(el) => {
+                        androidTabRefs.current[t.key] = el
+                      }}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      aria-label={t.fullLabel}
+                      onClick={() => setActiveTab(t.key)}
+                      className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-bold whitespace-nowrap transition ${
+                        isActive
+                          ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      <Icon className="size-3.5 shrink-0" />
+                      <span>{t.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            ) : (
+              /* 双排 GlassTabs（4 + 3，遵守 2-5 项规范，全部 7 项 1 次点击直达，Web/桌面原样保留） */
+              <div className="flex flex-wrap items-center gap-2">
               <GlassTabs<DetailTabKey>
                 aria-label="核心资料标签"
                 size="sm"
@@ -734,12 +943,17 @@ export default function PokemonDetailPage() {
                 ]}
               />
             </div>
+            )}
 
             {/* 资料面板（普通高可读底板与细边框，绝不拿 GlassCard 做整页/长内容外框） */}
             <section
               key={`${detail.id}-${activeTab}`}
               aria-live="polite"
-              className="min-w-0 rounded-[26px] border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4 sm:p-5"
+              className={
+                isAndroid
+                  ? 'min-w-0 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3'
+                  : 'min-w-0 rounded-[26px] border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4 sm:p-5'
+              }
             >
               {activeTab === 'profile' && (
                 <ProfileTab

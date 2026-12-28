@@ -19,7 +19,10 @@ import {
   LayoutGrid,
   RefreshCw,
   RotateCcw,
+  Rows2,
   ScanSearch,
+  Search,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   Table2,
@@ -36,6 +39,7 @@ import {
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
+import { AndroidFilterSheet } from '@/components/AndroidFilterSheet'
 import { MediaImage } from '@/components/MediaImage'
 import { OPEN_MEDIA_DIALOG_EVENT } from '@/components/PokedexFrame'
 import { PokeballCatchBadge, type PokeballToastMeta } from '@/components/PokeballCatchBadge'
@@ -443,6 +447,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
   const [page, setPage] = useState<number>(() => initialSaved.page ?? 1)
   const [scrubPreviewPage, setScrubPreviewPage] = useState<number | null>(null)
   const [pagePickerOpen, setPagePickerOpen] = useState(false)
+  const [androidFilterOpen, setAndroidFilterOpen] = useState(false)
+  const [androidPageSheetOpen, setAndroidPageSheetOpen] = useState(false)
+  const [androidScanning, setAndroidScanning] = useState(false)
   const [activeBstKey, setActiveBstKey] = useState<string | null>(null)
   const pagePickerRef = useRef<HTMLElement>(null)
   const prevVersionIdRef = useRef<string | null>(selectedVersionId)
@@ -1270,13 +1277,405 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     [],
   )
 
+  const handleAndroidRandomScan = async () => {
+    if (androidScanning) return
+    setAndroidScanning(true)
+    try {
+      await handleRandomScan()
+    } catch (err) {
+      toast.error('随机扫描失败', {
+        description: err instanceof Error ? err.message : '离线数据尚未就绪',
+      })
+    } finally {
+      setAndroidScanning(false)
+    }
+  }
+
+  const androidActiveChips = useMemo(() => {
+    if (!isAndroid) return [] as Array<{ key: string; label: string; onClear: () => void }>
+    const chips: Array<{ key: string; label: string; onClear: () => void }> = []
+    if (versionInfo) {
+      chips.push({
+        key: 'version',
+        label: `《${versionInfo.shortName}》·${onlyVersionDex ? '本版' : '全图'}`,
+        onClear: () => {
+          setSelectedGameVersion(null)
+          setPage(1)
+        },
+      })
+    }
+    if (selectedGen > 0) {
+      const genInfo = GENERATIONS.find((g) => g.gen === selectedGen)
+      chips.push({
+        key: 'gen',
+        label: genInfo ? `${genInfo.shortLabel}·${genInfo.region}` : `第${selectedGen}世代`,
+        onClear: () => {
+          setSelectedGen(0)
+          setPage(1)
+        },
+      })
+    }
+    if (selectedType !== 'all') {
+      chips.push({
+        key: 'type1',
+        label: `${selectedType}属性`,
+        onClear: () => handlePrimaryTypeChange('all'),
+      })
+    }
+    if (selectedType2 !== 'all') {
+      chips.push({
+        key: 'type2',
+        label: `+${selectedType2}`,
+        onClear: () => handleSecondaryTypeChange('all'),
+      })
+    }
+    if (selectedTag !== 'all') {
+      const tagLabel = SPECIAL_TAG_OPTIONS.find((t) => t.value === selectedTag)?.label ?? selectedTag
+      chips.push({
+        key: 'tag',
+        label: tagLabel,
+        onClear: () => {
+          setSelectedTag('all')
+          setPage(1)
+        },
+      })
+    }
+    if (progressFilter !== 'all') {
+      const progressLabels: Record<ProgressFilter, string> = {
+        all: '全部',
+        favorite: '收藏',
+        caught: '已收服',
+        shiny: '异色',
+        uncaught: '未收服',
+      }
+      chips.push({
+        key: 'progress',
+        label: progressLabels[progressFilter],
+        onClear: () => {
+          setProgressFilter('all')
+          setPage(1)
+        },
+      })
+    }
+    if (abilityFilter.trim()) {
+      chips.push({
+        key: 'ability',
+        label: `特性:${abilityFilter.trim()}`,
+        onClear: () => {
+          setAbilityFilter('')
+          setPage(1)
+        },
+      })
+    }
+    if (abilityScope !== 'all') {
+      chips.push({
+        key: 'abilityScope',
+        label: abilityScope === 'hidden' ? '仅隐藏特性' : '仅普通特性',
+        onClear: () => {
+          setAbilityScope('all')
+          setPage(1)
+        },
+      })
+    }
+    if (expandAllForms) {
+      chips.push({
+        key: 'forms',
+        label: '展开全部形态',
+        onClear: () => {
+          setExpandAllForms(false)
+          setPage(1)
+        },
+      })
+    }
+    if (sortKey !== 'id' || !sortAsc) {
+      chips.push({
+        key: 'sort',
+        label: `${SORT_LABELS[sortKey]}${sortAsc ? '↑' : '↓'}`,
+        onClear: () => {
+          setSortKey('id')
+          setSortAsc(true)
+          setPage(1)
+        },
+      })
+    }
+    if (viewMode === 'table') {
+      chips.push({
+        key: 'view',
+        label: '表格视图',
+        onClear: () => setViewMode('grid'),
+      })
+    }
+    return chips
+  }, [
+    isAndroid,
+    versionInfo,
+    onlyVersionDex,
+    selectedGen,
+    selectedType,
+    selectedType2,
+    selectedTag,
+    progressFilter,
+    abilityFilter,
+    abilityScope,
+    expandAllForms,
+    sortKey,
+    sortAsc,
+    viewMode,
+    setSelectedGameVersion,
+  ])
+
+  const androidFilterBadgeCount = androidActiveChips.length
+
+  const resetAndroidFilters = () => {
+    resetAllFilters()
+    setViewMode('grid')
+    if (selectedVersionId) {
+      setSelectedGameVersion(null)
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-4">
-      {/* 收集进度总览条 + 全屏唯一 GlassActionButton */}
-      <section
-        aria-label="收集进度总览"
-        className="relative flex flex-col gap-4 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
-      >
+    <div className={`flex flex-col ${isAndroid ? 'gap-2' : 'gap-4'}`}>
+      {isAndroid ? (
+        <>
+          {/* 安卓专属首屏 1：极简单行状态微条（~28px） */}
+          <section
+            aria-label="收集进度摘要"
+            className="flex min-h-7 items-center justify-between gap-2 px-0.5 text-xs"
+          >
+            <div className="lg-num flex min-w-0 items-center gap-1.5 truncate text-[11.5px] font-medium text-[var(--dex-text-muted)]">
+              <span>
+                全国 <strong className="font-bold text-[var(--dex-text)]">{totalCount.toLocaleString('zh-CN')}</strong>
+              </span>
+              <span aria-hidden>·</span>
+              <span>
+                已收 <strong className="font-bold text-emerald-700 dark:text-emerald-400">{caught.length}</strong>
+              </span>
+              <span aria-hidden>·</span>
+              <span>
+                遇见 <strong className="font-bold text-sky-700 dark:text-sky-400">{seen.length}</strong>
+              </span>
+              {shinyCaught.length > 0 && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>
+                    异色 <strong className="font-bold text-amber-600 dark:text-amber-300">{shinyCaught.length}</strong>
+                  </span>
+                </>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {compareIds.length > 0 && (
+                <Link
+                  to="/compare"
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-amber-400/70 bg-amber-50/90 px-2 text-[11px] font-bold whitespace-nowrap text-amber-900 dark:border-amber-500/50 dark:bg-amber-950/60 dark:text-amber-200"
+                >
+                  <GitCompareArrows className="size-3" />
+                  <span>{compareIds.length}/2</span>
+                </Link>
+              )}
+              <button
+                type="button"
+                disabled={androidScanning}
+                onClick={() => void handleAndroidRandomScan()}
+                aria-label="随机扫描一只宝可梦"
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-full bg-[var(--dex-accent)] px-2.5 text-[11px] font-bold whitespace-nowrap text-[var(--dex-accent-contrast)] shadow-xs transition active:scale-95 disabled:opacity-60"
+              >
+                <ScanSearch className={`size-3.5 ${androidScanning ? 'animate-spin' : ''}`} />
+                <span>{androidScanning ? '扫描中' : '扫一只'}</span>
+              </button>
+            </div>
+          </section>
+
+          {/* 安卓专属首屏 2：吸顶单行核心控制栏（~52px） */}
+          <div className="dex-android-sticky-bar -mx-2.5 border-b border-[var(--dex-border)]/70 bg-[var(--dex-screen-bg)]/96 px-2.5 py-1.5">
+            <div className="flex items-center gap-1.5">
+              <div className="relative flex min-w-0 flex-1 items-center">
+                <Search className="pointer-events-none absolute left-3 size-4 text-[var(--dex-text-muted)]" />
+                <input
+                  type="search"
+                  aria-label="在当前列表快速过滤"
+                  value={keyword}
+                  onChange={(e) => {
+                    setKeyword(e.target.value)
+                    setPage(1)
+                  }}
+                  placeholder="搜名称 / 形态 / 特性 / 编号"
+                  className="h-11 w-full min-w-0 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-9 pl-9 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+                />
+                {keyword && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setKeyword('')
+                      setPage(1)
+                    }}
+                    aria-label="清空关键词"
+                    className="absolute right-0 flex size-11 cursor-pointer items-center justify-center rounded-2xl text-[var(--dex-text-muted)] active:text-[var(--dex-text)]"
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAndroidFilterOpen(true)}
+                aria-label={
+                  androidFilterBadgeCount > 0
+                    ? `打开筛选与排序抽屉，已激活 ${androidFilterBadgeCount} 项条件`
+                    : '打开筛选与排序抽屉'
+                }
+                className={`inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-2xl border px-3 text-xs font-bold whitespace-nowrap transition active:scale-95 ${
+                  androidFilterBadgeCount > 0
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                }`}
+              >
+                <SlidersHorizontal className="size-3.5 shrink-0" />
+                <span>筛选</span>
+                {androidFilterBadgeCount > 0 && (
+                  <span className="lg-num inline-flex min-w-4 items-center justify-center rounded-full bg-white/22 px-1 text-[11px] leading-4 font-extrabold">
+                    {androidFilterBadgeCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (viewMode === 'table') {
+                    setViewMode('grid')
+                  } else {
+                    setCompactCols((prev) => (prev === 2 ? 1 : 2))
+                  }
+                }}
+                aria-label={
+                  viewMode === 'table'
+                    ? '切回画廊视图'
+                    : compactCols === 2
+                      ? '当前双列画廊，点击切换单列大卡'
+                      : '当前单列大卡，点击切换双列画廊'
+                }
+                className="inline-flex h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)] transition active:scale-95"
+              >
+                {viewMode === 'table' ? (
+                  <LayoutGrid className="size-4" />
+                ) : compactCols === 2 ? (
+                  <LayoutGrid className="size-4" />
+                ) : (
+                  <Rows2 className="size-4" />
+                )}
+                <span>{viewMode === 'table' ? '画廊' : compactCols === 2 ? '双列' : '单列'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 安卓专属首屏 3：已选条件单行横滑胶囊（仅存在条件时显示） */}
+          {androidActiveChips.length > 0 && (
+            <div
+              aria-label="已选筛选条件"
+              className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5"
+            >
+              {androidActiveChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={chip.onClear}
+                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-accent-border)] bg-[var(--dex-accent-soft)] pr-2 pl-2.5 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-accent-text)] active:scale-95"
+                >
+                  <span>{chip.label}</span>
+                  <X className="size-3 opacity-80" />
+                </button>
+              ))}
+              {abilityFilter.trim() && (
+                <button
+                  type="button"
+                  onClick={() => openAbility(abilityFilter.trim())}
+                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-sky-400/70 bg-sky-50 px-2.5 text-[11px] font-semibold whitespace-nowrap text-sky-800 dark:border-sky-600/60 dark:bg-sky-950/60 dark:text-sky-200"
+                >
+                  <span>特性百科 →</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={resetAndroidFilters}
+                className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text-muted)] active:text-[var(--dex-text)]"
+              >
+                <RotateCcw className="size-3" />
+                <span>清空</span>
+              </button>
+            </div>
+          )}
+
+          {/* 安卓专属首屏 4：列表顶部极简 1 行匹配统计 + 紧凑翻页 */}
+          <div className="flex min-h-7 items-center justify-between gap-2 px-0.5 text-[11.5px] text-[var(--dex-text-muted)]">
+            <div className="lg-num flex min-w-0 items-center gap-1.5 truncate">
+              <span>
+                共{' '}
+                <strong className="font-bold text-[var(--dex-text)]">
+                  {filteredEntries.length.toLocaleString('zh-CN')}
+                </strong>{' '}
+                {expandAllForms || hasNonDefaultShown ? '个形态' : '只'}
+              </span>
+              {totalPages > 1 && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>
+                    第 <strong className="font-bold text-[var(--dex-text)]">{safePage}</strong>/{totalPages} 页
+                  </span>
+                </>
+              )}
+              {versionInfo && versionDataLoading && <span>· 载入版本中…</span>}
+            </div>
+
+            {totalPages > 1 && (
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  aria-label="上一页"
+                  onClick={() => {
+                    setPage((p) => Math.max(1, p - 1))
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }}
+                  className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] disabled:opacity-40"
+                >
+                  <ChevronLeft className="size-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAndroidPageSheetOpen(true)}
+                  aria-label={`选择跳转页数，当前第 ${safePage} 页`}
+                  className="lg-num inline-flex h-7 cursor-pointer items-center gap-0.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text)]"
+                >
+                  <span>跳页</span>
+                  <ChevronDown className="size-3 opacity-70" />
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  aria-label="下一页"
+                  onClick={() => {
+                    setPage((p) => Math.min(totalPages, p + 1))
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }}
+                  className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] disabled:opacity-40"
+                >
+                  <ChevronRight className="size-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          {/* 收集进度总览条 + 全屏唯一 GlassActionButton */}
+          <section
+            aria-label="收集进度总览"
+            className="relative flex flex-col gap-4 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+          >
         <div className="flex min-w-0 flex-1 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <div className="flex items-baseline gap-1.5">
@@ -1881,10 +2280,18 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
           </div>
         </section>
       )}
+        </>
+      )}
 
       {/* 数据加载/错误状态 */}
       {loading && items.length === 0 ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
+        <div
+          className={
+            isAndroid && compactCols === 2
+              ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4'
+              : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
+          }
+        >
           {Array.from({ length: 12 }, (_, idx) => (
             <div
               key={idx}
@@ -2078,8 +2485,8 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
 
                   {/* 官方立绘（按当前形态 mediaId 渲染，异色筛选时优先展示异色立绘并平滑回退） */}
                   <div
-                    className={`relative mx-auto my-2 ${
-                      isCompactTwoCol ? 'size-28 sm:size-40' : 'size-36 sm:size-40'
+                    className={`relative mx-auto ${
+                      isCompactTwoCol ? 'my-1 size-24 sm:my-2 sm:size-40' : 'my-2 size-36 sm:size-40'
                     }`}
                   >
                     <span
@@ -2155,7 +2562,11 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   )}
 
                   {/* 属性徽章与来源地区 */}
-                  <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+                  <div
+                    className={`mt-auto flex items-center justify-between gap-2 ${
+                      isCompactTwoCol ? 'pt-2 sm:pt-3' : 'pt-3'
+                    }`}
+                  >
                     <div className="flex flex-wrap items-center gap-1.5">
                       {entry.types.map((t) => (
                         <TypeBadge key={t} type={t} size="sm" />
@@ -2167,7 +2578,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   </div>
                 </Link>
 
-                {/* 底部快捷状态与对比按钮条（安卓双列 2×2 保证每键 ≥ 48×48dp 热区，桌面保持单行 4 键） */}
+                {/* 底部快捷状态与对比按钮条（安卓双列 2×2 保证每键舒适热区，桌面保持单行 4 键） */}
                 <div
                   className={`grid border-t border-[var(--dex-border)] bg-black/[0.02] text-[11px] dark:bg-white/[0.02] ${
                     isCompactTwoCol ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-4'
@@ -2178,7 +2589,11 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     aria-label={isSeen ? `取消已遇见 ${entry.nameZh}` : `标记已遇见 ${entry.nameZh}`}
                     onClick={() => toggleSeen(entry.id)}
                     className={`flex cursor-pointer items-center justify-center gap-1 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
-                      isAndroid ? 'min-h-12 py-2.5 text-xs' : 'py-2'
+                      isCompactTwoCol
+                        ? 'min-h-11 py-1.5 text-[11.5px]'
+                        : isAndroid
+                          ? 'min-h-12 py-2.5 text-xs'
+                          : 'py-2'
                     } ${
                       isSeen ? 'text-sky-600 dark:text-sky-400' : 'text-[var(--dex-text-muted)]'
                     }`}
@@ -2191,7 +2606,11 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     aria-label={isCaught ? `取消已收服 ${entry.nameZh}` : `标记已收服 ${entry.nameZh}`}
                     onClick={() => toggleCaught(entry.id)}
                     className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
-                      isAndroid ? 'min-h-12 py-2.5 text-xs' : 'py-2'
+                      isCompactTwoCol
+                        ? 'min-h-11 py-1.5 text-[11.5px]'
+                        : isAndroid
+                          ? 'min-h-12 py-2.5 text-xs'
+                          : 'py-2'
                     } ${
                       isCaught
                         ? 'text-emerald-600 dark:text-emerald-400'
@@ -2212,7 +2631,13 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                       isCompactTwoCol
                         ? 'border-t border-[var(--dex-border)] sm:border-t-0 sm:border-l'
                         : 'border-l border-[var(--dex-border)]'
-                    } ${isAndroid ? 'min-h-12 py-2.5 text-xs' : 'py-2'} ${
+                    } ${
+                      isCompactTwoCol
+                        ? 'min-h-11 py-1.5 text-[11.5px]'
+                        : isAndroid
+                          ? 'min-h-12 py-2.5 text-xs'
+                          : 'py-2'
+                    } ${
                       isFav ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--dex-text-muted)]'
                     }`}
                   >
@@ -2225,7 +2650,13 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     onClick={() => handleCompareToggle(entry)}
                     className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
                       isCompactTwoCol ? 'border-t border-[var(--dex-border)] sm:border-t-0' : ''
-                    } ${isAndroid ? 'min-h-12 py-2.5 text-xs' : 'py-2'} ${
+                    } ${
+                      isCompactTwoCol
+                        ? 'min-h-11 py-1.5 text-[11.5px]'
+                        : isAndroid
+                          ? 'min-h-12 py-2.5 text-xs'
+                          : 'py-2'
+                    } ${
                       inCompare
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-[var(--dex-text-muted)]'
@@ -2554,6 +2985,527 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
             </GlassButtonGroupItem>
           </GlassButtonGroup>
         </nav>
+      )}
+
+      {/* 安卓专属：筛选与排序底部抽屉 */}
+      {isAndroid && (
+        <AndroidFilterSheet
+          open={androidFilterOpen}
+          onClose={() => setAndroidFilterOpen(false)}
+          title="图鉴筛选与排序"
+          subtitle="条件实时生效，收起后立即查看列表"
+          activeCount={androidFilterBadgeCount}
+          resultCount={filteredEntries.length}
+          resultUnit={expandAllForms || hasNonDefaultShown ? '个形态' : '只宝可梦'}
+          onReset={resetAndroidFilters}
+        >
+          <div className="flex flex-col gap-4">
+            {/* 1. 游玩版本联动 */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--dex-text)]">
+                  <Gamepad2
+                    className="size-3.5"
+                    style={versionInfo ? { color: versionInfo.accentColor } : undefined}
+                  />
+                  游玩版本
+                </span>
+                {versionInfo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedGameVersion(null)
+                      setPage(1)
+                    }}
+                    className="cursor-pointer text-xs font-semibold text-rose-600 dark:text-rose-400"
+                  >
+                    退出版本模式
+                  </button>
+                )}
+              </div>
+              <div className="relative flex items-center">
+                <select
+                  aria-label="选择当前游玩版本"
+                  value={selectedVersionId ?? ''}
+                  onChange={(e) => {
+                    setSelectedGameVersion(e.target.value || null)
+                    setPage(1)
+                  }}
+                  className="h-11 w-full cursor-pointer appearance-none rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-9 pl-3.5 text-sm font-semibold text-[var(--dex-text)] outline-none"
+                >
+                  <option value="">全部版本（不限定）</option>
+                  {HOME_VERSIONS_BY_GEN.map(({ gen, versions }) => (
+                    <optgroup key={gen} label={getGenLabel(gen)}>
+                      {versions.map((ver) => (
+                        <option key={ver.id} value={ver.id}>
+                          {ver.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden
+                  className="pointer-events-none absolute right-3 size-4 text-[var(--dex-text-muted)]"
+                />
+              </div>
+              {versionInfo && (
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    aria-pressed={onlyVersionDex}
+                    onClick={() => {
+                      setOnlyVersionDex(true)
+                      setPage(1)
+                    }}
+                    className={`min-h-10 cursor-pointer rounded-xl border px-2.5 text-xs font-semibold whitespace-nowrap transition ${
+                      onlyVersionDex
+                        ? 'border-transparent text-white shadow-xs'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                    }`}
+                    style={onlyVersionDex ? { backgroundColor: versionInfo.accentColor } : undefined}
+                  >
+                    仅本版图鉴
+                    {versionDexSummary.pokemonIds.size > 0
+                      ? ` (${versionDexSummary.pokemonIds.size})`
+                      : ''}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!onlyVersionDex}
+                    onClick={() => {
+                      setOnlyVersionDex(false)
+                      setPage(1)
+                    }}
+                    className={`min-h-10 cursor-pointer rounded-xl border px-2.5 text-xs font-semibold whitespace-nowrap transition ${
+                      !onlyVersionDex
+                        ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                    }`}
+                  >
+                    浏览全部 {totalCount.toLocaleString('zh-CN')} 只
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 2. 世代（3 列紧凑胶囊，绝不折行） */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">世代地区</span>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedGen(0)
+                    setPage(1)
+                  }}
+                  className={`min-h-10 cursor-pointer rounded-xl border px-2 text-xs font-semibold whitespace-nowrap transition ${
+                    selectedGen === 0
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  全部世代
+                </button>
+                {GENERATIONS.map((g) => {
+                  const active = selectedGen === g.gen
+                  return (
+                    <button
+                      key={g.gen}
+                      type="button"
+                      onClick={() => {
+                        setSelectedGen(g.gen)
+                        setPage(1)
+                      }}
+                      className={`min-h-10 cursor-pointer rounded-xl border px-2 text-xs font-semibold whitespace-nowrap transition ${
+                        active
+                          ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {g.shortLabel}·{g.region}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 3. 主副属性与特殊分类 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">属性与分类</span>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="relative flex items-center">
+                  <select
+                    aria-label="主属性筛选"
+                    value={selectedType}
+                    onChange={(e) => handlePrimaryTypeChange(e.target.value)}
+                    className="h-11 w-full cursor-pointer appearance-none rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-8 pl-3 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                  >
+                    {typeOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden
+                    className="pointer-events-none absolute right-2.5 size-3.5 text-[var(--dex-text-muted)]"
+                  />
+                </div>
+
+                <div className="relative flex items-center">
+                  <select
+                    aria-label="第二属性筛选"
+                    value={selectedType2}
+                    onChange={(e) => handleSecondaryTypeChange(e.target.value)}
+                    className="h-11 w-full cursor-pointer appearance-none rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-8 pl-3 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                  >
+                    {secondaryTypeOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    aria-hidden
+                    className="pointer-events-none absolute right-2.5 size-3.5 text-[var(--dex-text-muted)]"
+                  />
+                </div>
+              </div>
+
+              <div className="relative flex items-center">
+                <select
+                  aria-label="特殊分类筛选"
+                  value={selectedTag}
+                  onChange={(e) => {
+                    setSelectedTag(e.target.value)
+                    setPage(1)
+                  }}
+                  className="h-11 w-full cursor-pointer appearance-none rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-9 pl-3.5 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                >
+                  {tagOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown
+                  aria-hidden
+                  className="pointer-events-none absolute right-3 size-3.5 text-[var(--dex-text-muted)]"
+                />
+              </div>
+            </div>
+
+            {/* 4. 收集进度 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">收集进度</span>
+              <div className="grid grid-cols-5 gap-1.5">
+                {(
+                  [
+                    { value: 'all', label: '全部' },
+                    { value: 'favorite', label: '收藏' },
+                    { value: 'caught', label: '已收服' },
+                    { value: 'shiny', label: '异色' },
+                    { value: 'uncaught', label: '未收服' },
+                  ] as const
+                ).map((opt) => {
+                  const active = progressFilter === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setProgressFilter(opt.value)
+                        setPage(1)
+                      }}
+                      className={`min-h-10 cursor-pointer rounded-xl border px-1.5 text-xs font-semibold whitespace-nowrap transition ${
+                        active
+                          ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 5. 特性筛选（单行三态不折行，彻底消灭折行丑态） */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1 text-xs font-bold text-[var(--dex-text)]">
+                  <Sparkles className="size-3.5 text-sky-600 dark:text-sky-400" />
+                  特性筛选
+                </span>
+                {abilityFilter.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAndroidFilterOpen(false)
+                      openAbility(abilityFilter.trim())
+                    }}
+                    className="cursor-pointer text-xs font-semibold text-sky-700 dark:text-sky-300"
+                  >
+                    查看「{abilityFilter.trim()}」百科 →
+                  </button>
+                )}
+              </div>
+              <div className="relative flex items-center">
+                <input
+                  type="text"
+                  aria-label="按特性名筛选"
+                  value={abilityFilter}
+                  onChange={(e) => {
+                    setAbilityFilter(e.target.value)
+                    setPage(1)
+                  }}
+                  placeholder="输入特性名（如 威吓 / 变幻自如）"
+                  className="h-11 w-full rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-10 pl-3.5 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)]"
+                />
+                {abilityFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAbilityFilter('')
+                      setPage(1)
+                    }}
+                    aria-label="清除特性名"
+                    className="absolute right-0 flex size-11 cursor-pointer items-center justify-center rounded-2xl text-[var(--dex-text-muted)]"
+                  >
+                    <X className="size-4" />
+                  </button>
+                )}
+              </div>
+              <div role="group" aria-label="特性类型范围" className="grid grid-cols-3 gap-1.5">
+                {ABILITY_SCOPE_OPTIONS.map((opt) => {
+                  const active = abilityScope === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setAbilityScope(opt.value)
+                        setPage(1)
+                      }}
+                      className={`min-h-10 cursor-pointer rounded-xl border px-2 text-xs font-semibold whitespace-nowrap transition ${
+                        active
+                          ? opt.value === 'hidden'
+                            ? 'border-amber-500 bg-amber-500 text-white dark:text-slate-950'
+                            : 'border-sky-600 bg-sky-600 text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 6. 形态与视图模式 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">形态与展示视图</span>
+              <button
+                type="button"
+                aria-pressed={expandAllForms}
+                onClick={() => {
+                  setExpandAllForms((prev) => !prev)
+                  setPage(1)
+                }}
+                className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-2xl border px-3.5 text-xs font-semibold transition ${
+                  expandAllForms
+                    ? 'border-indigo-500 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-500 dark:text-slate-950'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                }`}
+              >
+                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <Layers className="size-4" />
+                  展开全部形态（Mega / 地区 / 超极巨）
+                </span>
+                <span className="lg-num shrink-0 opacity-85">
+                  {expandAllForms ? '已开启' : `${totalFormsCount.toLocaleString('zh-CN')} 个`}
+                </span>
+              </button>
+
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMode('grid')
+                    setCompactCols(2)
+                  }}
+                  className={`inline-flex min-h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 text-xs font-semibold whitespace-nowrap ${
+                    viewMode === 'grid' && compactCols === 2
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  <LayoutGrid className="size-3.5" />
+                  双列画廊
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setViewMode('grid')
+                    setCompactCols(1)
+                  }}
+                  className={`inline-flex min-h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 text-xs font-semibold whitespace-nowrap ${
+                    viewMode === 'grid' && compactCols === 1
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  <Rows2 className="size-3.5" />
+                  单列大卡
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('table')}
+                  className={`inline-flex min-h-10 cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 text-xs font-semibold whitespace-nowrap ${
+                    viewMode === 'table'
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  <Table2 className="size-3.5" />
+                  资料表格
+                </button>
+              </div>
+            </div>
+
+            {/* 7. 排序方式与升降序 */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">排序方式</span>
+                <div className="inline-flex rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSortAsc(true)
+                      setPage(1)
+                    }}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 font-semibold whitespace-nowrap ${
+                      sortAsc
+                        ? 'bg-[var(--dex-panel-bg)] text-[var(--dex-text)] shadow-xs'
+                        : 'text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    <ArrowUp className="size-3.5" />
+                    升序
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSortAsc(false)
+                      setPage(1)
+                    }}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-lg px-2.5 font-semibold whitespace-nowrap ${
+                      !sortAsc
+                        ? 'bg-[var(--dex-panel-bg)] text-[var(--dex-text)] shadow-xs'
+                        : 'text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    <ArrowDown className="size-3.5" />
+                    降序
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5">
+                {sortOptions.map((opt) => {
+                  const active = sortKey === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        setSortKey(opt.value)
+                        setSortAsc(opt.value === 'id')
+                        setPage(1)
+                      }}
+                      className={`min-h-10 cursor-pointer rounded-xl border px-2 text-xs font-semibold whitespace-nowrap transition ${
+                        active
+                          ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 8. 快捷反查与联动入口 */}
+            <div className="flex flex-col gap-1.5 border-t border-[var(--dex-border)]/70 pt-3">
+              <Link
+                to="/moves?tab=combo"
+                onClick={() => setAndroidFilterOpen(false)}
+                className="flex min-h-11 items-center justify-between rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3.5 text-xs font-semibold text-[var(--dex-text)]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Swords className="size-4 text-sky-600 dark:text-sky-400" />
+                  多招式组合反查
+                </span>
+                <span className="text-[var(--dex-text-muted)]">前往 →</span>
+              </Link>
+              {versionInfo && (
+                <Link
+                  to="/collection"
+                  onClick={() => setAndroidFilterOpen(false)}
+                  className="flex min-h-11 items-center justify-between rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3.5 text-xs font-semibold text-[var(--dex-text)]"
+                >
+                  <span>前往《{versionInfo.shortName}》收集与换宠中心</span>
+                  <span className="text-[var(--dex-text-muted)]">前往 →</span>
+                </Link>
+              )}
+            </div>
+          </div>
+        </AndroidFilterSheet>
+      )}
+
+      {/* 安卓专属：快速跳页抽屉 */}
+      {isAndroid && totalPages > 1 && (
+        <AndroidFilterSheet
+          open={androidPageSheetOpen}
+          onClose={() => setAndroidPageSheetOpen(false)}
+          title="快速跳页"
+          subtitle={`共 ${filteredEntries.length.toLocaleString('zh-CN')} 项 · 第 ${safePage} / ${totalPages} 页`}
+        >
+          <div className="grid grid-cols-3 gap-2">
+            {Array.from({ length: totalPages }, (_, idx) => {
+              const target = idx + 1
+              const active = target === safePage
+              const range = getPageRangeLabel(target)
+              return (
+                <button
+                  key={target}
+                  type="button"
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => {
+                    setPage(target)
+                    setAndroidPageSheetOpen(false)
+                    window.scrollTo({ top: 0, behavior: 'smooth' })
+                  }}
+                  className={`flex min-h-12 cursor-pointer flex-col items-center justify-center rounded-2xl border px-2 py-1.5 transition ${
+                    active
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  <span className="lg-num text-xs font-bold">第 {target} 页</span>
+                  {range && (
+                    <span className={`lg-num text-[10px] ${active ? 'opacity-90' : 'text-[var(--dex-text-muted)]'}`}>
+                      {range}
+                    </span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </AndroidFilterSheet>
       )}
     </div>
   )

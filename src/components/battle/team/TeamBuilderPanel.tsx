@@ -27,6 +27,7 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useTheme } from '@/hooks/useTheme'
 import { useBackHandler } from '@/lib/backHandler'
+import { isAndroidApp } from '@/lib/platform'
 import {
   POPULAR_CORE_KEYS,
   POPULAR_CORE_KEYS_BY_GEN,
@@ -95,6 +96,7 @@ export function TeamBuilderPanel({
   onConsumeTriggers,
   onNavigateToBossTest,
 }: TeamBuilderPanelProps) {
+  const isAndroid = isAndroidApp()
   const { caughtSet } = useTrainerProgress()
   const { isDark, dialogOptics } = useTheme()
   const {
@@ -635,295 +637,600 @@ export function TeamBuilderPanel({
   const editingSlot = editingSlotIdx !== null ? activeTeam.members[editingSlotIdx] ?? null : null
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* 精简顶部控制条（左切换 / 中队伍名与游玩世代胶囊 / 右单一主焦点） */}
-      <div className="relative z-30 flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-3 backdrop-blur-md">
-        <div className="flex flex-wrap items-center gap-2">
-          <GlassTabs<SubView>
-            aria-label="冠军配队视图切换"
-            value={subView}
-            onValueChange={setSubView}
-            size="sm"
-            options={[
-              {
-                value: 'workbench',
-                label: `配队台 (${filledCount}/6)`,
-                icon: <Users />,
-              },
-              {
-                value: 'templates',
-                label: `大神模板库 (${TEAM_TEMPLATES.length})`,
-                icon: <BookOpen />,
-              },
-            ]}
-          />
-
-          {/* 队伍切换胶囊 */}
-          <div ref={teamMenuRef} className="relative">
-            {renaming ? (
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault()
-                  renameActiveTeam(renameDraft)
-                  setRenaming(false)
-                }}
-                className="flex items-center gap-1"
+    <div className={isAndroid ? 'flex flex-col gap-2.5' : 'flex flex-col gap-4'}>
+      {/* 精简顶部控制条（P03 门控：安卓端改为紧凑两行式不折行控制条，桌面端零改动） */}
+      {isAndroid ? (
+        <div className="relative z-30 flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-2.5">
+          {/* 第 1 行：视图切换 + 主行动 + 分享 + 更多 */}
+          <div className="flex items-center justify-between gap-1.5">
+            <div
+              role="tablist"
+              aria-label="冠军配队视图切换"
+              className="inline-flex shrink-0 items-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] p-0.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subView === 'workbench'}
+                onClick={() => setSubView('workbench')}
+                className={`inline-flex h-7.5 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                  subView === 'workbench'
+                    ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                    : 'text-[var(--dex-text-muted)]'
+                }`}
               >
-                <input
-                  autoFocus
-                  value={renameDraft}
-                  onChange={(e) => setRenameDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      e.preventDefault()
-                      if (renameDraft.trim() !== activeTeam.name.trim()) {
-                        suppressRenameBlurRef.current = true
-                        setRenameDiscardOpen(true)
-                      } else {
-                        setRenaming(false)
-                      }
-                    }
-                  }}
-                  onBlur={() => {
-                    if (suppressRenameBlurRef.current || renameDiscardOpen) return
+                <Users className="size-3.5 shrink-0" />
+                <span>配队 ({filledCount}/6)</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subView === 'templates'}
+                onClick={() => setSubView('templates')}
+                className={`inline-flex h-7.5 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                  subView === 'templates'
+                    ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                    : 'text-[var(--dex-text-muted)]'
+                }`}
+              >
+                <BookOpen className="size-3.5 shrink-0" />
+                <span>模板 ({TEAM_TEMPLATES.length})</span>
+              </button>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              {filledCount > 0 && filledCount < 6 ? (
+                <button
+                  type="button"
+                  onClick={handleFillRemaining}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-[var(--dex-accent)] px-2.5 text-[11px] font-bold whitespace-nowrap text-[var(--dex-accent-contrast)] active:scale-[0.98]"
+                >
+                  <Sparkles className="size-3 shrink-0" />
+                  补齐 {6 - filledCount} 位
+                </button>
+              ) : filledCount === 6 ? (
+                <button
+                  type="button"
+                  onClick={onNavigateToBossTest}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full bg-[var(--dex-accent)] px-2.5 text-[11px] font-bold whitespace-nowrap text-[var(--dex-accent-contrast)] active:scale-[0.98]"
+                >
+                  <Crown className="size-3 shrink-0" />
+                  测 Boss
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                aria-label="分享或备份队伍"
+                onClick={() => setShareOpen(true)}
+                className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]"
+              >
+                <Share2 className="size-3.5" />
+              </button>
+
+              <div ref={moreMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-label="更多配队设置"
+                  onClick={() => setMoreMenuOpen((v) => !v)}
+                  className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]"
+                >
+                  <MoreHorizontal className="size-4" />
+                </button>
+                {moreMenuOpen && (
+                  <div className="absolute top-10 right-0 z-30 w-56 space-y-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-3 text-xs shadow-xl">
+                    <p className="text-[10.5px] font-bold text-[var(--dex-text-muted)]">智能推荐偏好</p>
+                    <label className="flex cursor-pointer items-center justify-between gap-2">
+                      <span>排除传说/幻之宝可梦</span>
+                      <input
+                        type="checkbox"
+                        checked={excludeLegendary}
+                        onChange={(e) => setExcludeLegendary(e.target.checked)}
+                        className="accent-sky-500"
+                      />
+                    </label>
+                    <label className="flex cursor-pointer items-center justify-between gap-2">
+                      <span>优先仅用已收服</span>
+                      <input
+                        type="checkbox"
+                        checked={caughtOnly}
+                        onChange={(e) => setCaughtOnly(e.target.checked)}
+                        className="accent-emerald-500"
+                      />
+                    </label>
+                    {genFilter !== null && (
+                      <label className="flex cursor-pointer items-center justify-between gap-2">
+                        <span>仅限第 {genFilter} 代本土新宠</span>
+                        <input
+                          type="checkbox"
+                          checked={nativeGenOnly}
+                          onChange={(e) => handleToggleNativeGenOnly(e.target.checked)}
+                          className="accent-violet-500"
+                        />
+                      </label>
+                    )}
+                    {filledCount > 0 && genFilter !== null && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMoreMenuOpen(false)
+                          handleRebuildForGen(genFilter)
+                        }}
+                        className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-sky-500/10 py-1.5 text-[11px] font-semibold text-sky-800 dark:text-sky-200"
+                      >
+                        按第 {genFilter} 代保留核心重配
+                      </button>
+                    )}
+                    {filledCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const snapshot = activeTeam.members.map((s) => (s ? { ...s } : null))
+                          clearActiveTeam()
+                          setFixProposals([])
+                          setMoreMenuOpen(false)
+                          toast.info('已清空当前队伍', {
+                            action: {
+                              label: '撤销',
+                              onAction: () => replaceActiveTeamMembers(snapshot),
+                            },
+                          })
+                        }}
+                        className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-rose-300/60 bg-rose-500/10 py-1.5 text-[11px] font-semibold text-rose-700 dark:border-rose-500/40 dark:text-rose-200"
+                      >
+                        <Trash2 className="size-3" />
+                        清空当前队伍
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 第 2 行：队伍名选择 + 游玩世代选择（单行左右平分不换行） */}
+          <div className="flex items-center gap-1.5">
+            <div ref={teamMenuRef} className="relative min-w-0 flex-1">
+              {renaming ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
                     renameActiveTeam(renameDraft)
                     setRenaming(false)
                   }}
-                  maxLength={28}
-                  className="h-8 w-40 rounded-full border border-sky-400/70 bg-[var(--dex-panel-bg)] px-3 text-xs font-semibold text-[var(--dex-text)] outline-none"
-                />
-              </form>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setTeamMenuOpen((v) => !v)}
-                className="inline-flex h-8 max-w-[200px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 px-3 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400/60"
-              >
-                <Trophy className="size-3.5 shrink-0 text-amber-500" />
-                <span className="truncate">{activeTeam.name}</span>
-                <ChevronDown className="size-3.5 shrink-0 opacity-65" />
-              </button>
-            )}
+                  className="flex items-center"
+                >
+                  <input
+                    autoFocus
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.preventDefault()
+                        if (renameDraft.trim() !== activeTeam.name.trim()) {
+                          suppressRenameBlurRef.current = true
+                          setRenameDiscardOpen(true)
+                        } else {
+                          setRenaming(false)
+                        }
+                      }
+                    }}
+                    onBlur={() => {
+                      if (suppressRenameBlurRef.current || renameDiscardOpen) return
+                      renameActiveTeam(renameDraft)
+                      setRenaming(false)
+                    }}
+                    maxLength={28}
+                    className="h-8 w-full rounded-full border border-sky-400/70 bg-[var(--dex-panel-bg)] px-3 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                  />
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setTeamMenuOpen((v) => !v)}
+                  className="inline-flex h-8 w-full cursor-pointer items-center justify-between gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs font-semibold text-[var(--dex-text)]"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Trophy className="size-3.5 shrink-0 text-amber-500" />
+                    <span className="truncate">{activeTeam.name}</span>
+                  </span>
+                  <ChevronDown className="size-3.5 shrink-0 opacity-65" />
+                </button>
+              )}
 
-            {teamMenuOpen && (
-              <div className="absolute top-10 left-0 z-30 w-64 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-1.5 shadow-xl backdrop-blur-xl">
-                <div className="max-h-56 space-y-0.5 overflow-y-auto">
-                  {teams.map((t) => {
-                    const active = t.id === activeTeam.id
-                    const count = t.members.filter(Boolean).length
-                    return (
-                      <div
-                        key={t.id}
-                        className={`flex items-center justify-between gap-1 rounded-xl px-2 py-1.5 text-xs ${
-                          active
-                            ? 'bg-sky-500/16 font-bold text-sky-900 dark:text-sky-100'
-                            : 'text-[var(--dex-text)] hover:bg-black/[0.045] dark:hover:bg-white/[0.07]'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveTeam(t.id)
-                            setTeamMenuOpen(false)
-                            setFixProposals([])
-                          }}
-                          className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
+              {teamMenuOpen && (
+                <div className="absolute top-10 left-0 z-30 w-64 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-1.5 shadow-xl">
+                  <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                    {teams.map((t) => {
+                      const active = t.id === activeTeam.id
+                      const count = t.members.filter(Boolean).length
+                      return (
+                        <div
+                          key={t.id}
+                          className={`flex items-center justify-between gap-1 rounded-xl px-2 py-1.5 text-xs ${
+                            active
+                              ? 'bg-sky-500/16 font-bold text-sky-900 dark:text-sky-100'
+                              : 'text-[var(--dex-text)]'
+                          }`}
                         >
-                          <span className="truncate">{t.name}</span>
-                          <span className="lg-num shrink-0 text-[10px] opacity-70">{count}/6</span>
-                        </button>
-                        {teams.length > 1 && (
                           <button
                             type="button"
-                            title="删除此队"
-                            onClick={() => deleteTeam(t.id)}
-                            className="cursor-pointer rounded p-0.5 text-[var(--dex-text-muted)] hover:text-rose-500"
+                            onClick={() => {
+                              setActiveTeam(t.id)
+                              setTeamMenuOpen(false)
+                              setFixProposals([])
+                            }}
+                            className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
                           >
-                            <Trash2 className="size-3" />
+                            <span className="truncate">{t.name}</span>
+                            <span className="lg-num shrink-0 text-[10px] opacity-70">{count}/6</span>
                           </button>
-                        )}
-                      </div>
-                    )
-                  })}
+                          {teams.length > 1 && (
+                            <button
+                              type="button"
+                              title="删除此队"
+                              onClick={() => deleteTeam(t.id)}
+                              className="cursor-pointer rounded p-0.5 text-[var(--dex-text-muted)]"
+                            >
+                              <Trash2 className="size-3" />
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1 border-t border-[var(--dex-border)]/70 pt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        createTeam()
+                        setTeamMenuOpen(false)
+                        setSubView('workbench')
+                        setFixProposals([])
+                      }}
+                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-black/[0.05] px-2 py-1.5 text-[11px] font-semibold text-[var(--dex-text)] dark:bg-white/[0.08]"
+                    >
+                      <Plus className="size-3" />
+                      新建队伍
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameDraft(activeTeam.name)
+                        setRenaming(true)
+                        setTeamMenuOpen(false)
+                      }}
+                      className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl bg-black/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--dex-text)] dark:bg-white/[0.08]"
+                    >
+                      <Edit3 className="size-3" />
+                      改名
+                    </button>
+                  </div>
                 </div>
-                <div className="mt-1 flex items-center gap-1 border-t border-[var(--dex-border)]/70 pt-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      createTeam()
-                      setTeamMenuOpen(false)
-                      setSubView('workbench')
-                      setFixProposals([])
-                    }}
-                    className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-black/[0.05] px-2 py-1.5 text-[11px] font-semibold text-[var(--dex-text)] hover:bg-black/[0.09] dark:bg-white/[0.08]"
-                  >
-                    <Plus className="size-3" />
-                    新建队伍
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRenameDraft(activeTeam.name)
-                      setRenaming(true)
-                      setTeamMenuOpen(false)
-                    }}
-                    className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl bg-black/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--dex-text)] hover:bg-black/[0.09] dark:bg-white/[0.08]"
-                  >
-                    <Edit3 className="size-3" />
-                    改名
-                  </button>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
+
+            <select
+              aria-label="当前游玩世代"
+              value={genMode === 'auto' ? 'auto' : genMode === 'all' ? 'all' : String(genMode)}
+              onChange={(e) => {
+                const v = e.target.value
+                if (v === 'auto') handleGenModeChange('auto')
+                else if (v === 'all') handleGenModeChange('all')
+                else handleGenModeChange(Number(v))
+              }}
+              className="h-8 max-w-[46%] shrink-0 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-[11px] font-semibold text-[var(--dex-text)] outline-none"
+            >
+              <option value="auto">跟随本命世代</option>
+              {TEAM_GENERATION_META.map((item) => (
+                <option key={item.gen} value={item.gen}>
+                  {item.shortLabel}·{item.gamesLabel}
+                </option>
+              ))}
+              <option value="all">全世代混搭</option>
+            </select>
           </div>
 
-          {/* 显式游玩世代选择器（工作台常驻可见） */}
-          <select
-            aria-label="当前游玩世代"
-            value={genMode === 'auto' ? 'auto' : genMode === 'all' ? 'all' : String(genMode)}
-            onChange={(e) => {
-              const v = e.target.value
-              if (v === 'auto') handleGenModeChange('auto')
-              else if (v === 'all') handleGenModeChange('all')
-              else handleGenModeChange(Number(v))
-            }}
-            className="h-8 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 px-3 text-xs font-semibold text-[var(--dex-text)] outline-none transition-colors hover:border-sky-400/60"
-          >
-            <option value="auto">智能跟随本命世代</option>
-            {TEAM_GENERATION_META.map((item) => (
-              <option key={item.gen} value={item.gen}>
-                {item.shortLabel} · {item.gamesLabel}
-              </option>
-            ))}
-            <option value="all">全世代自由混搭</option>
-          </select>
-
-          {/* 已有完整队伍且处于老世代时，支持保留核心一键切第 9 代朱紫重配 */}
           {filledCount > 0 && genFilter !== null && genFilter !== 9 && subView === 'workbench' && (
             <button
               type="button"
               onClick={() => handleRebuildForGen(9)}
-              className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-sky-400/50 bg-sky-500/12 px-2.5 text-[11px] font-semibold text-sky-800 transition-colors hover:bg-sky-500/20 dark:text-sky-200"
+              className="inline-flex h-7 w-fit cursor-pointer items-center gap-1 rounded-full border border-sky-400/50 bg-sky-500/12 px-2.5 text-[11px] font-semibold whitespace-nowrap text-sky-800 dark:text-sky-200"
             >
-              <Sparkles className="size-3" />
-              按第 9 代朱/紫重配
+              <Sparkles className="size-3 shrink-0" />
+              保留核心按第 9 代朱/紫重配
             </button>
           )}
         </div>
-
-        {/* 右侧单一主焦点 + 分享 + ··· */}
-        <div className="flex items-center gap-2">
-          {filledCount > 0 && filledCount < 6 ? (
-            <GlassActionButton
+      ) : (
+        <div className="relative z-30 flex flex-wrap items-center justify-between gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-3 backdrop-blur-md">
+          <div className="flex flex-wrap items-center gap-2">
+            <GlassTabs<SubView>
+              aria-label="冠军配队视图切换"
+              value={subView}
+              onValueChange={setSubView}
               size="sm"
-              resetKey={actionResetKey}
-              resetAfter={900}
-              icon={<Sparkles className="size-3.5" />}
-              pendingLabel="配队中…"
-              successLabel="已补齐"
-              onAction={handleFillRemaining}
-            >
-              一键补齐 {6 - filledCount} 位
-            </GlassActionButton>
-          ) : filledCount === 6 ? (
-            <GlassActionButton
-              size="sm"
-              resetKey={actionResetKey}
-              icon={<Crown className="size-3.5" />}
-              onAction={onNavigateToBossTest}
-            >
-              去测 Boss 攻坚
-            </GlassActionButton>
-          ) : null}
+              options={[
+                {
+                  value: 'workbench',
+                  label: `配队台 (${filledCount}/6)`,
+                  icon: <Users />,
+                },
+                {
+                  value: 'templates',
+                  label: `大神模板库 (${TEAM_TEMPLATES.length})`,
+                  icon: <BookOpen />,
+                },
+              ]}
+            />
 
-          <button
-            type="button"
-            onClick={() => setShareOpen(true)}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 px-3 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400/60"
-          >
-            <Share2 className="size-3.5" />
-            <span className="hidden sm:inline">分享/备份</span>
-          </button>
+            {/* 队伍切换胶囊 */}
+            <div ref={teamMenuRef} className="relative">
+              {renaming ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    renameActiveTeam(renameDraft)
+                    setRenaming(false)
+                  }}
+                  className="flex items-center gap-1"
+                >
+                  <input
+                    autoFocus
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        e.preventDefault()
+                        if (renameDraft.trim() !== activeTeam.name.trim()) {
+                          suppressRenameBlurRef.current = true
+                          setRenameDiscardOpen(true)
+                        } else {
+                          setRenaming(false)
+                        }
+                      }
+                    }}
+                    onBlur={() => {
+                      if (suppressRenameBlurRef.current || renameDiscardOpen) return
+                      renameActiveTeam(renameDraft)
+                      setRenaming(false)
+                    }}
+                    maxLength={28}
+                    className="h-8 w-40 rounded-full border border-sky-400/70 bg-[var(--dex-panel-bg)] px-3 text-xs font-semibold text-[var(--dex-text)] outline-none"
+                  />
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setTeamMenuOpen((v) => !v)}
+                  className="inline-flex h-8 max-w-[200px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 px-3 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400/60"
+                >
+                  <Trophy className="size-3.5 shrink-0 text-amber-500" />
+                  <span className="truncate">{activeTeam.name}</span>
+                  <ChevronDown className="size-3.5 shrink-0 opacity-65" />
+                </button>
+              )}
 
-          <div ref={moreMenuRef} className="relative">
-            <button
-              type="button"
-              aria-label="更多配队设置"
-              onClick={() => setMoreMenuOpen((v) => !v)}
-              className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 text-[var(--dex-text)] transition-colors hover:border-sky-400/60"
+              {teamMenuOpen && (
+                <div className="absolute top-10 left-0 z-30 w-64 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-1.5 shadow-xl backdrop-blur-xl">
+                  <div className="max-h-56 space-y-0.5 overflow-y-auto">
+                    {teams.map((t) => {
+                      const active = t.id === activeTeam.id
+                      const count = t.members.filter(Boolean).length
+                      return (
+                        <div
+                          key={t.id}
+                          className={`flex items-center justify-between gap-1 rounded-xl px-2 py-1.5 text-xs ${
+                            active
+                              ? 'bg-sky-500/16 font-bold text-sky-900 dark:text-sky-100'
+                              : 'text-[var(--dex-text)] hover:bg-black/[0.045] dark:hover:bg-white/[0.07]'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTeam(t.id)
+                              setTeamMenuOpen(false)
+                              setFixProposals([])
+                            }}
+                            className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 text-left"
+                          >
+                            <span className="truncate">{t.name}</span>
+                            <span className="lg-num shrink-0 text-[10px] opacity-70">{count}/6</span>
+                          </button>
+                          {teams.length > 1 && (
+                            <button
+                              type="button"
+                              title="删除此队"
+                              onClick={() => deleteTeam(t.id)}
+                              className="cursor-pointer rounded p-0.5 text-[var(--dex-text-muted)] hover:text-rose-500"
+                            >
+                              <Trash2 className="size-3" />
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <div className="mt-1 flex items-center gap-1 border-t border-[var(--dex-border)]/70 pt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        createTeam()
+                        setTeamMenuOpen(false)
+                        setSubView('workbench')
+                        setFixProposals([])
+                      }}
+                      className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl bg-black/[0.05] px-2 py-1.5 text-[11px] font-semibold text-[var(--dex-text)] hover:bg-black/[0.09] dark:bg-white/[0.08]"
+                    >
+                      <Plus className="size-3" />
+                      新建队伍
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenameDraft(activeTeam.name)
+                        setRenaming(true)
+                        setTeamMenuOpen(false)
+                      }}
+                      className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl bg-black/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--dex-text)] hover:bg-black/[0.09] dark:bg-white/[0.08]"
+                    >
+                      <Edit3 className="size-3" />
+                      改名
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 显式游玩世代选择器（工作台常驻可见） */}
+            <select
+              aria-label="当前游玩世代"
+              value={genMode === 'auto' ? 'auto' : genMode === 'all' ? 'all' : String(genMode)}
+              onChange={(e) => {
+                const v = e.target.value
+                if (v === 'auto') handleGenModeChange('auto')
+                else if (v === 'all') handleGenModeChange('all')
+                else handleGenModeChange(Number(v))
+              }}
+              className="h-8 cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 px-3 text-xs font-semibold text-[var(--dex-text)] outline-none transition-colors hover:border-sky-400/60"
             >
-              <MoreHorizontal className="size-4" />
-            </button>
-            {moreMenuOpen && (
-              <div className="absolute top-10 right-0 z-30 w-56 space-y-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-3 text-xs shadow-xl backdrop-blur-xl">
-                <p className="text-[10.5px] font-bold text-[var(--dex-text-muted)]">智能推荐偏好</p>
-                <label className="flex cursor-pointer items-center justify-between gap-2">
-                  <span>排除传说/幻之宝可梦</span>
-                  <input
-                    type="checkbox"
-                    checked={excludeLegendary}
-                    onChange={(e) => setExcludeLegendary(e.target.checked)}
-                    className="accent-sky-500"
-                  />
-                </label>
-                <label className="flex cursor-pointer items-center justify-between gap-2">
-                  <span>优先仅用已收服</span>
-                  <input
-                    type="checkbox"
-                    checked={caughtOnly}
-                    onChange={(e) => setCaughtOnly(e.target.checked)}
-                    className="accent-emerald-500"
-                  />
-                </label>
-                {genFilter !== null && (
-                  <label className="flex cursor-pointer items-center justify-between gap-2">
-                    <span>仅限第 {genFilter} 代本土新宠</span>
-                    <input
-                      type="checkbox"
-                      checked={nativeGenOnly}
-                      onChange={(e) => handleToggleNativeGenOnly(e.target.checked)}
-                      className="accent-violet-500"
-                    />
-                  </label>
-                )}
-                {filledCount > 0 && genFilter !== null && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMoreMenuOpen(false)
-                      handleRebuildForGen(genFilter)
-                    }}
-                    className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-sky-500/10 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-500/18 dark:text-sky-200"
-                  >
-                    按第 {genFilter} 代保留核心重配
-                  </button>
-                )}
-                {filledCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const snapshot = activeTeam.members.map((s) => (s ? { ...s } : null))
-                      clearActiveTeam()
-                      setFixProposals([])
-                      setMoreMenuOpen(false)
-                      toast.info('已清空当前队伍', {
-                        action: {
-                          label: '撤销',
-                          onAction: () => replaceActiveTeamMembers(snapshot),
-                        },
-                      })
-                    }}
-                    className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-rose-300/60 bg-rose-500/10 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/18 dark:border-rose-500/40 dark:text-rose-200"
-                  >
-                    <Trash2 className="size-3" />
-                    清空当前队伍
-                  </button>
-                )}
-              </div>
+              <option value="auto">智能跟随本命世代</option>
+              {TEAM_GENERATION_META.map((item) => (
+                <option key={item.gen} value={item.gen}>
+                  {item.shortLabel} · {item.gamesLabel}
+                </option>
+              ))}
+              <option value="all">全世代自由混搭</option>
+            </select>
+
+            {/* 已有完整队伍且处于老世代时，支持保留核心一键切第 9 代朱紫重配 */}
+            {filledCount > 0 && genFilter !== null && genFilter !== 9 && subView === 'workbench' && (
+              <button
+                type="button"
+                onClick={() => handleRebuildForGen(9)}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-sky-400/50 bg-sky-500/12 px-2.5 text-[11px] font-semibold text-sky-800 transition-colors hover:bg-sky-500/20 dark:text-sky-200"
+              >
+                <Sparkles className="size-3" />
+                按第 9 代朱/紫重配
+              </button>
             )}
           </div>
+
+          {/* 右侧单一主焦点 + 分享 + ··· */}
+          <div className="flex items-center gap-2">
+            {filledCount > 0 && filledCount < 6 ? (
+              <GlassActionButton
+                size="sm"
+                resetKey={actionResetKey}
+                resetAfter={900}
+                icon={<Sparkles className="size-3.5" />}
+                pendingLabel="配队中…"
+                successLabel="已补齐"
+                onAction={handleFillRemaining}
+              >
+                一键补齐 {6 - filledCount} 位
+              </GlassActionButton>
+            ) : filledCount === 6 ? (
+              <GlassActionButton
+                size="sm"
+                resetKey={actionResetKey}
+                icon={<Crown className="size-3.5" />}
+                onAction={onNavigateToBossTest}
+              >
+                去测 Boss 攻坚
+              </GlassActionButton>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={() => setShareOpen(true)}
+              className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 px-3 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-sky-400/60"
+            >
+              <Share2 className="size-3.5" />
+              <span className="hidden sm:inline">分享/备份</span>
+            </button>
+
+            <div ref={moreMenuRef} className="relative">
+              <button
+                type="button"
+                aria-label="更多配队设置"
+                onClick={() => setMoreMenuOpen((v) => !v)}
+                className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 text-[var(--dex-text)] transition-colors hover:border-sky-400/60"
+              >
+                <MoreHorizontal className="size-4" />
+              </button>
+              {moreMenuOpen && (
+                <div className="absolute top-10 right-0 z-30 w-56 space-y-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-3 text-xs shadow-xl backdrop-blur-xl">
+                  <p className="text-[10.5px] font-bold text-[var(--dex-text-muted)]">智能推荐偏好</p>
+                  <label className="flex cursor-pointer items-center justify-between gap-2">
+                    <span>排除传说/幻之宝可梦</span>
+                    <input
+                      type="checkbox"
+                      checked={excludeLegendary}
+                      onChange={(e) => setExcludeLegendary(e.target.checked)}
+                      className="accent-sky-500"
+                    />
+                  </label>
+                  <label className="flex cursor-pointer items-center justify-between gap-2">
+                    <span>优先仅用已收服</span>
+                    <input
+                      type="checkbox"
+                      checked={caughtOnly}
+                      onChange={(e) => setCaughtOnly(e.target.checked)}
+                      className="accent-emerald-500"
+                    />
+                  </label>
+                  {genFilter !== null && (
+                    <label className="flex cursor-pointer items-center justify-between gap-2">
+                      <span>仅限第 {genFilter} 代本土新宠</span>
+                      <input
+                        type="checkbox"
+                        checked={nativeGenOnly}
+                        onChange={(e) => handleToggleNativeGenOnly(e.target.checked)}
+                        className="accent-violet-500"
+                      />
+                    </label>
+                  )}
+                  {filledCount > 0 && genFilter !== null && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMoreMenuOpen(false)
+                        handleRebuildForGen(genFilter)
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-sky-500/10 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-500/18 dark:text-sky-200"
+                    >
+                      按第 {genFilter} 代保留核心重配
+                    </button>
+                  )}
+                  {filledCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const snapshot = activeTeam.members.map((s) => (s ? { ...s } : null))
+                        clearActiveTeam()
+                        setFixProposals([])
+                        setMoreMenuOpen(false)
+                        toast.info('已清空当前队伍', {
+                          action: {
+                            label: '撤销',
+                            onAction: () => replaceActiveTeamMembers(snapshot),
+                          },
+                        })
+                      }}
+                      className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-rose-300/60 bg-rose-500/10 py-1.5 text-[11px] font-semibold text-rose-700 hover:bg-rose-500/18 dark:border-rose-500/40 dark:text-rose-200"
+                    >
+                      <Trash2 className="size-3" />
+                      清空当前队伍
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 子视图内容 */}
       {subView === 'templates' ? (
@@ -933,58 +1240,42 @@ export function TeamBuilderPanel({
           onApplyTemplate={handleApplyTemplate}
         />
       ) : (
-        <div className="flex flex-col gap-4">
-          {/* 空队「3 秒开启冠军阵容」双入口引导卡（z-20 压过下方空槽舞台 z-0） */}
+        <div className={isAndroid ? 'flex flex-col gap-2.5' : 'flex flex-col gap-4'}>
+          {/* 空队「3 秒开启冠军阵容」引导卡（P03 门控：安卓端压缩说明与芯片为横向滚条，6 槽配队舞台紧跟首屏） */}
           {filledCount === 0 && (
-            <section
-              aria-label="新手快速开启冠军阵容"
-              className="relative z-20 grid grid-cols-1 gap-3.5 lg:grid-cols-12"
-            >
-              {/* 左：选 1 只本命一键成队 */}
-              <div
-                className="relative z-20 flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-5 backdrop-blur-md lg:col-span-7"
-                style={{
-                  backgroundImage:
-                    'radial-gradient(120% 90% at 10% -10%, rgba(14, 165, 233, 0.16) 0%, transparent 65%)',
-                }}
+            isAndroid ? (
+              <section
+                aria-label="新手快速开启冠军阵容"
+                className="relative z-20 flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-3"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h2 className="flex items-center gap-1.5 text-base font-bold text-[var(--dex-text)]">
-                      <Sparkles className="size-4 text-amber-500" />
-                      选 1 只本命，一键配出冠军阵容
-                    </h2>
-                    <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
-                      {typeof genMode === 'number'
-                        ? `当前已锁定${getGenBadgeText(genMode)}${nativeGenOnly ? '（仅限本土新宠）' : '（含 1–' + genMode + ' 代可用宝可梦）'}，绝不塞入未来世代。`
-                        : genMode === 'all'
-                          ? '当前为全世代自由混搭模式，自动补齐联防、打击面与物特均衡。'
-                          : '默认智能跟随本命初登场世代配队（如选第 5 代火神蛾，只用 1–5 代可用宠）。'}
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--dex-text)]">
+                    <Sparkles className="size-4 shrink-0 text-amber-500" />
+                    选 1 只本命一键成队
+                  </h2>
                   {typeof genMode === 'number' && (
                     <button
                       type="button"
                       onClick={() => handleToggleNativeGenOnly(!nativeGenOnly)}
-                      className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      className={`shrink-0 cursor-pointer rounded-full border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap transition-colors ${
                         nativeGenOnly
                           ? 'border-violet-500/60 bg-violet-500/18 text-violet-900 dark:text-violet-100'
-                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
                       }`}
                     >
-                      {nativeGenOnly ? `✓ 仅第 ${genMode} 代新宠` : `仅第 ${genMode} 代新宠`}
+                      {nativeGenOnly ? `✓ 仅Gen${genMode}新宠` : `仅Gen${genMode}新宠`}
                     </button>
                   )}
                 </div>
 
-                {/* 快捷游玩世代胶囊（一眼切换） */}
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {/* 快捷游玩世代横向条 */}
+                <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto text-[11px]">
                   {[
                     { mode: 'auto' as GenMode, label: '跟随本命' },
-                    { mode: 9 as GenMode, label: '第 9 代·朱紫' },
-                    { mode: 5 as GenMode, label: '第 5 代·黑白' },
-                    { mode: 4 as GenMode, label: '第 4 代·白金' },
-                    { mode: 3 as GenMode, label: '第 3 代·绿宝石' },
+                    { mode: 9 as GenMode, label: 'Gen9·朱紫' },
+                    { mode: 5 as GenMode, label: 'Gen5·黑白' },
+                    { mode: 4 as GenMode, label: 'Gen4·白金' },
+                    { mode: 3 as GenMode, label: 'Gen3·绿宝石' },
                     { mode: 'all' as GenMode, label: '全世代' },
                   ].map((chip) => {
                     const active = genMode === chip.mode
@@ -993,10 +1284,10 @@ export function TeamBuilderPanel({
                         key={String(chip.mode)}
                         type="button"
                         onClick={() => handleGenModeChange(chip.mode)}
-                        className={`cursor-pointer rounded-full border px-2.5 py-0.5 font-semibold transition-colors ${
+                        className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-0.5 font-semibold whitespace-nowrap transition-colors ${
                           active
                             ? 'border-sky-500/70 bg-sky-500/18 text-sky-900 dark:text-sky-100'
-                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
                         }`}
                       >
                         {chip.label}
@@ -1005,6 +1296,7 @@ export function TeamBuilderPanel({
                   })}
                 </div>
 
+                {/* 搜索框 */}
                 <div ref={coreSearchWrapRef} className="relative z-30">
                   <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
                   <input
@@ -1017,16 +1309,15 @@ export function TeamBuilderPanel({
                     }}
                     placeholder={
                       typeof genMode === 'number'
-                        ? `搜索宝可梦一键按第 ${genMode} 世代配队…`
-                        : '输入你最喜欢的宝可梦（如 喷火龙 / 火神蛾 / 烈咬陆鲨 / 阿罗拉九尾）…'
+                        ? `搜宝可梦按第 ${genMode} 代一键成队…`
+                        : '搜本命宝可梦（如 喷火龙 / 烈咬陆鲨）…'
                     }
-                    className="h-10 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/80 pr-4 pl-9 text-xs text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus:border-sky-400/75"
+                    className="h-9.5 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-3 pl-9 text-xs text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus:border-sky-400/75"
                   />
                   {coreSearchOpen && coreSearchResults.length > 0 && (
-                    <div className="absolute top-12 right-0 left-0 z-40 max-h-64 overflow-y-auto rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-1.5 shadow-2xl backdrop-blur-xl">
+                    <div className="absolute top-11 right-0 left-0 z-40 max-h-60 overflow-y-auto rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-1.5 shadow-2xl">
                       {coreSearchResults.map((entry) => {
                         const firstGen = getEntryFirstGen(entry)
-                        const maxGen = entry.gens.length > 0 ? Math.max(...entry.gens) : 9
                         const outOfLockedGen =
                           typeof genMode === 'number' && !entry.gens.includes(genMode)
                         return (
@@ -1034,33 +1325,24 @@ export function TeamBuilderPanel({
                             key={entry.key}
                             type="button"
                             onClick={() => handleBuildFromCore(entry)}
-                            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-sky-500/12"
+                            className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs active:bg-sky-500/12"
                           >
                             <div className="flex min-w-0 items-center gap-2">
                               <MediaImage
                                 id={entry.mediaId}
                                 fallbackId={entry.id}
                                 alt={getMemberDisplayName(entry)}
-                                className="size-8 shrink-0"
+                                className="size-7 shrink-0"
                               />
                               <span className="truncate font-bold text-[var(--dex-text)]">
                                 {getMemberDisplayName(entry)}
                               </span>
-                              <span className="shrink-0 text-[10.5px] text-[var(--dex-text-muted)]">
-                                {entry.types.join(' / ')}
+                              <span className="shrink-0 text-[10px] text-[var(--dex-text-muted)]">
+                                {entry.types.join('/')}
                               </span>
-                              {outOfLockedGen ? (
-                                <span className="shrink-0 rounded-full bg-amber-500/16 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800 dark:text-amber-200">
-                                  仅第 {firstGen === maxGen ? firstGen : `${firstGen}–${maxGen}`} 代
-                                </span>
-                              ) : (
-                                <span className="shrink-0 rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[9.5px] text-[var(--dex-text-muted)] dark:bg-white/[0.08]">
-                                  第 {firstGen} 代起
-                                </span>
-                              )}
                             </div>
-                            <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-200">
-                              {outOfLockedGen ? `按第${firstGen}代配队` : '一键成队'}
+                            <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold whitespace-nowrap text-sky-700 dark:text-sky-200">
+                              {outOfLockedGen ? `按Gen${firstGen}配` : '一键成队'}
                             </span>
                           </button>
                         )
@@ -1069,126 +1351,307 @@ export function TeamBuilderPanel({
                   )}
                 </div>
 
-                {/* 10 只人气本命头像芯片（随锁定世代动态切换） */}
-                <div className="flex flex-wrap items-center gap-1.5">
+                {/* 人气本命横向滚动芯片 */}
+                <div className="android-no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5">
                   {popularCores.map((entry) => (
                     <button
                       key={entry.key}
                       type="button"
                       onClick={() => handleBuildFromCore(entry)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 py-0.5 pr-2.5 pl-1 text-[11px] font-semibold text-[var(--dex-text)] transition-all hover:scale-[1.03] hover:border-sky-400/70"
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] py-0.5 pr-2.5 pl-1 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text)]"
                     >
                       <MediaImage
                         id={entry.mediaId}
                         fallbackId={entry.id}
                         alt={entry.speciesName}
-                        className="size-6 shrink-0"
+                        className="size-5.5 shrink-0"
                       />
                       {entry.isDefault ? entry.speciesName : getMemberDisplayName(entry)}
                     </button>
                   ))}
                 </div>
-              </div>
 
-              {/* 右：逛 15 套大神模板库 */}
-              <div
-                className="relative z-10 flex flex-col justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-5 backdrop-blur-md lg:col-span-5"
-                style={{
-                  backgroundImage:
-                    'radial-gradient(120% 90% at 90% -10%, rgba(245, 158, 11, 0.18) 0%, transparent 65%)',
-                }}
-              >
-                <div className="space-y-1.5">
-                  <h2 className="flex items-center gap-1.5 text-base font-bold text-[var(--dex-text)]">
-                    <Trophy className="size-4 text-amber-500" />
-                    直接抄作业 · 15 套真冠军神队
-                  </h2>
-                  <p className="text-xs leading-relaxed text-[var(--dex-text-muted)]">
-                    涵盖新手通关铁三角、对战塔三幻神、雨晴沙雪天气、戏法空间与 2024 世锦赛冠军原班构筑，全部附 2 步开局打法口诀。
-                  </p>
+                {/* 抄作业快捷条 */}
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--dex-border)]/70 pt-2">
+                  <div className="android-no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+                    {TEAM_TEMPLATES.slice(0, 2).map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => handleApplyTemplate(tpl)}
+                        className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-amber-400/50 bg-amber-50/75 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap text-amber-950 dark:border-amber-500/35 dark:bg-amber-950/35 dark:text-amber-100"
+                      >
+                        <Trophy className="size-3 shrink-0 text-amber-500" />
+                        <span>{tpl.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSubView('templates')}
+                    className="shrink-0 cursor-pointer rounded-full bg-[var(--dex-text)] px-2.5 py-1 text-[11px] font-bold whitespace-nowrap text-[var(--dex-screen-bg)]"
+                  >
+                    全部 {TEAM_TEMPLATES.length} 套 →
+                  </button>
                 </div>
+              </section>
+            ) : (
+              <section
+                aria-label="新手快速开启冠军阵容"
+                className="relative z-20 grid grid-cols-1 gap-3.5 lg:grid-cols-12"
+              >
+                {/* 左：选 1 只本命一键成队 */}
+                <div
+                  className="relative z-20 flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-5 backdrop-blur-md lg:col-span-7"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(120% 90% at 10% -10%, rgba(14, 165, 233, 0.16) 0%, transparent 65%)',
+                  }}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h2 className="flex items-center gap-1.5 text-base font-bold text-[var(--dex-text)]">
+                        <Sparkles className="size-4 text-amber-500" />
+                        选 1 只本命，一键配出冠军阵容
+                      </h2>
+                      <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
+                        {typeof genMode === 'number'
+                          ? `当前已锁定${getGenBadgeText(genMode)}${nativeGenOnly ? '（仅限本土新宠）' : '（含 1–' + genMode + ' 代可用宝可梦）'}，绝不塞入未来世代。`
+                          : genMode === 'all'
+                            ? '当前为全世代自由混搭模式，自动补齐联防、打击面与物特均衡。'
+                            : '默认智能跟随本命初登场世代配队（如选第 5 代火神蛾，只用 1–5 代可用宠）。'}
+                      </p>
+                    </div>
+                    {typeof genMode === 'number' && (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleNativeGenOnly(!nativeGenOnly)}
+                        className={`shrink-0 cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                          nativeGenOnly
+                            ? 'border-violet-500/60 bg-violet-500/18 text-violet-900 dark:text-violet-100'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                        }`}
+                      >
+                        {nativeGenOnly ? `✓ 仅第 ${genMode} 代新宠` : `仅第 ${genMode} 代新宠`}
+                      </button>
+                    )}
+                  </div>
 
-                {/* 热门模板预览缩略 */}
-                <div className="grid grid-cols-2 gap-2">
-                  {TEAM_TEMPLATES.slice(0, 2).map((tpl) => (
-                    <button
-                      key={tpl.id}
-                      type="button"
-                      onClick={() => handleApplyTemplate(tpl)}
-                      className="flex cursor-pointer flex-col gap-1.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 p-2.5 text-left transition-colors hover:border-amber-400/65"
-                    >
-                      <span className="truncate text-[11px] font-bold text-[var(--dex-text)]">
-                        {tpl.name}
-                      </span>
-                      <div className="flex -space-x-1.5">
-                        {tpl.members.slice(0, 5).map((m) => {
-                          const e = rosterMap.get(m.entryKey)
-                          const fid = Number.parseInt(m.entryKey.split(':')[0] ?? '1', 10)
+                  {/* 快捷游玩世代胶囊（一眼切换） */}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    {[
+                      { mode: 'auto' as GenMode, label: '跟随本命' },
+                      { mode: 9 as GenMode, label: '第 9 代·朱紫' },
+                      { mode: 5 as GenMode, label: '第 5 代·黑白' },
+                      { mode: 4 as GenMode, label: '第 4 代·白金' },
+                      { mode: 3 as GenMode, label: '第 3 代·绿宝石' },
+                      { mode: 'all' as GenMode, label: '全世代' },
+                    ].map((chip) => {
+                      const active = genMode === chip.mode
+                      return (
+                        <button
+                          key={String(chip.mode)}
+                          type="button"
+                          onClick={() => handleGenModeChange(chip.mode)}
+                          className={`cursor-pointer rounded-full border px-2.5 py-0.5 font-semibold transition-colors ${
+                            active
+                              ? 'border-sky-500/70 bg-sky-500/18 text-sky-900 dark:text-sky-100'
+                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/60 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  <div ref={coreSearchWrapRef} className="relative z-30">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+                    <input
+                      type="search"
+                      value={coreQuery}
+                      onFocus={() => setCoreSearchOpen(true)}
+                      onChange={(e) => {
+                        setCoreQuery(e.target.value)
+                        setCoreSearchOpen(true)
+                      }}
+                      placeholder={
+                        typeof genMode === 'number'
+                          ? `搜索宝可梦一键按第 ${genMode} 世代配队…`
+                          : '输入你最喜欢的宝可梦（如 喷火龙 / 火神蛾 / 烈咬陆鲨 / 阿罗拉九尾）…'
+                      }
+                      className="h-10 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/80 pr-4 pl-9 text-xs text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus:border-sky-400/75"
+                    />
+                    {coreSearchOpen && coreSearchResults.length > 0 && (
+                      <div className="absolute top-12 right-0 left-0 z-40 max-h-64 overflow-y-auto rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/98 p-1.5 shadow-2xl backdrop-blur-xl">
+                        {coreSearchResults.map((entry) => {
+                          const firstGen = getEntryFirstGen(entry)
+                          const maxGen = entry.gens.length > 0 ? Math.max(...entry.gens) : 9
+                          const outOfLockedGen =
+                            typeof genMode === 'number' && !entry.gens.includes(genMode)
                           return (
-                            <span
-                              key={m.entryKey}
-                              className="flex size-7 items-center justify-center rounded-full border border-[var(--dex-panel-bg)] bg-[var(--dex-panel-bg)]/95 p-0.5"
+                            <button
+                              key={entry.key}
+                              type="button"
+                              onClick={() => handleBuildFromCore(entry)}
+                              className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs hover:bg-sky-500/12"
                             >
-                              <MediaImage
-                                id={e?.mediaId ?? fid}
-                                fallbackId={fid}
-                                alt={e?.speciesName ?? m.entryKey}
-                                className="size-full"
-                              />
-                            </span>
+                              <div className="flex min-w-0 items-center gap-2">
+                                <MediaImage
+                                  id={entry.mediaId}
+                                  fallbackId={entry.id}
+                                  alt={getMemberDisplayName(entry)}
+                                  className="size-8 shrink-0"
+                                />
+                                <span className="truncate font-bold text-[var(--dex-text)]">
+                                  {getMemberDisplayName(entry)}
+                                </span>
+                                <span className="shrink-0 text-[10.5px] text-[var(--dex-text-muted)]">
+                                  {entry.types.join(' / ')}
+                                </span>
+                                {outOfLockedGen ? (
+                                  <span className="shrink-0 rounded-full bg-amber-500/16 px-1.5 py-0.5 text-[9.5px] font-semibold text-amber-800 dark:text-amber-200">
+                                    仅第 {firstGen === maxGen ? firstGen : `${firstGen}–${maxGen}`} 代
+                                  </span>
+                                ) : (
+                                  <span className="shrink-0 rounded-full bg-black/[0.05] px-1.5 py-0.5 text-[9.5px] text-[var(--dex-text-muted)] dark:bg-white/[0.08]">
+                                    第 {firstGen} 代起
+                                  </span>
+                                )}
+                              </div>
+                              <span className="shrink-0 rounded-full bg-sky-500/15 px-2 py-0.5 text-[10px] font-bold text-sky-700 dark:text-sky-200">
+                                {outOfLockedGen ? `按第${firstGen}代配队` : '一键成队'}
+                              </span>
+                            </button>
                           )
                         })}
                       </div>
-                    </button>
-                  ))}
+                    )}
+                  </div>
+
+                  {/* 10 只人气本命头像芯片（随锁定世代动态切换） */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {popularCores.map((entry) => (
+                      <button
+                        key={entry.key}
+                        type="button"
+                        onClick={() => handleBuildFromCore(entry)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 py-0.5 pr-2.5 pl-1 text-[11px] font-semibold text-[var(--dex-text)] transition-all hover:scale-[1.03] hover:border-sky-400/70"
+                      >
+                        <MediaImage
+                          id={entry.mediaId}
+                          fallbackId={entry.id}
+                          alt={entry.speciesName}
+                          className="size-6 shrink-0"
+                        />
+                        {entry.isDefault ? entry.speciesName : getMemberDisplayName(entry)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setSubView('templates')}
-                  className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--dex-text)] text-xs font-bold text-[var(--dex-screen-bg)] transition-opacity hover:opacity-90"
+                {/* 右：逛 15 套大神模板库 */}
+                <div
+                  className="relative z-10 flex flex-col justify-between gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-5 backdrop-blur-md lg:col-span-5"
+                  style={{
+                    backgroundImage:
+                      'radial-gradient(120% 90% at 90% -10%, rgba(245, 158, 11, 0.18) 0%, transparent 65%)',
+                  }}
                 >
-                  <BookOpen className="size-3.5" />
-                  浏览全部 {TEAM_TEMPLATES.length} 套冠军模板
-                </button>
-              </div>
-            </section>
+                  <div className="space-y-1.5">
+                    <h2 className="flex items-center gap-1.5 text-base font-bold text-[var(--dex-text)]">
+                      <Trophy className="size-4 text-amber-500" />
+                      直接抄作业 · 15 套真冠军神队
+                    </h2>
+                    <p className="text-xs leading-relaxed text-[var(--dex-text-muted)]">
+                      涵盖新手通关铁三角、对战塔三幻神、雨晴沙雪天气、戏法空间与 2024 世锦赛冠军原班构筑，全部附 2 步开局打法口诀。
+                    </p>
+                  </div>
+
+                  {/* 热门模板预览缩略 */}
+                  <div className="grid grid-cols-2 gap-2">
+                    {TEAM_TEMPLATES.slice(0, 2).map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => handleApplyTemplate(tpl)}
+                        className="flex cursor-pointer flex-col gap-1.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 p-2.5 text-left transition-colors hover:border-amber-400/65"
+                      >
+                        <span className="truncate text-[11px] font-bold text-[var(--dex-text)]">
+                          {tpl.name}
+                        </span>
+                        <div className="flex -space-x-1.5">
+                          {tpl.members.slice(0, 5).map((m) => {
+                            const e = rosterMap.get(m.entryKey)
+                            const fid = Number.parseInt(m.entryKey.split(':')[0] ?? '1', 10)
+                            return (
+                              <span
+                                key={m.entryKey}
+                                className="flex size-7 items-center justify-center rounded-full border border-[var(--dex-panel-bg)] bg-[var(--dex-panel-bg)]/95 p-0.5"
+                              >
+                                <MediaImage
+                                  id={e?.mediaId ?? fid}
+                                  fallbackId={fid}
+                                  alt={e?.speciesName ?? m.entryKey}
+                                  className="size-full"
+                                />
+                              </span>
+                            )
+                          })}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSubView('templates')}
+                    className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[var(--dex-text)] text-xs font-bold text-[var(--dex-screen-bg)] transition-opacity hover:opacity-90"
+                  >
+                    <BookOpen className="size-3.5" />
+                    浏览全部 {TEAM_TEMPLATES.length} 套冠军模板
+                  </button>
+                </div>
+              </section>
+            )
           )}
 
-          {/* 6 格液态玻璃阵容舞台 */}
-          <TeamRosterStage
-            members={activeTeam.members}
-            rosterMap={rosterMap}
-            caughtSet={caughtSet}
-            genFilter={genFilter}
-            loadingMoves={loadingMoves}
-            onSlotClick={handleSlotClick}
-            onQuickReplace={(idx) => setPickerState({ open: true, slotIndex: idx, resistType: null })}
-            onToggleLock={(idx) => toggleSlotLocked(idx)}
-            onRemoveSlot={(idx) => {
-              const removed = activeTeam.members[idx]
-              const name = removed ? getMemberDisplayName(rosterMap.get(removed.entryKey) ?? ({ speciesName: removed.entryKey, isDefault: true, formName: '' } as BattleRosterEntry)) : ''
-              setTeamSlot(idx, null)
-              setFixProposals([])
-              if (removed) {
-                toast.info(`已将「${name}」移出阵容`, {
-                  action: { label: '撤销', onAction: () => setTeamSlot(idx, removed) },
-                })
-              }
-            }}
-          />
+          {/* 6 格液态玻璃阵容舞台与队伍体检仪（安卓端包裹紧凑内边距与按钮不折行） */}
+          <div className={isAndroid ? 'flex flex-col gap-2.5 [&_section]:!rounded-2xl [&_section]:!p-3' : 'contents'}>
+            <TeamRosterStage
+              members={activeTeam.members}
+              rosterMap={rosterMap}
+              caughtSet={caughtSet}
+              genFilter={genFilter}
+              loadingMoves={loadingMoves}
+              onSlotClick={handleSlotClick}
+              onQuickReplace={(idx) => setPickerState({ open: true, slotIndex: idx, resistType: null })}
+              onToggleLock={(idx) => toggleSlotLocked(idx)}
+              onRemoveSlot={(idx) => {
+                const removed = activeTeam.members[idx]
+                const name = removed ? getMemberDisplayName(rosterMap.get(removed.entryKey) ?? ({ speciesName: removed.entryKey, isDefault: true, formName: '' } as BattleRosterEntry)) : ''
+                setTeamSlot(idx, null)
+                setFixProposals([])
+                if (removed) {
+                  toast.info(`已将「${name}」移出阵容`, {
+                    action: { label: '撤销', onAction: () => setTeamSlot(idx, removed) },
+                  })
+                }
+              }}
+            />
 
-          {/* 队伍体检仪 */}
-          <TeamHealthDashboard
-            health={health}
-            rosterMap={rosterMap}
-            fixProposals={fixProposals}
-            onRequestFix={handleRequestFix}
-            onApplyFix={handleApplyFix}
-            onDismissFix={() => setFixProposals([])}
-            onFindResistForType={handleFindResistForType}
-            onTestBoss={onNavigateToBossTest}
-          />
+            {/* 队伍体检仪 */}
+            <TeamHealthDashboard
+              health={health}
+              rosterMap={rosterMap}
+              fixProposals={fixProposals}
+              onRequestFix={handleRequestFix}
+              onApplyFix={handleApplyFix}
+              onDismissFix={() => setFixProposals([])}
+              onFindResistForType={handleFindResistForType}
+              onTestBoss={onNavigateToBossTest}
+            />
+          </div>
         </div>
       )}
 

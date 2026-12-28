@@ -19,11 +19,13 @@ import {
   RotateCcw,
   Search,
   ShoppingBag,
+  SlidersHorizontal,
   Swords,
   Ticket,
   Trophy,
   X,
 } from 'lucide-react'
+import { AndroidFilterSheet } from '@/components/AndroidFilterSheet'
 import {
   GlassButton,
   GlassButtonGroup,
@@ -46,6 +48,7 @@ import { QuickPageScrubber } from '@/components/QuickPageScrubber'
 import { TypeBadge } from '@/components/TypeBadge'
 import { loadMovesList } from '@/lib/dataLoader'
 import { useGameContext } from '@/lib/gameContext'
+import { isAndroidApp } from '@/lib/platform'
 import {
   compareItemsByPriceAsc,
   findMatchedAcquisitionHint,
@@ -321,6 +324,8 @@ export function ItemsPage() {
   const [sortBy, setSortBy] = useState<ItemSortKey>(initial.sort)
   const [page, setPage] = useState<number>(initial.page)
   const [pagePickerOpen, setPagePickerOpen] = useState(false)
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const isAndroid = isAndroidApp()
 
   // 外层未挂载全局 Provider 时的局部兜底弹窗状态
   const [fallbackDialogOpen, setFallbackDialogOpen] = useState(false)
@@ -341,7 +346,7 @@ export function ItemsPage() {
   const lastSearchRef = useRef<string>(searchParams.toString())
   const skipNextUrlWriteRef = useRef<boolean>(false)
   const pagePickerRef = useRef<HTMLElement>(null)
-  const highlightedRowRef = useRef<HTMLTableRowElement | null>(null)
+  const highlightedRowRef = useRef<HTMLElement | null>(null)
   const locatedHighlightKeyRef = useRef<string>('')
   const scrolledHighlightKeyRef = useRef<string>('')
 
@@ -1013,6 +1018,1282 @@ export function ItemsPage() {
     setPage(nextPage)
     setPagePickerOpen(false)
   }, [])
+
+  const handleResetAndroidSheet = useCallback(() => {
+    setGenFilter('all')
+    if (tab === 'items') {
+      setCatFilter('all')
+      setAcqFilter('all')
+      setBossOnly(false)
+      setOnlyOwn(false)
+      setSortBy('default')
+    } else {
+      setGroupFilter('all')
+      setTmKindFilter('all')
+      setHighlightedTmId('')
+    }
+    setPage(1)
+    setPagePickerOpen(false)
+  }, [tab])
+
+  const currentItemSortLabel =
+    ITEM_SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? '分类默认排序'
+
+  const androidActiveChips = useMemo(() => {
+    if (!isAndroid) return [] as Array<{ key: string; label: ReactNode; onClear: () => void }>
+    const chips: Array<{ key: string; label: ReactNode; onClear: () => void }> = []
+    if (tab === 'items') {
+      if (effectiveOnlyOwn && currentGameVersion) {
+        chips.push({
+          key: 'onlyOwn',
+          label: `仅《${currentGameVersion.shortName}》可得`,
+          onClear: () => {
+            setOnlyOwn(false)
+            setPage(1)
+          },
+        })
+      }
+      if (catFilter !== 'all') {
+        chips.push({
+          key: 'cat',
+          label: ITEM_CATEGORY_LABELS[catFilter],
+          onClear: () => {
+            setCatFilter('all')
+            setPage(1)
+          },
+        })
+      }
+      if (acqFilter !== 'all') {
+        const meta = ITEM_ACQ_OPTIONS.find((o) => o.value === acqFilter)
+        chips.push({
+          key: 'acq',
+          label: meta?.label ?? acqFilter,
+          onClear: () => {
+            setAcqFilter('all')
+            setPage(1)
+          },
+        })
+      }
+      if (bossOnly) {
+        chips.push({
+          key: 'boss',
+          label: 'Boss 常用',
+          onClear: () => {
+            setBossOnly(false)
+            setPage(1)
+          },
+        })
+      }
+      if (genFilter !== 'all') {
+        chips.push({
+          key: 'gen',
+          label: `第 ${genFilter} 代`,
+          onClear: () => {
+            setGenFilter('all')
+            setPage(1)
+          },
+        })
+      }
+      if (sortBy !== 'default') {
+        chips.push({
+          key: 'sort',
+          label: currentItemSortLabel,
+          onClear: () => {
+            setSortBy('default')
+            setPage(1)
+          },
+        })
+      }
+    } else {
+      if (effectiveGroupFilter !== 'all') {
+        chips.push({
+          key: 'group',
+          label: effectiveGroupFilter,
+          onClear: () => {
+            setGroupFilter('all')
+            setPage(1)
+            clearTmHighlight()
+          },
+        })
+      } else if (genFilter !== 'all') {
+        chips.push({
+          key: 'gen',
+          label: `第 ${genFilter} 代`,
+          onClear: () => {
+            setGenFilter('all')
+            setPage(1)
+            clearTmHighlight()
+          },
+        })
+      }
+      if (tmKindFilter !== 'all') {
+        chips.push({
+          key: 'kind',
+          label: tmKindFilter,
+          onClear: () => {
+            setTmKindFilter('all')
+            setPage(1)
+            clearTmHighlight()
+          },
+        })
+      }
+    }
+    return chips
+  }, [
+    isAndroid,
+    tab,
+    effectiveOnlyOwn,
+    currentGameVersion,
+    catFilter,
+    acqFilter,
+    bossOnly,
+    genFilter,
+    sortBy,
+    currentItemSortLabel,
+    effectiveGroupFilter,
+    tmKindFilter,
+    clearTmHighlight,
+  ])
+
+  if (isAndroid) {
+    const activeFilterCount = androidActiveChips.length
+    const showVersionChipInBar =
+      tab === 'items' && Boolean(currentGameVersion) && !effectiveOnlyOwn
+    const hasChipRow = activeFilterCount > 0 || showVersionChipInBar
+
+    return (
+      <div className="flex flex-col gap-2.5">
+        {/* 安卓吸顶控制栏：紧凑双段切换 + 单行搜索与筛选角标 + 单行横滑已选胶囊 */}
+        <section
+          aria-label="道具与招式机导航与筛选"
+          className="dex-android-sticky-bar -mx-2.5 -mt-2 border-b border-[var(--dex-border)]/70 bg-[var(--dex-screen-bg)]/95 px-2.5 py-2"
+        >
+          {/* 双段切换：道具百科 / 招式机总库 */}
+          <div
+            role="tablist"
+            aria-label="道具与招式机视图切换"
+            className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'items'}
+              onClick={() => handleTabChange('items')}
+              className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                tab === 'items'
+                  ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                  : 'text-[var(--dex-text-muted)]'
+              }`}
+            >
+              <BookOpen className="size-3.5 shrink-0" />
+              <span>道具百科</span>
+              {itemsDataset && (
+                <span
+                  className={`lg-num rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                    tab === 'items'
+                      ? 'bg-white/20 text-current'
+                      : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                  }`}
+                >
+                  {itemsDataset.itemCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'tm'}
+              onClick={() => handleTabChange('tm')}
+              className={`inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-2.5 text-xs font-bold whitespace-nowrap transition-colors ${
+                tab === 'tm'
+                  ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
+                  : 'text-[var(--dex-text-muted)]'
+              }`}
+            >
+              <Disc3 className="size-3.5 shrink-0" />
+              <span>招式机总库</span>
+              {tmDataset && (
+                <span
+                  className={`lg-num rounded-full px-1.5 py-0 text-[10px] font-semibold ${
+                    tab === 'tm'
+                      ? 'bg-white/20 text-current'
+                      : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                  }`}
+                >
+                  {tmDataset.entryCount}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* 单行搜索 + 筛选角标按钮 */}
+          {!loading && !error && (
+            <div className="mt-2 flex items-center gap-2">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setPage(1)
+                    if (tab === 'tm') clearTmHighlight()
+                  }}
+                  placeholder={
+                    tab === 'items'
+                      ? '搜道具名 / 别名 / 效果 / 商店地点'
+                      : '搜 TM149 / 招式名 / 拼音 / 获取地点'
+                  }
+                  aria-label={tab === 'items' ? '搜索道具与树果百科' : '搜索招式机总库'}
+                  className="h-10 w-full rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-8 pl-9 text-sm text-[var(--dex-text)] outline-none placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] dark:placeholder:text-slate-400"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setQuery('')
+                      setPage(1)
+                      if (tab === 'tm') clearTmHighlight()
+                    }}
+                    aria-label="清空搜索词"
+                    className="absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)]"
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setFilterSheetOpen(true)}
+                aria-label={
+                  activeFilterCount > 0 ? `打开筛选抽屉（已选 ${activeFilterCount} 项）` : '打开筛选抽屉'
+                }
+                className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[0.98] ${
+                  activeFilterCount > 0
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent-soft)] text-[var(--dex-accent-text)]'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                }`}
+              >
+                <SlidersHorizontal className="size-3.5 shrink-0" />
+                <span>筛选</span>
+                {activeFilterCount > 0 && (
+                  <span className="lg-num inline-flex min-w-4.5 items-center justify-center rounded-full bg-[var(--dex-accent)] px-1 text-[10px] font-bold text-[var(--dex-accent-contrast)]">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* 已选条件单行横滑胶囊 */}
+          {!loading && !error && hasChipRow && (
+            <div className="android-no-scrollbar mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+              {showVersionChipInBar && currentGameVersion && (
+                <button
+                  type="button"
+                  onClick={() => setFilterSheetOpen(true)}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1 text-[11px] font-semibold text-[var(--dex-text)] whitespace-nowrap"
+                >
+                  <span
+                    aria-hidden
+                    className="size-1.5 rounded-full"
+                    style={{ backgroundColor: currentGameVersion.accentColor }}
+                  />
+                  <span>《{currentGameVersion.shortName}》</span>
+                </button>
+              )}
+              {androidActiveChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={chip.onClear}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-accent-border)] bg-[var(--dex-accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--dex-accent-text)] whitespace-nowrap active:scale-95"
+                >
+                  <span>{chip.label}</span>
+                  <X className="size-3 shrink-0 opacity-75" />
+                </button>
+              ))}
+              {activeFilterCount > 1 && (
+                <button
+                  type="button"
+                  onClick={handleResetAndroidSheet}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--dex-text-muted)] whitespace-nowrap"
+                >
+                  <RotateCcw className="size-3" />
+                  <span>清空</span>
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* 主体：加载 / 错误 / 道具 / 招式机 */}
+        {loading ? (
+          <section
+            aria-label="正在加载道具与招式机百科"
+            className="flex min-h-60 flex-col items-center justify-center gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-6 text-center"
+          >
+            <Package className="size-7 animate-pulse text-sky-500/80" />
+            <p className="text-sm font-semibold text-[var(--dex-text)]">
+              正在加载全世代道具与招式机总库…
+            </p>
+          </section>
+        ) : error ? (
+          <section
+            aria-label="道具与招式机百科加载失败"
+            className="flex min-h-52 flex-col items-center justify-center gap-3 rounded-2xl border border-rose-300/70 bg-rose-50/75 p-6 text-center dark:border-rose-500/40 dark:bg-rose-950/35"
+          >
+            <p className="text-sm font-bold text-rose-900 dark:text-rose-100">{error}</p>
+            <button
+              type="button"
+              onClick={() => void loadData(true)}
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--dex-accent)] px-4 text-xs font-semibold text-[var(--dex-accent-contrast)] whitespace-nowrap"
+            >
+              <RefreshCw className="size-3.5" />
+              重新加载
+            </button>
+          </section>
+        ) : tab === 'items' ? (
+          <>
+            {/* 极简统计微行 */}
+            <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-[var(--dex-text-muted)]">
+              <span className="lg-num truncate">
+                共 <strong className="text-[var(--dex-text)]">{filteredItems.length}</strong> /{' '}
+                {allItems.length} 项
+                {totalPages > 1 ? ` · 第 ${safePage}/${totalPages} 页` : ''}
+              </span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {acqStatus === 'error' && (
+                  <button
+                    type="button"
+                    onClick={() => void loadAcq(true)}
+                    className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10.5px] font-semibold text-rose-800 whitespace-nowrap dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200"
+                  >
+                    <RefreshCw className="size-2.5" />
+                    重试途径
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleViewModeChange(viewMode === 'grid' ? 'list' : 'grid')}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text)] whitespace-nowrap"
+                >
+                  {viewMode === 'grid' ? (
+                    <>
+                      <List className="size-3" />
+                      <span>切列表</span>
+                    </>
+                  ) : (
+                    <>
+                      <LayoutGrid className="size-3" />
+                      <span>切卡片</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {isWaitingAcqStrict ? (
+              <section
+                aria-label="正在加载获取途径筛选索引"
+                className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
+              >
+                {Array.from({ length: 6 }, (_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-32 animate-pulse rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/75"
+                  />
+                ))}
+              </section>
+            ) : isWaitingAcqSearch ? (
+              <section
+                aria-label="正在检索获取途径索引"
+                className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-4 py-10 text-center"
+              >
+                <Search className="size-6 animate-pulse text-sky-500/80" />
+                <p className="text-xs font-semibold text-[var(--dex-text)]">
+                  正在检索商店与获取地点索引…
+                </p>
+              </section>
+            ) : filteredItems.length === 0 ? (
+              <section
+                aria-label="无匹配道具"
+                className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-4 py-10 text-center"
+              >
+                <Package className="size-7 text-[var(--dex-text-muted)]/60" />
+                <p className="text-sm font-semibold text-[var(--dex-text)]">
+                  未找到符合条件的道具或树果
+                </p>
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-2">
+                  {crossTabTmMatchCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleTabChange('tm')}
+                      className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-violet-300/85 bg-violet-50 px-3.5 text-xs font-semibold text-violet-900 whitespace-nowrap dark:border-violet-500/40 dark:bg-violet-500/15 dark:text-violet-200"
+                    >
+                      <Disc3 className="size-3.5" />
+                      在招式机中查 {crossTabTmMatchCount} 条 →
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-sky-300/80 bg-sky-50 px-3.5 text-xs font-semibold text-sky-800 whitespace-nowrap dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200"
+                  >
+                    <RotateCcw className="size-3.5" />
+                    清空筛选
+                  </button>
+                </div>
+              </section>
+            ) : viewMode === 'list' ? (
+              <ItemListPreview
+                items={pagedItems}
+                totalMatchedCount={filteredItems.length}
+                offsetIndex={listOffsetIndex}
+                categoryTotalCounts={categoryCounts}
+                sortBy={sortBy}
+                hasQuery={Boolean(query.trim())}
+                onSortChange={handleListSortChange}
+                onOpenDetailDialog={handleOpenItemDetail}
+                onSelectCategory={handleSelectCategoryQuick}
+                acquisitions={acqDataset}
+                acqStatus={acqStatus}
+                currentGameVersion={currentGameVersion}
+                onRetryAcquisitions={() => void loadAcq(true)}
+                onShopClick={handleShopClickFromPreview}
+                matchedHintFn={getMatchedAcqHint}
+              />
+            ) : (
+              <section aria-label="道具与树果卡片网格">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {pagedItems.map((item) => {
+                    const visual = ITEM_CATEGORY_VISUALS[item.category]
+                    const wildCount = item.wildHolders?.length ?? 0
+                    const bossCount = item.usedByBossCount ?? 0
+                    const matchedHint = query.trim() ? getMatchedAcqHint(item.id) : null
+                    let footText = ''
+                    let footClass = 'text-[var(--dex-text-muted)]'
+                    if (matchedHint) {
+                      footText = `命中：${matchedHint}`
+                      footClass = 'text-sky-700 dark:text-sky-300 font-semibold'
+                    } else if (acqDerived && acqDataset) {
+                      const rec = acqDataset.items[item.id]
+                      if (currentGameVersion) {
+                        const vs = resolveItemVersionStatus(item, rec, currentGameVersion, acqDerived)
+                        if (vs.status === 'buyable') {
+                          const p = vs.summary?.bestBuyPrice
+                          footText = p
+                            ? `${p.location} ${formatPrice(p.price, p.currency)}`
+                            : `《${currentGameVersion.shortName}》可重复获取`
+                          footClass = 'text-emerald-700 dark:text-emerald-300 font-semibold'
+                        } else if (vs.status === 'limited') {
+                          footText = `《${currentGameVersion.shortName}》限量获取`
+                          footClass = 'text-amber-700 dark:text-amber-300 font-semibold'
+                        } else if (vs.status === 'dlc_only') {
+                          footText = `《${currentGameVersion.shortName}》需 DLC`
+                          footClass = 'text-violet-700 dark:text-violet-300 font-semibold'
+                        } else if (vs.status === 'counterpart_only') {
+                          footText = vs.headline.split(' · ')[0]
+                          footClass = 'text-orange-700 dark:text-orange-300 font-semibold'
+                        } else {
+                          footText = `《${currentGameVersion.shortName}》暂未收录`
+                        }
+                      } else {
+                        const lp = acqDerived.latestPriceByItem.get(item.id)
+                        const lg = acqDerived.latestAvailableGenByItem.get(item.id)
+                        const parts: string[] = []
+                        if (lp) parts.push(`${formatPrice(lp.price, lp.currency)} · ${lp.location}`)
+                        else if (lg) parts.push(`最新 G${lg} 有记录`)
+                        if (wildCount > 0) parts.push(`野生 ${wildCount}`)
+                        footText = parts.join(' · ')
+                      }
+                    }
+
+                    return (
+                      <article
+                        key={item.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`查看道具 ${item.nameZh} 详情`}
+                        onClick={() => handleOpenItemDetail(item.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            handleOpenItemDetail(item.id)
+                          }
+                        }}
+                        className="flex cursor-pointer flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3 text-left transition active:scale-[0.99]"
+                      >
+                        {/* 图标 + 名称 + 分类与世代 */}
+                        <div className="flex items-start gap-2.5">
+                          <ItemIcon
+                            itemId={item.id}
+                            category={item.category}
+                            size="md"
+                            framed
+                            className="!size-10 !rounded-xl shrink-0 [&>img]:!size-7"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <h2 className="truncate text-[15px] font-bold tracking-tight text-[var(--dex-text)]">
+                                {item.nameZh}
+                              </h2>
+                              {item.gen && item.gen > 0 && (
+                                <span className="lg-num shrink-0 rounded-full border border-sky-300/75 bg-sky-50 px-1.5 py-0 text-[10px] font-medium text-sky-800 whitespace-nowrap dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200">
+                                  G{item.gen}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              <span
+                                className={`inline-flex items-center gap-1 rounded-full border px-1.5 py-0 text-[10px] font-semibold whitespace-nowrap ${visual.badgeClass}`}
+                              >
+                                <span className={`size-1.5 rounded-full ${visual.dotClass}`} />
+                                {ITEM_CATEGORY_LABELS[item.category]}
+                              </span>
+                              {typeof item.flingPower === 'number' && (
+                                <span className="lg-num inline-flex items-center gap-0.5 rounded-full border border-orange-300/75 bg-orange-50 px-1.5 py-0 text-[10px] font-semibold text-orange-800 whitespace-nowrap dark:border-orange-500/35 dark:bg-orange-500/15 dark:text-orange-200">
+                                  投掷 {item.flingPower}
+                                </span>
+                              )}
+                              {wildCount > 0 && (
+                                <span className="lg-num inline-flex items-center rounded-full border border-emerald-300/75 bg-emerald-50 px-1.5 py-0 text-[10px] font-semibold text-emerald-800 whitespace-nowrap dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
+                                  野 {wildCount}
+                                </span>
+                              )}
+                              {bossCount > 0 && (
+                                <span className="lg-num inline-flex items-center rounded-full border border-amber-300/75 bg-amber-50 px-1.5 py-0 text-[10px] font-semibold text-amber-900 whitespace-nowrap dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200">
+                                  B×{bossCount}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <p className="line-clamp-2 text-xs leading-relaxed text-[var(--dex-text-muted)]">
+                          {item.desc || item.battleEffect || '点击查看道具完整说明与关联信息。'}
+                        </p>
+
+                        <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--dex-border)]/50 pt-1.5 text-[11px]">
+                          <span className={`lg-num min-w-0 flex-1 truncate ${footClass}`}>
+                            {footText || item.nameEn || item.id}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-sky-700 whitespace-nowrap dark:text-sky-300">
+                            <span>详情</span>
+                            <ChevronRight className="size-3.5" />
+                          </span>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              </section>
+            )}
+          </>
+        ) : (
+          <>
+            {/* Tab 2：招式机极简统计微行 */}
+            <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-[var(--dex-text-muted)]">
+              <span className="lg-num truncate">
+                命中 <strong className="text-[var(--dex-text)]">{filteredTmEntries.length}</strong> 条
+                （涵盖 {uniqueMoveCount} 招）
+                {filteredTmEntries.length > TM_PAGE_SIZE ? ` · 第 ${safePage}/${totalPages} 页` : ''}
+              </span>
+              {currentTmGroupRef && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isViewingCurrentGameGroup) {
+                      setGenFilter('all')
+                      setGroupFilter('all')
+                    } else {
+                      setGenFilter(String(currentTmGroupRef.gen))
+                      setGroupFilter(currentTmGroupRef.gameGroup)
+                    }
+                    setPage(1)
+                    clearTmHighlight()
+                  }}
+                  className={`inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap ${
+                    isViewingCurrentGameGroup
+                      ? 'border-sky-500 bg-sky-500 text-white'
+                      : 'border-sky-300/80 bg-sky-50 text-sky-800 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200'
+                  }`}
+                >
+                  <span>{isViewingCurrentGameGroup ? '已滤当前' : currentTmGroupRef.gameGroup}</span>
+                </button>
+              )}
+            </div>
+
+            {filteredTmEntries.length === 0 ? (
+              <section
+                aria-label="无匹配招式机"
+                className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-4 py-10 text-center"
+              >
+                <Disc3 className="size-7 text-[var(--dex-text-muted)]/60" />
+                <p className="text-sm font-semibold text-[var(--dex-text)]">
+                  未找到符合条件的招式机记录
+                </p>
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="mt-1 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-sky-300/80 bg-sky-50 px-4 text-xs font-semibold text-sky-800 whitespace-nowrap dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200"
+                >
+                  <RotateCcw className="size-3.5" />
+                  清空全部筛选
+                </button>
+              </section>
+            ) : (
+              <section aria-label="全世代招式机列表" className="flex flex-col gap-2">
+                {pagedTms.map((entry) => {
+                  const isHighlighted = highlightedTmId === entry.id
+                  const move = findMoveForTm(entry, movesList)
+                  const isCurrentVersionEntry = matchesTmGameVersion(entry, currentGameVersion)
+                  const powerText =
+                    !move || move.category === '变化' ? '—' : formatMoveMetric(move.power)
+                  const accuracyText = move ? formatMoveMetric(move.accuracy) : '—'
+                  const ppText = move ? formatMoveMetric(move.pp) : '—'
+
+                  return (
+                    <article
+                      key={entry.id}
+                      ref={
+                        isHighlighted
+                          ? (el) => {
+                              highlightedRowRef.current = el
+                            }
+                          : undefined
+                      }
+                      data-highlighted={isHighlighted ? 'true' : undefined}
+                      className={`flex flex-col gap-1.5 rounded-2xl border p-3 transition ${
+                        isHighlighted
+                          ? 'border-sky-400 bg-sky-50/90 ring-1 ring-sky-400/50 dark:border-sky-400/70 dark:bg-sky-500/15'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95'
+                      }`}
+                    >
+                      {/* 第 1 行：TM 编号 + 招式名按钮 + 版本组 */}
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span
+                            className={`lg-num inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold whitespace-nowrap ${TM_KIND_BADGE_CLASS[entry.kind]}`}
+                          >
+                            {entry.code}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openMove(entry.moveId || entry.moveNameZh, { gen: entry.gen })
+                            }
+                            className="inline-flex min-w-0 cursor-pointer items-center gap-1 text-left text-[15px] font-bold text-[var(--dex-text)] active:text-sky-600"
+                          >
+                            <span className="truncate">{entry.moveNameZh}</span>
+                            <ChevronRight className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                          </button>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          {isCurrentVersionEntry && (
+                            <span className="rounded-full border border-sky-300/80 bg-sky-50 px-1.5 py-0 text-[10px] font-semibold text-sky-700 whitespace-nowrap dark:border-sky-500/40 dark:bg-sky-500/18 dark:text-sky-200">
+                              当前
+                            </span>
+                          )}
+                          <span className="lg-num rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[10.5px] font-medium text-[var(--dex-text-muted)] whitespace-nowrap">
+                            G{entry.gen} · {entry.gameGroup}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* 第 2 行：属性 + 分类 + 威力/命中/PP */}
+                      {move && (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5">
+                            <TypeBadge type={move.type} size="sm" />
+                            <span
+                              className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0 text-[10.5px] font-medium leading-4 whitespace-nowrap ${getCategoryStyle(move.category)}`}
+                            >
+                              {move.category}
+                            </span>
+                          </div>
+                          <div className="lg-num flex items-center gap-2.5 text-[11px] text-[var(--dex-text-muted)] whitespace-nowrap">
+                            <span>
+                              威 <strong className="text-[var(--dex-text)]">{powerText}</strong>
+                            </span>
+                            <span>
+                              命 <strong className="text-[var(--dex-text)]">{accuracyText}</strong>
+                            </span>
+                            <span>
+                              PP <strong className="text-[var(--dex-text)]">{ppText}</strong>
+                            </span>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 第 3 行：获取方式 / 制作材料 */}
+                      <p
+                        className={`text-xs leading-relaxed text-[var(--dex-text-muted)] ${
+                          entry.obtainMissing ? 'italic opacity-75' : ''
+                        }`}
+                      >
+                        {entry.obtain}
+                      </p>
+                    </article>
+                  )
+                })}
+              </section>
+            )}
+          </>
+        )}
+
+        {/* 紧凑单行分页条 */}
+        {!loading && !error && activeTotalCount > pageSize && (
+          <nav
+            ref={pagePickerRef}
+            aria-label={tab === 'items' ? '道具百科分页' : '招式机总库分页'}
+            className="relative flex items-center justify-center pt-2"
+          >
+            {pagePickerOpen && (
+              <div
+                role="dialog"
+                aria-label="选择跳转页数"
+                className="absolute bottom-full left-1/2 z-30 mb-2 w-60 -translate-x-1/2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/98 p-3 shadow-xl"
+              >
+                <div className="mb-2 flex items-center justify-between px-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+                  <span>跳转页数</span>
+                  <span className="lg-num">共 {totalPages} 页</span>
+                </div>
+                <div className="dex-scroll grid max-h-52 grid-cols-5 gap-1.5 overflow-y-auto">
+                  {Array.from({ length: totalPages }, (_, idx) => {
+                    const target = idx + 1
+                    const active = target === safePage
+                    return (
+                      <button
+                        key={target}
+                        type="button"
+                        aria-current={active ? 'page' : undefined}
+                        onClick={() => handlePageChange(target)}
+                        className={`lg-num h-8 cursor-pointer rounded-xl text-xs font-semibold ${
+                          active
+                            ? 'bg-sky-500 text-white'
+                            : 'text-[var(--dex-text)] active:bg-black/10 dark:active:bg-white/10'
+                        }`}
+                      >
+                        {target}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="inline-flex items-center overflow-hidden rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => handlePageChange(Math.max(1, safePage - 1))}
+                className="inline-flex h-10 cursor-pointer items-center gap-1 px-3 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap disabled:opacity-40"
+              >
+                <ChevronLeft className="size-4" />
+                <span>上一页</span>
+              </button>
+              <button
+                type="button"
+                aria-haspopup="dialog"
+                aria-expanded={pagePickerOpen}
+                onClick={() => setPagePickerOpen((prev) => !prev)}
+                className="lg-num inline-flex h-10 cursor-pointer items-center gap-1 border-x border-[var(--dex-border)] px-3.5 text-xs font-bold text-[var(--dex-text)] whitespace-nowrap"
+              >
+                <span>
+                  {safePage} / {totalPages}
+                </span>
+                <ChevronDown
+                  className={`size-3.5 opacity-65 transition-transform ${
+                    pagePickerOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => handlePageChange(Math.min(totalPages, safePage + 1))}
+                className="inline-flex h-10 cursor-pointer items-center gap-1 px-3 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap disabled:opacity-40"
+              >
+                <span>下一页</span>
+                <ChevronRight className="size-4" />
+              </button>
+            </div>
+          </nav>
+        )}
+
+        {/* 安卓底部筛选抽屉（按当前 Tab 渲染对应筛选项） */}
+        <AndroidFilterSheet
+          open={filterSheetOpen}
+          onClose={() => setFilterSheetOpen(false)}
+          title={tab === 'items' ? '筛选道具与树果' : '筛选全世代招式机'}
+          subtitle={
+            tab === 'items'
+              ? '按游玩版本、9 大分类、获取途径、世代、排序与视图模式筛选'
+              : '按作品世代、游戏版本组、当前游玩与学习器类型筛选'
+          }
+          activeCount={activeFilterCount}
+          resultCount={activeTotalCount}
+          resultUnit={tab === 'items' ? '项道具' : '条招式机'}
+          onReset={handleResetAndroidSheet}
+        >
+          {tab === 'items' ? (
+            <div className="flex flex-col gap-4">
+              {/* 1. 游玩版本与仅看本作可得 */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">游玩版本口径</span>
+                <GameVersionPillSelect
+                  className="h-10 w-full justify-between px-3.5"
+                  placeholder="游玩版本：全世代"
+                />
+                {currentGameVersion && (
+                  <button
+                    type="button"
+                    aria-pressed={effectiveOnlyOwn}
+                    onClick={() => {
+                      setOnlyOwn((v) => !v)
+                      setPage(1)
+                    }}
+                    className={`inline-flex h-9 w-fit cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                      effectiveOnlyOwn
+                        ? 'border-transparent text-white shadow-xs'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                    }`}
+                    style={
+                      effectiveOnlyOwn
+                        ? { backgroundColor: currentGameVersion.accentColor }
+                        : undefined
+                    }
+                  >
+                    <span
+                      aria-hidden
+                      className="size-1.5 rounded-full"
+                      style={{
+                        backgroundColor: effectiveOnlyOwn
+                          ? '#ffffff'
+                          : currentGameVersion.accentColor,
+                      }}
+                    />
+                    <span>仅看《{currentGameVersion.shortName}》可得</span>
+                    {acqDataset && (
+                      <span className="lg-num rounded-full bg-black/15 px-1.5 text-[10px]">
+                        {ownVersionCount}
+                      </span>
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {/* 2. 视图与列表密度 */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">展示视图</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleViewModeChange('grid')}
+                    className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap ${
+                      viewMode === 'grid'
+                        ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    <LayoutGrid className="size-3.5" />
+                    <span>卡片视图</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleViewModeChange('list')}
+                    className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap ${
+                      viewMode === 'list'
+                        ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    <List className="size-3.5" />
+                    <span>列表预览</span>
+                  </button>
+                  {viewMode === 'list' && filteredItems.length > ITEMS_LIST_PAGE_SIZE && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setListShowAll((v) => !v)
+                        setPage(1)
+                      }}
+                      className={`h-9 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap ${
+                        listShowAll
+                          ? 'border-sky-500 bg-sky-500 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {listShowAll ? `已展开全部 (${filteredItems.length})` : `切换展开全部 (${filteredItems.length})`}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* 3. 9 大分类 */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">道具分类</span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCatFilter('all')
+                      setPage(1)
+                    }}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-semibold whitespace-nowrap ${
+                      catFilter === 'all'
+                        ? 'border-sky-500 bg-sky-500 text-white'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    <span>全部</span>
+                    <span className="lg-num text-[10px] opacity-80">{categoryCounts.all}</span>
+                  </button>
+                  {ITEM_CATEGORY_ORDER.map((cat) => {
+                    const active = catFilter === cat
+                    const visual = ITEM_CATEGORY_VISUALS[cat]
+                    const count = categoryCounts[cat] ?? 0
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setCatFilter(active ? 'all' : cat)
+                          setPage(1)
+                        }}
+                        className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap ${
+                          active
+                            ? visual.activeChipClass
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        {!active && <span className={`size-1.5 rounded-full ${visual.dotClass}`} />}
+                        <span>{ITEM_CATEGORY_LABELS[cat]}</span>
+                        <span className="lg-num text-[10px] opacity-80">{count}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* 4. 获取途径（6 枚）+ Boss 常用 */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">获取途径与实战</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {ITEM_ACQ_OPTIONS.map((opt) => {
+                    const active = acqFilter === opt.value
+                    const count = acqCounts[opt.value]
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setAcqFilter(active && opt.value !== 'all' ? 'all' : opt.value)
+                          setPage(1)
+                        }}
+                        className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap ${
+                          active
+                            ? 'border-sky-500 bg-sky-500 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        {opt.icon}
+                        <span>{opt.label}</span>
+                        <span className="lg-num text-[10px] opacity-80">{count}</span>
+                      </button>
+                    )
+                  })}
+                  <button
+                    type="button"
+                    aria-pressed={bossOnly}
+                    onClick={() => {
+                      setBossOnly((v) => !v)
+                      setPage(1)
+                    }}
+                    className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap ${
+                      bossOnly
+                        ? 'border-amber-500 bg-amber-500 text-white'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    <Trophy className="size-3.5" />
+                    <span>Boss 常用</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 5. 排序方式 */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">排序方式</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {ITEM_SORT_OPTIONS.map((opt) => {
+                    const active = sortBy === opt.value
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setSortBy(opt.value as ItemSortKey)
+                          setPage(1)
+                        }}
+                        className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-medium whitespace-nowrap ${
+                          active
+                            ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* 6. 初登场世代 */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">初登场世代</span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGenFilter('all')
+                      setPage(1)
+                    }}
+                    className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-medium whitespace-nowrap ${
+                      genFilter === 'all'
+                        ? 'border-sky-500 bg-sky-500 text-white'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    全部世代
+                  </button>
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => {
+                    const val = String(g)
+                    const active = genFilter === val
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => {
+                          setGenFilter(active ? 'all' : val)
+                          setPage(1)
+                        }}
+                        className={`h-8 cursor-pointer rounded-full border px-2.5 text-xs font-medium whitespace-nowrap ${
+                          active
+                            ? 'border-sky-500 bg-sky-500 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        第 {g} 代
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-4">
+              {/* 1. 当前游玩版本快捷定位 */}
+              {currentTmGroupRef && (
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-bold text-[var(--dex-text)]">当前游玩快捷筛选</span>
+                  <button
+                    type="button"
+                    aria-pressed={isViewingCurrentGameGroup}
+                    onClick={() => {
+                      if (isViewingCurrentGameGroup) {
+                        setGenFilter('all')
+                        setGroupFilter('all')
+                      } else {
+                        setGenFilter(String(currentTmGroupRef.gen))
+                        setGroupFilter(currentTmGroupRef.gameGroup)
+                      }
+                      setPage(1)
+                      clearTmHighlight()
+                    }}
+                    className={`inline-flex h-10 w-fit cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap ${
+                      isViewingCurrentGameGroup
+                        ? 'border-sky-500 bg-sky-500 text-white'
+                        : 'border-sky-300/80 bg-sky-50 text-sky-800 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200'
+                    }`}
+                  >
+                    <span
+                      aria-hidden
+                      className={`size-1.5 rounded-full ${
+                        isViewingCurrentGameGroup ? 'bg-white' : 'bg-sky-500'
+                      }`}
+                    />
+                    <span>仅看当前游玩（{currentTmGroupRef.gameGroup}）</span>
+                  </button>
+                </div>
+              )}
+
+              {/* 2. 作品世代 */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">作品世代</span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGenFilter('all')
+                      setGroupFilter('all')
+                      setPage(1)
+                      clearTmHighlight()
+                    }}
+                    className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-medium whitespace-nowrap ${
+                      genFilter === 'all'
+                        ? 'border-sky-500 bg-sky-500 text-white'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    全部世代
+                  </button>
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((g) => {
+                    const val = String(g)
+                    const active = genFilter === val
+                    return (
+                      <button
+                        key={g}
+                        type="button"
+                        onClick={() => {
+                          setGenFilter(active ? 'all' : val)
+                          setGroupFilter('all')
+                          setPage(1)
+                          clearTmHighlight()
+                        }}
+                        className={`h-8 cursor-pointer rounded-full border px-2.5 text-xs font-medium whitespace-nowrap ${
+                          active
+                            ? 'border-sky-500 bg-sky-500 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        第 {g} 代
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* 3. 游戏版本组 */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">游戏版本分组</span>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGroupFilter('all')
+                      setPage(1)
+                      clearTmHighlight()
+                    }}
+                    className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-medium whitespace-nowrap ${
+                      effectiveGroupFilter === 'all'
+                        ? 'border-sky-500 bg-sky-500 text-white'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    全部版本
+                  </button>
+                  {visibleTmGroups.map((g) => {
+                    const active = effectiveGroupFilter === g.gameGroup
+                    return (
+                      <button
+                        key={`${g.gen}-${g.gameGroup}`}
+                        type="button"
+                        onClick={() => {
+                          if (active) {
+                            setGroupFilter('all')
+                          } else {
+                            setGroupFilter(g.gameGroup)
+                            setGenFilter(String(g.gen))
+                          }
+                          setPage(1)
+                          clearTmHighlight()
+                        }}
+                        className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap ${
+                          active
+                            ? 'border-sky-500 bg-sky-500 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        <span className="opacity-70">G{g.gen}</span>
+                        <span>{g.gameGroup}</span>
+                        <span className="lg-num text-[10px] opacity-80">{g.count}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* 4. 学习器类型 */}
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">学习器类型</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      { value: 'all' as const, label: '全部' },
+                      { value: 'TM' as const, label: 'TM 招式学习器' },
+                      { value: 'TR' as const, label: 'TR 招式记录' },
+                      { value: 'HM' as const, label: 'HM 秘传学习器' },
+                    ] as const
+                  ).map((opt) => {
+                    const active = tmKindFilter === opt.value
+                    const count = tmKindCounts[opt.value]
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setTmKindFilter(active && opt.value !== 'all' ? 'all' : opt.value)
+                          setPage(1)
+                          clearTmHighlight()
+                        }}
+                        className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-medium whitespace-nowrap ${
+                          active
+                            ? 'border-sky-500 bg-sky-500 text-white'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                        }`}
+                      >
+                        <span>{opt.label}</span>
+                        <span className="lg-num text-[10px] opacity-80">{count}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* 5. 相关入口 */}
+              <div className="flex flex-col gap-2 border-t border-[var(--dex-border)]/70 pt-3">
+                <span className="text-xs font-bold text-[var(--dex-text)]">相关入口</span>
+                <Link
+                  to="/moves?tab=catalog"
+                  onClick={() => setFilterSheetOpen(false)}
+                  className="inline-flex min-h-10 items-center justify-between gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3.5 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Swords className="size-4 text-sky-600 dark:text-sky-400" />
+                    前往全量招式百科
+                  </span>
+                  <ChevronRight className="size-4 opacity-60" />
+                </Link>
+              </div>
+            </div>
+          )}
+        </AndroidFilterSheet>
+
+        {/* 外层未挂载全局 ItemDialogProvider 时的安全兜底弹窗 */}
+        {!hasItemProvider && (
+          <ItemDetailDialog
+            open={fallbackDialogOpen}
+            itemQuery={fallbackItemQuery}
+            onOpenChange={setFallbackDialogOpen}
+          />
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -2033,7 +3314,13 @@ export function ItemsPage() {
                       return (
                         <tr
                           key={entry.id}
-                          ref={isHighlighted ? highlightedRowRef : undefined}
+                          ref={
+                            isHighlighted
+                              ? (el) => {
+                                  highlightedRowRef.current = el
+                                }
+                              : undefined
+                          }
                           data-highlighted={isHighlighted ? 'true' : undefined}
                           className={
                             isHighlighted

@@ -1711,11 +1711,11 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             backgroundImage: 'var(--dex-header-bg)',
           }}
         >
-          <div className="flex min-h-14 items-center justify-between gap-2 py-1">
+          <div className="flex h-12 items-center justify-between gap-1.5">
             {isAndroidTopLevel ? (
               <Link
                 to="/"
-                className="flex min-h-12 min-w-0 flex-1 items-center gap-2.5 rounded-2xl pr-2"
+                className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-2xl pr-2"
                 aria-label="宝可梦全国图鉴"
               >
                 <SkinPokeballBadge
@@ -1724,11 +1724,11 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   headerInk={skin.headerInk}
                 />
                 <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-[16px] font-extrabold tracking-tight text-[var(--dex-header-text)]">
+                  <span className="truncate text-[15px] leading-tight font-extrabold tracking-tight text-[var(--dex-header-text)]">
                     {routeLoc.isHome ? '宝可梦全国图鉴' : routeLoc.title}
                   </span>
                   {routeLoc.isHome && (
-                    <span className="truncate text-[11px] font-medium text-[var(--dex-header-text-muted)]">
+                    <span className="truncate text-[10.5px] leading-tight font-medium text-[var(--dex-header-text-muted)]">
                       第 1～9 世代 · {indexItems.length > 0 ? indexItems.length : 1025} 只离线档案
                     </span>
                   )}
@@ -1743,7 +1743,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                     else navigate('/', { replace: true })
                   }}
                   aria-label="返回上一页"
-                  className={`inline-flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-2xl transition-colors active:scale-95 ${
+                  className={`inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl transition-colors active:scale-95 ${
                     isLightHeader
                       ? 'text-slate-900 active:bg-slate-900/10'
                       : 'text-white active:bg-white/15'
@@ -1751,13 +1751,13 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 >
                   <ArrowLeft className="size-5" />
                 </button>
-                <span className="truncate text-[16px] font-bold tracking-tight text-[var(--dex-header-text)]">
+                <span className="truncate text-[15px] font-bold tracking-tight text-[var(--dex-header-text)]">
                   {routeLoc.title}
                 </span>
               </div>
             )}
 
-            <div ref={headerRightControlsRef} className="flex shrink-0 items-center gap-1">
+            <div ref={headerRightControlsRef} className="flex shrink-0 items-center gap-0.5">
               <button
                 type="button"
                 aria-label={androidSearchOpen ? '收起全局搜索' : '打开全局搜索'}
@@ -1770,7 +1770,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                     return next
                   })
                 }}
-                className={`inline-flex size-12 cursor-pointer items-center justify-center rounded-2xl transition-colors active:scale-95 ${
+                className={`inline-flex size-11 cursor-pointer items-center justify-center rounded-2xl transition-colors active:scale-95 ${
                   isLightHeader
                     ? 'text-slate-900 active:bg-slate-900/10'
                     : 'text-white active:bg-white/15'
@@ -1784,7 +1784,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 aria-label={`切换到「${nextPolarityTarget.name}」（可在设置中打开外观与皮肤工坊）`}
                 title={`切换到「${nextPolarityTarget.name}」`}
                 onClick={() => setSkin(nextPolarityTarget.id)}
-                className={`inline-flex size-12 cursor-pointer items-center justify-center rounded-2xl transition-colors active:scale-95 ${
+                className={`inline-flex size-11 cursor-pointer items-center justify-center rounded-2xl transition-colors active:scale-95 ${
                   isLightHeader
                     ? 'text-slate-900 active:bg-slate-900/10'
                     : 'text-white active:bg-white/15'
@@ -1828,7 +1828,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
 
         <main className="dex-grid-surface dex-android-main-pad relative flex flex-1 flex-col text-[var(--dex-text)]">
           <div aria-hidden className="dex-detail-ambient-layer" />
-          <div className="relative z-10 mx-auto w-full max-w-[960px] flex-1 px-3 py-3">
+          <div className="relative z-10 mx-auto w-full max-w-[960px] flex-1 px-2.5 pt-2 pb-2">
             {children}
           </div>
         </main>

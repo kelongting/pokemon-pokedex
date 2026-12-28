@@ -7,14 +7,17 @@ import {
   ChevronRight,
   Compass,
   Crown,
+  Flame,
   History,
   RefreshCw,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   Swords,
   X,
 } from 'lucide-react'
+import { AndroidFilterSheet } from '@/components/AndroidFilterSheet'
 import {
   GlassButton,
   GlassButtonGroup,
@@ -27,6 +30,7 @@ import { useBackHandler } from '@/lib/backHandler'
 import { MediaImage } from '@/components/MediaImage'
 import { loadAbilitiesList, normalizeZhKey } from '@/lib/dataLoader'
 import { matchPinyinScore } from '@/lib/pinyinMatch'
+import { isAndroidApp } from '@/lib/platform'
 import { getGenLabel, getGenRegion } from '@/lib/typeColors'
 import type { AbilityEntry, AbilityHolderRef } from '@/types/pokemon'
 
@@ -420,6 +424,9 @@ export function AbilitiesPage() {
   const [sortBy, setSortBy] = useState<AbilitySortKey>(initialState.sort)
   const [page, setPage] = useState(initialState.page)
   const [pagePickerOpen, setPagePickerOpen] = useState(false)
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const [androidPopularOnly, setAndroidPopularOnly] = useState(false)
+  const isAndroid = isAndroidApp()
 
   const [abilities, setAbilities] = useState<AbilityEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -571,10 +578,14 @@ export function AbilitiesPage() {
   }, [baseMatched])
 
   const filteredRows = useMemo<FilteredAbilityRow[]>(() => {
-    const list =
+    let list =
       tagFilter === 'all'
         ? [...baseMatched]
         : baseMatched.filter(({ item }) => matchesTag(item, tagFilter))
+
+    if (isAndroid && androidPopularOnly) {
+      list = list.filter(({ item }) => item.holderSpeciesCount >= 10)
+    }
 
     list.sort((a, b) => {
       const ia = a.item
@@ -608,7 +619,7 @@ export function AbilitiesPage() {
     })
 
     return list
-  }, [baseMatched, tagFilter, sortBy])
+  }, [baseMatched, tagFilter, sortBy, isAndroid, androidPopularOnly])
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE))
   const safePage = Math.min(Math.max(1, page), totalPages)
@@ -626,15 +637,616 @@ export function AbilitiesPage() {
     setGenFilter('all')
     setTagFilter('all')
     setSortBy('id')
+    setAndroidPopularOnly(false)
     setPage(1)
     setPagePickerOpen(false)
   }, [])
+
+  const handleResetAndroidSheet = useCallback(() => {
+    setGenFilter('all')
+    setTagFilter('all')
+    setSortBy('id')
+    setAndroidPopularOnly(false)
+    setPage(1)
+    setPagePickerOpen(false)
+  }, [])
+
+  const currentSortLabel =
+    SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label ?? '编号升序'
+
+  const androidPopularCount = useMemo(() => {
+    if (!isAndroid) return 0
+    let c = 0
+    for (const { item } of baseMatched) {
+      if (item.holderSpeciesCount >= 10) c += 1
+    }
+    return c
+  }, [isAndroid, baseMatched])
+
+  const androidActiveChips = useMemo(() => {
+    if (!isAndroid) return [] as Array<{ key: string; label: ReactNode; onClear: () => void }>
+    const chips: Array<{ key: string; label: ReactNode; onClear: () => void }> = []
+    if (genFilter !== 'all') {
+      const g = Number.parseInt(genFilter, 10)
+      chips.push({
+        key: 'gen',
+        label: Number.isFinite(g) ? getGenLabel(g) : `第 ${genFilter} 代`,
+        onClear: () => {
+          setGenFilter('all')
+          setPage(1)
+        },
+      })
+    }
+    if (tagFilter !== 'all') {
+      const meta = FEATURE_TAG_OPTIONS.find((opt) => opt.value === tagFilter)
+      chips.push({
+        key: 'tag',
+        label: meta?.label ?? tagFilter,
+        onClear: () => {
+          setTagFilter('all')
+          setPage(1)
+        },
+      })
+    }
+    if (androidPopularOnly) {
+      chips.push({
+        key: 'popular',
+        label: '热门通用 (≥10种)',
+        onClear: () => {
+          setAndroidPopularOnly(false)
+          setPage(1)
+        },
+      })
+    }
+    if (sortBy !== 'id') {
+      chips.push({
+        key: 'sort',
+        label: currentSortLabel,
+        onClear: () => {
+          setSortBy('id')
+          setPage(1)
+        },
+      })
+    }
+    return chips
+  }, [isAndroid, genFilter, tagFilter, androidPopularOnly, sortBy, currentSortLabel])
 
   const handlePageChange = useCallback((nextPage: number) => {
     setPage(nextPage)
     setPagePickerOpen(false)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }, [])
+
+  if (isAndroid) {
+    const activeFilterCount = androidActiveChips.length
+    return (
+      <div className="flex flex-col gap-2.5">
+        {loading ? (
+          <section
+            aria-label="正在加载特性百科数据"
+            className="flex min-h-60 flex-col items-center justify-center gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-6 text-center"
+          >
+            <Sparkles className="size-7 animate-pulse text-sky-500/80" />
+            <p className="text-sm font-semibold text-[var(--dex-text)]">正在加载全世代特性百科…</p>
+          </section>
+        ) : error ? (
+          <section
+            aria-label="特性百科数据加载失败"
+            className="flex min-h-52 flex-col items-center justify-center gap-3 rounded-2xl border border-rose-300/70 bg-rose-50/75 p-6 text-center dark:border-rose-500/40 dark:bg-rose-950/35"
+          >
+            <p className="text-sm font-bold text-rose-900 dark:text-rose-100">{error}</p>
+            <button
+              type="button"
+              onClick={() => void loadData(true)}
+              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full bg-[var(--dex-accent)] px-4 text-xs font-semibold text-[var(--dex-accent-contrast)] whitespace-nowrap"
+            >
+              <RefreshCw className="size-3.5" />
+              重新加载
+            </button>
+          </section>
+        ) : (
+          <>
+            {/* 安卓吸顶单行栏：搜索特性 + 筛选角标按钮 + 已选横滑胶囊 */}
+            <section
+              aria-label="特性百科筛选条件"
+              className="dex-android-sticky-bar -mx-2.5 -mt-2 border-b border-[var(--dex-border)]/70 bg-[var(--dex-screen-bg)]/95 px-2.5 py-2"
+            >
+              <div className="flex items-center gap-2">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => {
+                      setQuery(e.target.value)
+                      setPage(1)
+                    }}
+                    placeholder="搜特性名 / 拼音 / 效果 / 编号"
+                    aria-label="搜索特性百科"
+                    className="h-10 w-full rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-8 pl-9 text-sm text-[var(--dex-text)] outline-none placeholder:text-neutral-500 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] dark:placeholder:text-slate-400"
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setQuery('')
+                        setPage(1)
+                      }}
+                      aria-label="清空搜索"
+                      className="absolute top-1/2 right-2 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] active:bg-black/10 dark:active:bg-white/10"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setFilterSheetOpen(true)}
+                  aria-label={activeFilterCount > 0 ? `打开特性筛选（已选 ${activeFilterCount} 项）` : '打开特性筛选'}
+                  className={`inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-2xl border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[0.98] ${
+                    activeFilterCount > 0
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent-soft)] text-[var(--dex-accent-text)]'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  <SlidersHorizontal className="size-3.5 shrink-0" />
+                  <span>筛选</span>
+                  {activeFilterCount > 0 && (
+                    <span className="lg-num inline-flex min-w-4.5 items-center justify-center rounded-full bg-[var(--dex-accent)] px-1 text-[10px] font-bold text-[var(--dex-accent-contrast)]">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+              </div>
+
+              {activeFilterCount > 0 && (
+                <div className="android-no-scrollbar mt-2 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {androidActiveChips.map((chip) => (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      onClick={chip.onClear}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-accent-border)] bg-[var(--dex-accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--dex-accent-text)] whitespace-nowrap active:scale-95"
+                    >
+                      <span>{chip.label}</span>
+                      <X className="size-3 shrink-0 opacity-75" />
+                    </button>
+                  ))}
+                  {activeFilterCount > 1 && (
+                    <button
+                      type="button"
+                      onClick={handleResetAndroidSheet}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--dex-text-muted)] whitespace-nowrap active:scale-95"
+                    >
+                      <RotateCcw className="size-3" />
+                      <span>清空</span>
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* 极简统计微行 */}
+            <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-[var(--dex-text-muted)]">
+              <span className="lg-num truncate">
+                共 <strong className="text-[var(--dex-text)]">{filteredRows.length}</strong> /{' '}
+                {abilities.length} 项
+                {filteredRows.length > PAGE_SIZE ? ` · 第 ${safePage}/${totalPages} 页` : ''}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFilterSheetOpen(true)}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)] whitespace-nowrap"
+              >
+                <span>{currentSortLabel}</span>
+              </button>
+            </div>
+
+            {/* 特性卡片列表（首屏直达，紧凑不折行） */}
+            {filteredRows.length === 0 ? (
+              <section
+                aria-label="无匹配特性"
+                className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 px-4 py-10 text-center"
+              >
+                <Sparkles className="size-7 text-[var(--dex-text-muted)]/60" />
+                <p className="text-sm font-semibold text-[var(--dex-text)]">未找到符合条件的特性</p>
+                <p className="text-xs text-[var(--dex-text-muted)]">
+                  尝试更换关键词或放宽筛选条件。
+                </p>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="mt-1 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-sky-300/80 bg-sky-50 px-4 text-xs font-semibold text-sky-800 whitespace-nowrap dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-200"
+                >
+                  <RotateCcw className="size-3.5" />
+                  清空全部筛选
+                </button>
+              </section>
+            ) : (
+              <section aria-label="全量特性列表">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {pagedRows.map(({ item, matchHint }) => {
+                    const { entry } = item
+                    const extraHoldersCount = Math.max(
+                      0,
+                      item.holderFormCount - item.previewHolders.length,
+                    )
+                    const description =
+                      entry.shortDesc ||
+                      entry.battleEffects?.[0] ||
+                      '点击查看完整特性机制与持有者档案。'
+
+                    return (
+                      <article
+                        key={entry.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`查看特性 ${entry.nameZh} 详情`}
+                        onClick={() => openAbility(entry.nameZh)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault()
+                            openAbility(entry.nameZh)
+                          }
+                        }}
+                        className="flex cursor-pointer flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3 text-left transition active:scale-[0.99]"
+                      >
+                        {/* 顶行：特性名 + 编号世代 + 持有数 */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <h2 className="truncate text-[15px] font-bold tracking-tight text-[var(--dex-text)]">
+                                {entry.nameZh}
+                              </h2>
+                              <span className="lg-num shrink-0 font-mono text-[10.5px] text-[var(--dex-text-muted)]">
+                                #{item.paddedId}
+                              </span>
+                              {entry.generation > 0 && (
+                                <span className="lg-num shrink-0 rounded-full border border-sky-300/75 bg-sky-50 px-1.5 py-0 text-[10px] font-medium text-sky-800 whitespace-nowrap dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-200">
+                                  G{entry.generation}
+                                </span>
+                              )}
+                            </div>
+                            {entry.nameEn && (
+                              <p className="mt-0.5 truncate text-[11px] text-[var(--dex-text-muted)]">
+                                {entry.nameEn}
+                              </p>
+                            )}
+                          </div>
+
+                          <span
+                            className={`lg-num shrink-0 rounded-full border px-2 py-0.5 text-[10.5px] font-medium whitespace-nowrap ${
+                              item.holderFormCount === 0
+                                ? 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                                : item.isRareExclusive
+                                  ? 'border-fuchsia-300/80 bg-fuchsia-50 text-fuchsia-800 dark:border-fuchsia-500/40 dark:bg-fuchsia-500/15 dark:text-fuchsia-200'
+                                  : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                            }`}
+                          >
+                            {formatHolderCountBadge(item.holderSpeciesCount, item.holderFormCount)}
+                          </span>
+                        </div>
+
+                        {/* 特色角标行 */}
+                        {(item.hasOverworld ||
+                          item.hasAffectedMoves ||
+                          item.hasChanges ||
+                          item.isRareExclusive) && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {item.hasOverworld && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full border border-emerald-300/80 bg-emerald-50 px-2 py-0 text-[10px] font-medium text-emerald-800 whitespace-nowrap dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-200">
+                                <Compass className="size-2.5" />
+                                对战外
+                              </span>
+                            )}
+                            {item.hasAffectedMoves && (
+                              <span className="lg-num inline-flex items-center gap-0.5 rounded-full border border-indigo-300/80 bg-indigo-50 px-2 py-0 text-[10px] font-medium text-indigo-800 whitespace-nowrap dark:border-indigo-500/35 dark:bg-indigo-500/15 dark:text-indigo-200">
+                                <Swords className="size-2.5" />
+                                联动 {item.affectedMoveCount}
+                              </span>
+                            )}
+                            {item.hasChanges && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full border border-amber-300/80 bg-amber-50 px-2 py-0 text-[10px] font-medium text-amber-900 whitespace-nowrap dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-200">
+                                <History className="size-2.5" />
+                                历代变更
+                              </span>
+                            )}
+                            {item.isRareExclusive && (
+                              <span className="inline-flex items-center gap-0.5 rounded-full border border-fuchsia-300/75 bg-fuchsia-50/90 px-2 py-0 text-[10px] font-medium text-fuchsia-800 whitespace-nowrap dark:border-fuchsia-500/35 dark:bg-fuchsia-500/15 dark:text-fuchsia-200">
+                                <Crown className="size-2.5" />
+                                稀有专属
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {/* 简明效果 */}
+                        <p className="line-clamp-2 text-xs leading-relaxed text-[var(--dex-text-muted)]">
+                          {description}
+                        </p>
+                        {matchHint && (
+                          <div className="rounded-xl border border-sky-200/80 bg-sky-50/75 px-2.5 py-1 text-[11px] leading-snug text-sky-900 dark:border-sky-500/30 dark:bg-sky-950/35 dark:text-sky-200">
+                            <span className="mr-1 font-semibold">命中{matchHint.source}：</span>
+                            <span className="line-clamp-2">{matchHint.excerpt}</span>
+                          </div>
+                        )}
+
+                        {/* 底部代表性持有者 */}
+                        <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--dex-border)]/55 pt-2">
+                          {item.previewHolders.length > 0 ? (
+                            <div className="flex min-w-0 items-center gap-1">
+                              {item.previewHolders.map((holder, idx) => (
+                                <div
+                                  key={`${holder.paddedId}-${holder.formKey ?? 'default'}-${holder.mediaId}-${idx}`}
+                                  className="relative flex size-8 shrink-0 items-center justify-center rounded-lg border border-[var(--dex-border)]/70 bg-[var(--dex-panel-subtle)]/85 p-0.5"
+                                >
+                                  <MediaImage
+                                    id={holder.mediaId}
+                                    fallbackId={holder.id}
+                                    variant="artwork"
+                                    alt={holder.nameZh}
+                                    className="size-full"
+                                  />
+                                </div>
+                              ))}
+                              {extraHoldersCount > 0 && (
+                                <span className="lg-num inline-flex h-6 items-center rounded-full border border-[var(--dex-border)]/80 bg-[var(--dex-panel-subtle)] px-1.5 text-[10px] font-semibold text-[var(--dex-text-muted)] whitespace-nowrap">
+                                  +{extraHoldersCount}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-[11px] text-[var(--dex-text-muted)]">
+                              暂无持有者
+                            </span>
+                          )}
+
+                          <span className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-semibold text-sky-700 whitespace-nowrap dark:text-sky-300">
+                            <span>详情</span>
+                            <ChevronRight className="size-3.5" />
+                          </span>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+
+                {/* 紧凑单行无折行分页条 */}
+                {filteredRows.length > PAGE_SIZE && (
+                  <nav
+                    ref={pagePickerRef}
+                    aria-label="特性百科分页"
+                    className="relative flex items-center justify-center pt-3"
+                  >
+                    {pagePickerOpen && (
+                      <div
+                        role="dialog"
+                        aria-label="选择跳转页数"
+                        className="absolute bottom-full left-1/2 z-30 mb-2 w-60 -translate-x-1/2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/98 p-3 shadow-xl"
+                      >
+                        <div className="mb-2 flex items-center justify-between px-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+                          <span>跳转页数</span>
+                          <span className="lg-num">共 {totalPages} 页</span>
+                        </div>
+                        <div className="dex-scroll grid max-h-52 grid-cols-5 gap-1.5 overflow-y-auto">
+                          {Array.from({ length: totalPages }, (_, idx) => {
+                            const target = idx + 1
+                            const active = target === safePage
+                            return (
+                              <button
+                                key={target}
+                                type="button"
+                                aria-current={active ? 'page' : undefined}
+                                onClick={() => handlePageChange(target)}
+                                className={`lg-num h-8 cursor-pointer rounded-xl text-xs font-semibold ${
+                                  active
+                                    ? 'bg-sky-500 text-white'
+                                    : 'text-[var(--dex-text)] active:bg-black/10 dark:active:bg-white/10'
+                                }`}
+                              >
+                                {target}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="inline-flex items-center overflow-hidden rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]">
+                      <button
+                        type="button"
+                        disabled={safePage <= 1}
+                        onClick={() => handlePageChange(Math.max(1, safePage - 1))}
+                        className="inline-flex h-10 cursor-pointer items-center gap-1 px-3 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap disabled:opacity-40"
+                      >
+                        <ChevronLeft className="size-4" />
+                        <span>上一页</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-expanded={pagePickerOpen}
+                        onClick={() => setPagePickerOpen((open) => !open)}
+                        className="lg-num inline-flex h-10 cursor-pointer items-center gap-1 border-x border-[var(--dex-border)] px-3.5 text-xs font-bold text-[var(--dex-text)] whitespace-nowrap"
+                      >
+                        <span>
+                          {safePage} / {totalPages}
+                        </span>
+                        <ChevronDown
+                          className={`size-3.5 opacity-65 transition-transform ${
+                            pagePickerOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={safePage >= totalPages}
+                        onClick={() => handlePageChange(Math.min(totalPages, safePage + 1))}
+                        className="inline-flex h-10 cursor-pointer items-center gap-1 px-3 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap disabled:opacity-40"
+                      >
+                        <span>下一页</span>
+                        <ChevronRight className="size-4" />
+                      </button>
+                    </div>
+                  </nav>
+                )}
+              </section>
+            )}
+
+            {/* 安卓特性筛选抽屉 */}
+            <AndroidFilterSheet
+              open={filterSheetOpen}
+              onClose={() => setFilterSheetOpen(false)}
+              title="筛选特性"
+              subtitle="按初登场世代、实用特征、热门常用与排序精准过滤"
+              activeCount={activeFilterCount}
+              resultCount={filteredRows.length}
+              resultUnit="项特性"
+              onReset={handleResetAndroidSheet}
+            >
+              <div className="flex flex-col gap-4">
+                {/* 1. 排序方式 */}
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-bold text-[var(--dex-text)]">排序方式</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {SORT_OPTIONS.map((opt) => {
+                      const active = sortBy === opt.value
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setSortBy(opt.value as AbilitySortKey)
+                            setPage(1)
+                          }}
+                          className={`h-9 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                            active
+                              ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 2. 热门与实用特征 */}
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-bold text-[var(--dex-text)]">实用特征与热门</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      aria-pressed={androidPopularOnly}
+                      onClick={() => {
+                        setAndroidPopularOnly((v) => !v)
+                        setPage(1)
+                      }}
+                      className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                        androidPopularOnly
+                          ? 'border-orange-500 bg-orange-500 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      <Flame className="size-3.5" />
+                      <span>热门通用（≥10 种持有）</span>
+                      <span
+                        className={`lg-num rounded-full px-1.5 text-[10px] font-semibold ${
+                          androidPopularOnly
+                            ? 'bg-white/20 text-white'
+                            : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                        }`}
+                      >
+                        {androidPopularCount}
+                      </span>
+                    </button>
+
+                    {FEATURE_TAG_OPTIONS.map((opt) => {
+                      const active = tagFilter === opt.value
+                      const count = tagCounts[opt.value]
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setTagFilter(active && opt.value !== 'all' ? 'all' : opt.value)
+                            setPage(1)
+                          }}
+                          className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                            active
+                              ? 'border-sky-500 bg-sky-500 text-white'
+                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                          }`}
+                        >
+                          {opt.icon}
+                          <span>{opt.label}</span>
+                          <span
+                            className={`lg-num rounded-full px-1.5 text-[10px] font-semibold ${
+                              active
+                                ? 'bg-white/20 text-white'
+                                : 'bg-black/[0.06] text-[var(--dex-text-muted)] dark:bg-white/10'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. 初登场世代 */}
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-bold text-[var(--dex-text)]">初登场世代</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {genOptions.map((opt) => {
+                      const active = genFilter === opt.value
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() => {
+                            setGenFilter(active && opt.value !== 'all' ? 'all' : opt.value)
+                            setPage(1)
+                          }}
+                          className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-medium whitespace-nowrap transition ${
+                            active
+                              ? 'border-sky-500 bg-sky-500 text-white'
+                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                {/* 4. 相关入口 */}
+                <div className="flex flex-col gap-2 border-t border-[var(--dex-border)]/70 pt-3">
+                  <span className="text-xs font-bold text-[var(--dex-text)]">相关入口</span>
+                  <Link
+                    to="/moves"
+                    onClick={() => setFilterSheetOpen(false)}
+                    className="inline-flex min-h-10 items-center justify-between gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3.5 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      <Swords className="size-4 text-sky-600 dark:text-sky-400" />
+                      前往招式百科与组合反查
+                    </span>
+                    <ChevronRight className="size-4 opacity-60" />
+                  </Link>
+                </div>
+              </div>
+            </AndroidFilterSheet>
+          </>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">

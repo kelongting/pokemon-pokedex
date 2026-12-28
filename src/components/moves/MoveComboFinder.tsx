@@ -15,9 +15,11 @@ import {
   Plus,
   RotateCcw,
   Search,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react'
+import { AndroidFilterSheet } from '@/components/AndroidFilterSheet'
 import { useItemDialog } from '@/components/ItemDetailDialog'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
@@ -29,6 +31,7 @@ import { TypeIcon } from '@/components/TypeIcon'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
 import { useBackHandler } from '@/lib/backHandler'
 import { normalizeZhKey } from '@/lib/dataLoader'
+import { isAndroidApp } from '@/lib/platform'
 import {
   findMultiStepEggChains,
   METHOD_LABELS,
@@ -708,6 +711,9 @@ export function MoveComboFinder({
   const [showAllEggParents, setShowAllEggParents] = useState(false)
   const [chainExpandedOverride, setChainExpandedOverride] = useState<boolean | null>(null)
   const [showAllEggChains, setShowAllEggChains] = useState(false)
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const [sheetAbilityQuery, setSheetAbilityQuery] = useState('')
+  const isAndroid = isAndroidApp()
 
   const backTo = `${location.pathname}${location.search}`
 
@@ -990,6 +996,1208 @@ export function MoveComboFinder({
 
     return { genText, moveClauses, extras }
   }, [draft, movesMap])
+
+  const androidFilteredAbilities = useMemo(() => {
+    if (!isAndroid) return [] as string[]
+    const q = sheetAbilityQuery.trim()
+    if (!q) return allAbilities.slice(0, 24)
+    return allAbilities.filter((ab) => matchTextNormalized(ab, q)).slice(0, 24)
+  }, [isAndroid, allAbilities, sheetAbilityQuery])
+
+  const currentSortLabel =
+    SORT_OPTIONS.find((opt) => opt.value === (draft.sortBy ?? 'ease'))?.label ?? '按习得省事度'
+
+  const androidExtraChips = useMemo(() => {
+    if (!isAndroid) return [] as Array<{ key: string; label: string; onClear: () => void }>
+    const chips: Array<{ key: string; label: string; onClear: () => void }> = []
+    if (draft.ability) {
+      chips.push({
+        key: 'ability',
+        label: `特性：${draft.ability}`,
+        onClear: () => onDraftChange((prev) => ({ ...prev, ability: undefined })),
+      })
+    }
+    if (draft.type) {
+      chips.push({
+        key: 'type',
+        label: `属性：${draft.type}`,
+        onClear: () => onDraftChange((prev) => ({ ...prev, type: undefined })),
+      })
+    }
+    if (draft.eggGroup) {
+      chips.push({
+        key: 'eggGroup',
+        label: `蛋群：${draft.eggGroup}`,
+        onClear: () => onDraftChange((prev) => ({ ...prev, eggGroup: undefined })),
+      })
+    }
+    if (draft.onlyCaught) {
+      chips.push({
+        key: 'onlyCaught',
+        label: '仅看已收服',
+        onClear: () => onDraftChange((prev) => ({ ...prev, onlyCaught: false })),
+      })
+    }
+    if (draft.showSmeargle) {
+      chips.push({
+        key: 'smeargle',
+        label: '图图犬写生',
+        onClear: () => onDraftChange((prev) => ({ ...prev, showSmeargle: false })),
+      })
+    }
+    if (draft.sortBy && draft.sortBy !== 'ease') {
+      chips.push({
+        key: 'sort',
+        label: currentSortLabel,
+        onClear: () => onDraftChange((prev) => ({ ...prev, sortBy: 'ease' })),
+      })
+    }
+    return chips
+  }, [isAndroid, draft, onDraftChange, currentSortLabel])
+
+  const handleResetAndroidExtras = () => {
+    onDraftChange((prev) => ({
+      ...prev,
+      ability: undefined,
+      type: undefined,
+      eggGroup: undefined,
+      onlyCaught: false,
+      showSmeargle: false,
+      sortBy: 'ease',
+    }))
+    setSheetAbilityQuery('')
+  }
+
+  if (isAndroid) {
+    const extraFilterCount = androidExtraChips.length
+    return (
+      <div className="flex flex-col gap-2.5">
+        {/* 一、孵蛋遗传亲本定位横幅（mode=egg，手机紧凑版） */}
+        {eggMode && (
+          <section
+            aria-label="孵蛋遗传亲本定位"
+            className="rounded-2xl border border-amber-300/80 bg-amber-50/80 p-3 dark:border-amber-500/40 dark:bg-amber-950/35"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <MediaImage
+                  id={eggMode.targetId}
+                  variant="artwork"
+                  alt={`#${eggMode.targetPaddedId} 立绘`}
+                  className="size-12 shrink-0 rounded-xl border border-amber-300/70 bg-white/75 p-0.5 dark:border-amber-500/30 dark:bg-slate-900/60"
+                  eager
+                />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-200/80 px-2 py-0.5 text-[10px] font-semibold text-amber-950 whitespace-nowrap dark:bg-amber-500/25 dark:text-amber-100">
+                      <Egg className="size-3" />
+                      遗传亲本
+                    </span>
+                    <span className="lg-num text-[11px] font-medium text-amber-900/80 dark:text-amber-200/80">
+                      第 {eggMode.gen} 代
+                    </span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1 text-sm font-bold text-[var(--dex-text)]">
+                    <span className="truncate">
+                      {eggResult?.query?.targetNameZh ?? indexMap.get(eggMode.targetId)?.nameZh ?? `#${eggMode.targetPaddedId}`}
+                    </span>
+                    <span className="text-xs font-normal text-[var(--dex-text-muted)]">遗传</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        dispatchOpenMoveDialog({
+                          name: eggResult?.moveEntry?.nameZh ?? eggMode.move,
+                          id: eggResult?.moveEntry?.id,
+                          gen: eggMode.gen,
+                        })
+                      }
+                      className="cursor-pointer rounded-full border border-amber-400/70 bg-white/80 px-2 py-0 text-xs font-bold text-amber-900 dark:border-amber-500/50 dark:bg-slate-900/60 dark:text-amber-200"
+                    >
+                      {eggResult?.moveEntry?.nameZh ?? eggMode.move}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onExitEggMode}
+                aria-label="退出亲本模式"
+                className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-amber-300/80 bg-white/80 text-amber-900 dark:border-amber-500/40 dark:bg-slate-900/60 dark:text-amber-200"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            {eggResult?.moveEntry && (
+              <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const firstGroup = eggResult.query?.targetEggGroups.find(
+                      (g) => !g.includes('未发现') && !g.includes('百变怪'),
+                    )
+                    onSearchUniversalFather(eggResult.moveEntry!.nameZh, eggMode.gen, firstGroup)
+                  }}
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-amber-400/70 bg-white/85 px-2.5 text-[11px] font-semibold text-amber-950 whitespace-nowrap dark:border-amber-500/45 dark:bg-slate-900/60 dark:text-amber-100"
+                >
+                  <Layers className="size-3" />
+                  <span>同蛋群反查父本</span>
+                </button>
+                {eggResult.query && (
+                  <span className="text-[11px] text-[var(--dex-text-muted)]">
+                    蛋群：{eggResult.query.targetEggGroups.join(' / ') || '未知'}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {eggResult?.query?.picnicMirrorHerbEligible && (
+              <div className="mt-2 flex items-start gap-1.5 rounded-xl border border-emerald-300/80 bg-emerald-50/90 px-2.5 py-2 text-[11px] leading-relaxed text-emerald-950 dark:border-emerald-500/40 dark:bg-emerald-950/45 dark:text-emerald-100">
+                <Sparkles className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <p>
+                  <strong>Gen 9 野餐直传：</strong>携带
+                  <button
+                    type="button"
+                    onClick={() => openItem('模仿香草')}
+                    className="mx-1 inline-flex cursor-pointer items-center rounded border border-emerald-400/75 bg-white/80 px-1 py-0 font-bold text-emerald-900 underline dark:border-emerald-500/50 dark:bg-emerald-900/50 dark:text-emerald-100"
+                  >
+                    模仿香草
+                  </button>
+                  留空 1 格招式，与任意会「{eggResult.moveEntry?.nameZh ?? eggMode.move}」的宝可梦野餐即可直学。
+                </p>
+              </div>
+            )}
+
+            {eggParentsLoading ? (
+              <div className="mt-2 rounded-xl border border-amber-300/50 bg-white/55 px-3 py-4 text-center text-xs text-[var(--dex-text-muted)] dark:bg-slate-900/40">
+                正在加载蛋招式亲代索引…
+              </div>
+            ) : eggParentsError ? (
+              <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-rose-300/70 bg-rose-50/80 px-3 py-2 text-xs text-rose-800 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200">
+                <span className="truncate">{eggParentsError}</span>
+                <button
+                  type="button"
+                  onClick={onRetryEggParents}
+                  className="shrink-0 rounded-full border border-rose-400 px-2.5 py-0.5 text-[11px] font-semibold"
+                >
+                  重试
+                </button>
+              </div>
+            ) : !eggResult?.moveEntry ? (
+              <div className="mt-2 rounded-xl border border-amber-300/50 bg-white/55 px-3 py-3 text-xs text-[var(--dex-text-muted)] dark:bg-slate-900/40">
+                未能在招式百科中解析「{eggMode.move}」。
+              </div>
+            ) : !eggResult.query || eggResult.query.parents.length === 0 ? (
+              <div className="mt-2 rounded-xl border border-amber-300/50 bg-white/55 px-3 py-3 text-xs text-[var(--dex-text-muted)] dark:bg-slate-900/40">
+                第 {eggMode.gen} 世代暂未收录直系亲代记录，可点上方「同蛋群反查父本」。
+              </div>
+            ) : (
+              <div className="mt-2.5">
+                <div className="mb-1.5 flex items-center justify-between text-[11px] text-amber-950/85 dark:text-amber-100/85">
+                  <span className="lg-num font-semibold">
+                    1 步直系亲本（{eggResult.query.parents.length} 位）
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                  {(showAllEggParents
+                    ? eggResult.query.parents
+                    : eggResult.query.parents.slice(0, 12)
+                  ).map((p) => (
+                    <button
+                      key={p.pid}
+                      type="button"
+                      onClick={() => navigateToDetail(p.paddedId)}
+                      className="flex cursor-pointer items-center gap-2 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-2 text-left active:scale-[0.99]"
+                    >
+                      <MediaImage
+                        id={p.pid}
+                        variant="artwork"
+                        alt={`${p.nameZh} 立绘`}
+                        className="size-10 shrink-0 rounded-lg bg-black/[0.03] p-0.5 dark:bg-white/[0.05]"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1">
+                          <span className="lg-num font-mono text-[10px] text-[var(--dex-text-muted)]">
+                            #{p.paddedId}
+                          </span>
+                          <span className="truncate text-xs font-bold text-[var(--dex-text)]">
+                            {p.nameZh}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 truncate text-[10.5px] text-[var(--dex-text-muted)]">
+                          {p.source === 'official' ? '官方亲代' : '同蛋群'} ·{' '}
+                          {p.canBeMale ? '可雄' : '无雄'} · {formatMethodSummary(p.methodMask) || '参考遗传'}
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                {eggResult.query.parents.length > 12 && (
+                  <div className="mt-2 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllEggParents((v) => !v)}
+                      className="h-8 cursor-pointer rounded-full border border-amber-400/60 bg-white/80 px-3.5 text-[11px] font-semibold text-amber-900 whitespace-nowrap dark:bg-slate-900/50 dark:text-amber-200"
+                    >
+                      {showAllEggParents
+                        ? '收起部分亲本'
+                        : `展开全部 ${eggResult.query.parents.length} 位亲本`}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!eggParentsLoading && !eggParentsError && eggChainResult && (
+              <div className="mt-2.5 rounded-xl border border-violet-300/70 bg-violet-50/60 p-2.5 dark:border-violet-500/35 dark:bg-violet-950/25">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex min-w-0 items-center gap-1 text-[11px] font-bold text-violet-950 dark:text-violet-100">
+                    <GitBranch className="size-3.5 shrink-0 text-violet-600 dark:text-violet-300" />
+                    <span className="truncate">
+                      跨蛋群遗传链
+                      {eggChainResult.paths.length > 0 && eggChainResult.minStepsFound
+                        ? `（最短 ${eggChainResult.minStepsFound} 步 · ${eggChainResult.paths.length} 条）`
+                        : ''}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setChainExpandedOverride(!isEggChainExpanded)}
+                    className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-violet-300/80 bg-white/85 px-2.5 text-[11px] font-semibold text-violet-900 whitespace-nowrap dark:border-violet-500/45 dark:bg-slate-900/60 dark:text-violet-200"
+                  >
+                    <span>{isEggChainExpanded ? '收起' : '展开'}</span>
+                    <ChevronDown
+                      className={`size-3 transition-transform ${isEggChainExpanded ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                </div>
+                {isEggChainExpanded && eggChainResult.paths.length > 0 && (
+                  <div className="mt-2 flex flex-col gap-2">
+                    {(showAllEggChains
+                      ? eggChainResult.paths
+                      : eggChainResult.paths.slice(0, 4)
+                    ).map((path, idx) => (
+                      <EggChainPathCard
+                        key={`${path.nodes.map((n) => n.pid).join('-')}`}
+                        path={path}
+                        index={idx}
+                        onSelectPokemon={(paddedId) => navigateToDetail(paddedId)}
+                      />
+                    ))}
+                    {eggChainResult.paths.length > 4 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllEggChains((v) => !v)}
+                        className="h-8 self-center cursor-pointer rounded-full border border-violet-400/60 bg-white/80 px-3.5 text-[11px] font-semibold text-violet-900 whitespace-nowrap dark:border-violet-500/45 dark:bg-slate-900/55 dark:text-violet-200"
+                      >
+                        {showAllEggChains
+                          ? '收起遗传链'
+                          : `展开全部 ${eggChainResult.paths.length} 条`}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 二、世代口径 + 场景预设（双单行横滑条，极省垂直空间） */}
+        <section
+          aria-label="世代口径与快捷预设"
+          className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-2.5"
+        >
+          <div className="flex items-center gap-1.5">
+            <span className="shrink-0 text-[11px] font-bold text-[var(--dex-text-muted)]">
+              世代
+            </span>
+            <div className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+              {[...GENERATIONS].reverse().map((g) => {
+                const active = draft.gen === g.gen
+                return (
+                  <button
+                    key={g.gen}
+                    type="button"
+                    onClick={() => onDraftChange((prev) => ({ ...prev, gen: g.gen }))}
+                    className={`h-7.5 shrink-0 cursor-pointer rounded-full border px-2.5 text-[11px] font-semibold whitespace-nowrap transition ${
+                      active
+                        ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                    }`}
+                  >
+                    G{g.gen}
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                onClick={() => onDraftChange((prev) => ({ ...prev, gen: 'all' }))}
+                className={`h-7.5 shrink-0 cursor-pointer rounded-full border px-2.5 text-[11px] font-semibold whitespace-nowrap transition ${
+                  draft.gen === 'all'
+                    ? 'border-sky-500 bg-sky-600 text-white dark:border-sky-400 dark:bg-sky-500'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                全世代
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 border-t border-[var(--dex-border)]/50 pt-2">
+            <span className="shrink-0 text-[11px] font-bold text-[var(--dex-text-muted)]">
+              预设
+            </span>
+            <div className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+              {MOVE_SCENE_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleApplyPreset(preset)}
+                  className="inline-flex h-7.5 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-[11px] font-medium text-[var(--dex-text)] whitespace-nowrap active:scale-95"
+                >
+                  <span aria-hidden>{preset.emoji}</span>
+                  <span>{preset.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {activePresetHint && (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-sky-50/90 px-2.5 py-1.5 text-[11px] text-sky-900 dark:bg-sky-500/15 dark:text-sky-100">
+              <span className="min-w-0 flex-1 leading-snug">提示：{activePresetHint}</span>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {activePresetHint.includes('胆量') && draft.ability !== '胆量' && (
+                  <button
+                    type="button"
+                    onClick={() => onDraftChange((prev) => ({ ...prev, ability: '胆量' }))}
+                    className="rounded-full border border-sky-400/70 px-2 py-0.5 text-[10.5px] font-semibold whitespace-nowrap"
+                  >
+                    +胆量
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActivePresetHint(null)}
+                  aria-label="关闭预设提示"
+                  className="inline-flex size-5 items-center justify-center rounded-full"
+                >
+                  <X className="size-3" />
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* 三、紧凑配招槽位选择区 */}
+        <section
+          aria-label="选择必备招式组合"
+          className="relative z-20 flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="truncate text-xs font-bold text-[var(--dex-text)]">
+              必备招式（同格任选其一）
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setFilterSheetOpen(true)}
+                className={`inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold whitespace-nowrap transition active:scale-95 ${
+                  extraFilterCount > 0
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent-soft)] text-[var(--dex-accent-text)]'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                }`}
+              >
+                <SlidersHorizontal className="size-3" />
+                <span>限定</span>
+                {extraFilterCount > 0 && (
+                  <span className="lg-num inline-flex min-w-4 items-center justify-center rounded-full bg-[var(--dex-accent)] px-1 text-[10px] font-bold text-[var(--dex-accent-contrast)]">
+                    {extraFilterCount}
+                  </span>
+                )}
+              </button>
+              {(hasAnyFilter || draft.slots.length > 2) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onDraftChange(() => ({
+                      ...createDefaultDraft(),
+                      gen: draft.gen,
+                    }))
+                    setOpenPickerSlotId(null)
+                    setActivePresetHint(null)
+                  }}
+                  aria-label="重置反查条件"
+                  className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-[11px] font-medium text-[var(--dex-text-muted)] whitespace-nowrap active:scale-95"
+                >
+                  <RotateCcw className="size-3" />
+                  <span>重置</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 紧凑单行/双行配招槽 */}
+          <div className="flex flex-col gap-2">
+            {draft.slots.map((slot, idx) => {
+              const isPickerOpen = openPickerSlotId === slot.id
+              const isEmpty = slot.moveNames.length === 0
+              const slotLabel = `招式 ${idx + 1}`
+
+              if (isEmpty) {
+                return (
+                  <div
+                    key={slot.id}
+                    className={`flex items-center gap-2 rounded-xl border border-dashed px-2.5 py-1.5 transition ${
+                      isPickerOpen
+                        ? 'border-sky-500 bg-sky-50/70 dark:border-sky-400 dark:bg-sky-500/15'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/65'
+                    }`}
+                  >
+                    <span className="lg-num shrink-0 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-[10.5px] font-bold text-[var(--dex-text-muted)] dark:bg-white/[0.08]">
+                      {slotLabel}
+                    </span>
+                    <button
+                      type="button"
+                      data-move-picker-trigger="true"
+                      onClick={() => setOpenPickerSlotId(isPickerOpen ? null : slot.id)}
+                      className={`inline-flex h-8 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-lg px-2 text-xs font-bold whitespace-nowrap transition ${
+                        isPickerOpen
+                          ? 'bg-sky-500 text-white'
+                          : 'text-sky-700 dark:text-sky-300'
+                      }`}
+                    >
+                      <Plus className="size-3.5 shrink-0" />
+                      <span className="truncate">
+                        {isPickerOpen ? '正在选择招式…' : `点选第 ${idx + 1} 个必备招式`}
+                      </span>
+                    </button>
+                    {draft.slots.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveSlot(slot.id)}
+                        aria-label={`移除${slotLabel}`}
+                        className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] active:bg-rose-500/15 active:text-rose-600"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )
+              }
+
+              return (
+                <div
+                  key={slot.id}
+                  className={`flex flex-col gap-1.5 rounded-xl border p-2.5 transition ${
+                    isPickerOpen
+                      ? 'border-sky-500 bg-sky-50/50 dark:border-sky-400 dark:bg-sky-500/12'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                      <span className="lg-num shrink-0 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-bold text-[var(--dex-text-muted)] dark:bg-white/[0.09]">
+                        {slotLabel}
+                      </span>
+                      {slot.moveNames.map((name, mIdx) => {
+                        const entry =
+                          movesMap.get(name) ?? movesMap.get(normalizeZhKey(name)) ?? null
+                        const typeStyle = entry ? getTypeStyle(entry.type) : getTypeStyle('一般')
+                        return (
+                          <div key={`${slot.id}-${name}`} className="inline-flex items-center gap-1">
+                            {mIdx > 0 && (
+                              <span className="text-[10px] text-[var(--dex-text-muted)]">或</span>
+                            )}
+                            <span
+                              style={{
+                                backgroundColor: typeStyle.softGlow,
+                                borderColor: `${typeStyle.hex}55`,
+                              }}
+                              className="inline-flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-1.5 text-xs font-bold text-[var(--dex-text)]"
+                            >
+                              <TypeIcon type={entry?.type ?? '一般'} className="size-3" />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  dispatchOpenMoveDialog({
+                                    name: entry?.nameZh ?? name,
+                                    id: entry?.id,
+                                    gen: draft.gen,
+                                  })
+                                }
+                                className="cursor-pointer whitespace-nowrap"
+                              >
+                                {entry?.nameZh ?? name}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleToggleMoveInSlot(slot.id, name)}
+                                aria-label={`移除 ${name}`}
+                                className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text)]/60"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </span>
+                          </div>
+                        )
+                      })}
+                      <button
+                        type="button"
+                        data-move-picker-trigger="true"
+                        onClick={() => setOpenPickerSlotId(isPickerOpen ? null : slot.id)}
+                        className={`inline-flex h-6.5 cursor-pointer items-center gap-0.5 rounded-full border border-dashed px-2 text-[11px] font-semibold whitespace-nowrap ${
+                          isPickerOpen
+                            ? 'border-sky-500 bg-sky-100 text-sky-900 dark:bg-sky-500/25 dark:text-sky-100'
+                            : 'border-sky-400/65 text-sky-700 dark:border-sky-500/45 dark:text-sky-300'
+                        }`}
+                      >
+                        <Plus className="size-3" />
+                        <span>{isPickerOpen ? '编辑中' : '加备选'}</span>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveSlot(slot.id)}
+                      aria-label={draft.slots.length <= 1 ? '清空招式 1' : `移除${slotLabel}`}
+                      className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)]"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </div>
+
+                  <div className="flex items-center justify-between border-t border-[var(--dex-border)]/45 pt-1.5">
+                    <SlotSourceFilterButton
+                      value={slot.methodFilter}
+                      slotLabel={slotLabel}
+                      onChange={(next) =>
+                        onDraftChange((prev) => ({
+                          ...prev,
+                          slots: prev.slots.map((s) =>
+                            s.id === slot.id ? { ...s, methodFilter: next } : s,
+                          ),
+                        }))
+                      }
+                    />
+                    <span className="lg-num text-[10px] text-[var(--dex-text-muted)]">
+                      {slot.moveNames.length > 1 ? `任选其一（${slot.moveNames.length}）` : '必备'}
+                    </span>
+                  </div>
+                </div>
+              )
+            })}
+
+            {draft.slots.length < MAX_COMBO_SLOTS && (
+              <button
+                type="button"
+                data-move-picker-trigger="true"
+                onClick={handleAddSlotAndPick}
+                className="inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-[var(--dex-border)] text-xs font-semibold text-[var(--dex-text-muted)] whitespace-nowrap active:bg-sky-50/50 dark:active:bg-sky-500/10"
+              >
+                <Plus className="size-3.5" />
+                <span>再加一个必备招式（最多 {MAX_COMBO_SLOTS} 格）</span>
+              </button>
+            )}
+          </div>
+
+          {/* 招式选择器 */}
+          {activePickerSlot && (
+            <MovePickerPopover
+              open
+              movesList={movesList}
+              movesMap={movesMap}
+              selectedNames={activePickerSlot.moveNames}
+              slotLabel={`招式 ${activePickerIndex + 1}`}
+              onToggleMove={(canonicalName) =>
+                handleToggleMoveInSlot(activePickerSlot.id, canonicalName)
+              }
+              onAddPack={(canonicalNames, packLabel) =>
+                handleAddPackToSlot(activePickerSlot.id, canonicalNames, packLabel)
+              }
+              onClose={() => setOpenPickerSlotId(null)}
+            />
+          )}
+
+          {/* 已激活的附加限定单行横滑胶囊 */}
+          {extraFilterCount > 0 && (
+            <div className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-[var(--dex-border)]/50 pt-2">
+              {androidExtraChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={chip.onClear}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-accent-border)] bg-[var(--dex-accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--dex-accent-text)] whitespace-nowrap"
+                >
+                  <span>{chip.label}</span>
+                  <X className="size-3 opacity-75" />
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* 四、单世代 0 结果但全世代有结果引导横幅 */}
+        {comboResult.activeSlotCount > 0 &&
+          comboResult.matches.length === 0 &&
+          draft.gen !== 'all' &&
+          (comboResult.allGenCountHint ?? 0) > 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-sky-300/80 bg-sky-50/90 px-3 py-2.5 text-xs text-sky-950 dark:border-sky-500/40 dark:bg-sky-950/45 dark:text-sky-100">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <AlertCircle className="size-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                <span className="lg-num">
+                  第 {draft.gen} 代无结果，全世代有 <strong>{comboResult.allGenCountHint} 只</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => onDraftChange((prev) => ({ ...prev, gen: 'all' }))}
+                className="h-8 shrink-0 cursor-pointer rounded-full bg-sky-600 px-3 text-[11px] font-semibold text-white whitespace-nowrap"
+              >
+                切全世代
+              </button>
+            </div>
+          )}
+
+        {/* 五、图图犬写生万能备选卡 */}
+        {draft.showSmeargle && comboResult.activeSlotCount > 0 && smeargleItem && (
+          <section
+            aria-label="图图犬写生万能备选"
+            className="flex items-center justify-between gap-2.5 rounded-2xl border border-violet-300/80 bg-gradient-to-r from-violet-50/90 to-fuchsia-50/70 p-3 dark:border-violet-500/40 dark:from-violet-950/40 dark:to-fuchsia-950/30"
+          >
+            <div className="flex min-w-0 items-center gap-2.5">
+              <MediaImage
+                id={smeargleItem.id}
+                variant="artwork"
+                alt="图图犬立绘"
+                className="size-12 shrink-0 rounded-xl border border-violet-300/60 bg-white/80 p-0.5 dark:border-violet-500/30 dark:bg-slate-900/60"
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-0.5 rounded-full bg-violet-200/80 px-2 py-0.5 text-[10px] font-bold text-violet-950 whitespace-nowrap dark:bg-violet-500/30 dark:text-violet-100">
+                    <Palette className="size-3" />
+                    写生万能
+                  </span>
+                  <span className="text-xs font-bold text-[var(--dex-text)]">
+                    {smeargleItem.nameZh}
+                  </span>
+                </div>
+                <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--dex-text-muted)]">
+                  通过「写生」可复制绝大多数常规招式组合。
+                  {!smeargleMatchesAbility && `（不具备特性「${draft.ability}」）`}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigateToDetail(smeargleItem.paddedId)}
+              className="h-8 shrink-0 cursor-pointer rounded-full border border-violet-300 bg-white/85 px-3 text-[11px] font-semibold text-violet-900 whitespace-nowrap dark:border-violet-500/45 dark:bg-slate-900/60 dark:text-violet-100"
+            >
+              详情
+            </button>
+          </section>
+        )}
+
+        {/* 六、反查结果列表 */}
+        <section aria-label="反查结果" className="flex flex-col gap-2">
+          {comboResult.activeSlotCount === 0 ? (
+            <div className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/75 px-4 py-6 text-center">
+              <p className="text-xs font-bold text-[var(--dex-text)]">
+                点上方槽位选择招式，或直接横滑套用场景预设
+              </p>
+              <p className="text-[11px] text-[var(--dex-text-muted)]">
+                例如点「🎯 万能抓宠」即可查出同时会点到为止与催眠控场的宝可梦。
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center justify-between gap-2 px-0.5 text-[11px] text-[var(--dex-text-muted)]">
+                <span className="lg-num truncate">
+                  命中 <strong className="text-[var(--dex-text)]">{comboResult.matches.length}</strong> 只 ·{' '}
+                  {draft.gen === 'all' ? '全世代' : `G${draft.gen}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setFilterSheetOpen(true)}
+                  className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)] whitespace-nowrap"
+                >
+                  <ArrowUpDown className="size-3" />
+                  <span>{currentSortLabel}</span>
+                </button>
+              </div>
+
+              {comboResult.matches.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 px-4 py-6 text-center">
+                  <p className="text-xs font-bold text-[var(--dex-text)]">
+                    当前条件下暂无完全匹配的宝可梦
+                  </p>
+                  <p className="mt-1 text-[11px] text-[var(--dex-text-muted)]">
+                    可切换至全世代、放宽习得途径，或查看下方差 1 招近邻候选。
+                  </p>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {shownMatches.map((match) => {
+                      const normFormKey =
+                        match.formKey && match.formKey !== 'default' ? match.formKey : 'default'
+                      const inCompare = compareEntrySet.has(`${match.id}:${normFormKey}`)
+                      const isCaught = caughtSet.has(match.id)
+                      const glow = getTypeStyle(match.types[0] ?? '一般').softGlow
+                      return (
+                        <article
+                          key={`${match.id}:${match.formKey}`}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => navigateToDetail(match.paddedId, match.formKey)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault()
+                              navigateToDetail(match.paddedId, match.formKey)
+                            }
+                          }}
+                          className="relative flex cursor-pointer flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-3 text-left transition active:scale-[0.99]"
+                          style={{
+                            backgroundImage: `radial-gradient(circle at 92% 10%, ${glow}, transparent 58%)`,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => handleCompareClick(e, match)}
+                            aria-label={inCompare ? `将 ${match.nameZh} 移出对比` : `将 ${match.nameZh} 加入对比`}
+                            className={`absolute top-2.5 right-2.5 z-10 inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2 text-[10.5px] font-semibold whitespace-nowrap ${
+                              inCompare
+                                ? 'border-sky-500 bg-sky-500 text-white'
+                                : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 text-[var(--dex-text-muted)]'
+                            }`}
+                          >
+                            <GitCompareArrows className="size-3" />
+                            <span>{inCompare ? '已对比' : '对比'}</span>
+                          </button>
+
+                          <div className="flex items-start gap-2.5 pr-16">
+                            <MediaImage
+                              id={match.mediaId}
+                              fallbackId={match.id}
+                              variant="artwork"
+                              alt={`${match.nameZh}${match.formName ? ` ${match.formName}` : ''} 立绘`}
+                              className="size-15 shrink-0 rounded-xl bg-black/[0.03] p-0.5 dark:bg-white/[0.05]"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <span className="lg-num font-mono text-[11px] text-[var(--dex-text-muted)]">
+                                  #{match.paddedId}
+                                </span>
+                                {isCaught && (
+                                  <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0 text-[10px] font-semibold text-emerald-800 whitespace-nowrap dark:bg-emerald-500/20 dark:text-emerald-200">
+                                    <CircleCheck className="size-2.5" />
+                                    已收服
+                                  </span>
+                                )}
+                              </div>
+                              <h3 className="truncate text-[15px] font-bold text-[var(--dex-text)]">
+                                {match.nameZh}
+                              </h3>
+                              {match.formName && (
+                                <p className="truncate text-[11px] text-[var(--dex-text-muted)]">
+                                  {match.formName}
+                                </p>
+                              )}
+                              <div className="mt-1 flex flex-wrap items-center gap-1">
+                                {match.types.map((t) => (
+                                  <TypeBadge key={t} type={t} size="sm" />
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="lg-num flex items-center justify-between gap-2 rounded-xl border border-[var(--dex-border)]/65 bg-[var(--dex-panel-subtle)]/70 px-2.5 py-1 text-[11px] text-[var(--dex-text-muted)]">
+                            <div className="flex items-center gap-2 whitespace-nowrap">
+                              <span>
+                                总 <strong className="text-[var(--dex-text)]">{match.baseStats.total}</strong>
+                              </span>
+                              <span>
+                                速 <strong className="text-[var(--dex-text)]">{match.baseStats.spe}</strong>
+                              </span>
+                              <span>
+                                攻 <strong className="text-[var(--dex-text)]">{match.baseStats.atk}</strong>
+                              </span>
+                              <span>
+                                特攻 <strong className="text-[var(--dex-text)]">{match.baseStats.spa}</strong>
+                              </span>
+                            </div>
+                            {match.eggGroups.length > 0 && (
+                              <span className="truncate text-[10px]">{match.eggGroups.join('/')}</span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-col gap-1">
+                            {match.matchedSlots.map((ms) => {
+                              const methodText = formatMethodSummary(ms.methodMask)
+                              return (
+                                <div
+                                  key={`${ms.slotIndex}-${ms.moveId}`}
+                                  className="flex flex-wrap items-center gap-1 rounded-lg bg-emerald-50/80 px-2 py-1 text-[11.5px] text-emerald-950 dark:bg-emerald-500/12 dark:text-emerald-100"
+                                >
+                                  <Check className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      dispatchOpenMoveDialog({
+                                        name: ms.moveName,
+                                        id: ms.moveId,
+                                        gen: draft.gen,
+                                      })
+                                    }}
+                                    className="cursor-pointer font-bold"
+                                  >
+                                    {ms.moveName}
+                                  </button>
+                                  <span className="text-[10.5px] opacity-80">
+                                    · {methodText}
+                                    {ms.hint ? ` · ${ms.hint}` : ''}
+                                  </span>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        </article>
+                      )
+                    })}
+                  </div>
+
+                  {remainingMatches > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setVisibleCount((prev) => prev + RESULTS_BATCH)}
+                      className="min-h-11 w-full cursor-pointer rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-4 py-2 text-xs font-semibold text-[var(--dex-text)] whitespace-nowrap"
+                    >
+                      <span className="lg-num">加载更多结果（剩余 {remainingMatches} 只）</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* 七、差一招近邻兜底区 */}
+        {comboResult.activeSlotCount >= 2 && comboResult.nearMatches.length > 0 && (
+          <section
+            aria-label="差一招近邻候选"
+            className="rounded-2xl border border-dashed border-amber-400/70 bg-amber-50/45 p-3 dark:border-amber-500/40 dark:bg-amber-950/20"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-[var(--dex-text)]">
+                最接近候选（仅缺 1 项）
+              </h3>
+              <span className="lg-num text-[11px] text-[var(--dex-text-muted)]">
+                {comboResult.nearMatches.length} 只
+              </span>
+            </div>
+            <div className="flex flex-col gap-2">
+              {comboResult.nearMatches.map((near) => {
+                const missingSlot = draft.slots[near.missingSlotIndex]
+                const missingLabel = missingSlot
+                  ? missingSlot.moveNames
+                      .map((n) => resolveCanonicalMoveName(n, movesMap) ?? n)
+                      .slice(0, 2)
+                      .join(' / ') + (missingSlot.moveNames.length > 2 ? ' 等' : '')
+                  : `招式 ${near.missingSlotIndex + 1}`
+
+                return (
+                  <div
+                    key={`near-${near.id}:${near.formKey}`}
+                    className="flex flex-col gap-2 rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 p-2.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => navigateToDetail(near.paddedId, near.formKey)}
+                        className="flex min-w-0 cursor-pointer items-center gap-2 text-left"
+                      >
+                        <MediaImage
+                          id={near.mediaId}
+                          fallbackId={near.id}
+                          variant="artwork"
+                          alt={`${near.nameZh} 立绘`}
+                          className="size-10 shrink-0 rounded-lg bg-black/[0.03] p-0.5 dark:bg-white/[0.05]"
+                        />
+                        <div className="min-w-0">
+                          <div className="lg-num font-mono text-[10px] text-[var(--dex-text-muted)]">
+                            #{near.paddedId}
+                          </div>
+                          <div className="truncate text-xs font-bold text-[var(--dex-text)]">
+                            {near.nameZh}
+                            {near.formName ? `（${near.formName}）` : ''}
+                          </div>
+                        </div>
+                      </button>
+                      {missingSlot && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveSlot(missingSlot.id)}
+                          className="h-7 shrink-0 cursor-pointer rounded-full border border-amber-400/80 bg-amber-100/80 px-2.5 text-[11px] font-semibold text-amber-950 whitespace-nowrap dark:border-amber-500/50 dark:bg-amber-500/20 dark:text-amber-100"
+                        >
+                          去掉这项
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {near.matchedSlots.map((ms) => (
+                        <span
+                          key={`${ms.slotIndex}-${ms.moveId}`}
+                          className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10.5px] font-semibold text-emerald-900 dark:bg-emerald-500/20 dark:text-emerald-200"
+                        >
+                          <Check className="size-2.5" />
+                          {ms.moveName}
+                        </span>
+                      ))}
+                      <span className="inline-flex items-center rounded-full border border-dashed border-neutral-400 bg-neutral-100/80 px-2 py-0.5 text-[10.5px] font-medium text-neutral-600 dark:border-slate-500 dark:bg-slate-800/70 dark:text-slate-300">
+                        缺：{missingLabel}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* 附加限定与排序底部抽屉 */}
+        <AndroidFilterSheet
+          open={filterSheetOpen}
+          onClose={() => setFilterSheetOpen(false)}
+          title="反查限定与排序"
+          subtitle="叠加特性、属性、蛋群、收服筛选与结果排序"
+          activeCount={extraFilterCount}
+          resultCount={comboResult.activeSlotCount > 0 ? comboResult.matches.length : undefined}
+          resultUnit="只匹配"
+          onReset={handleResetAndroidExtras}
+        >
+          <div className="flex flex-col gap-4">
+            {/* 1. 结果排序 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">结果排序</span>
+              <div className="flex flex-wrap gap-1.5">
+                {SORT_OPTIONS.map((opt) => {
+                  const active = (draft.sortBy ?? 'ease') === opt.value
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() =>
+                        onDraftChange((prev) => ({
+                          ...prev,
+                          sortBy: opt.value,
+                        }))
+                      }
+                      className={`h-9 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition ${
+                        active
+                          ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 2. 实用开关 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">实用开关</span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  aria-pressed={Boolean(draft.onlyCaught)}
+                  onClick={() =>
+                    onDraftChange((prev) => ({ ...prev, onlyCaught: !prev.onlyCaught }))
+                  }
+                  className={`h-9 cursor-pointer rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition ${
+                    draft.onlyCaught
+                      ? 'border-emerald-500 bg-emerald-600 text-white'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  仅看已收服
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={Boolean(draft.showSmeargle)}
+                  onClick={() =>
+                    onDraftChange((prev) => ({ ...prev, showSmeargle: !prev.showSmeargle }))
+                  }
+                  className={`h-9 cursor-pointer rounded-full border px-3.5 text-xs font-semibold whitespace-nowrap transition ${
+                    draft.showSmeargle
+                      ? 'border-violet-500 bg-violet-600 text-white'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  图图犬写生提示 (#0235)
+                </button>
+              </div>
+            </div>
+
+            {/* 3. 属性限定 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">宝可梦属性</span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onDraftChange((prev) => ({ ...prev, type: undefined }))}
+                  className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap ${
+                    !draft.type
+                      ? 'border-sky-500 bg-sky-500 text-white'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  全部属性
+                </button>
+                {ALL_TYPES.map((t) => {
+                  const active = draft.type === t
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() =>
+                        onDraftChange((prev) => ({ ...prev, type: active ? undefined : t }))
+                      }
+                      className={`h-8 cursor-pointer rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap ${
+                        active
+                          ? 'border-sky-500 bg-sky-500 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 4. 蛋群限定 */}
+            <div className="flex flex-col gap-2">
+              <span className="text-xs font-bold text-[var(--dex-text)]">蛋群</span>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onDraftChange((prev) => ({ ...prev, eggGroup: undefined }))}
+                  className={`h-8 cursor-pointer rounded-full border px-3 text-xs font-semibold whitespace-nowrap ${
+                    !draft.eggGroup
+                      ? 'border-sky-500 bg-sky-500 text-white'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  全部蛋群
+                </button>
+                {allEggGroups.map((eg) => {
+                  const active = draft.eggGroup === eg
+                  return (
+                    <button
+                      key={eg}
+                      type="button"
+                      onClick={() =>
+                        onDraftChange((prev) => ({ ...prev, eggGroup: active ? undefined : eg }))
+                      }
+                      className={`h-8 cursor-pointer rounded-full border px-2.5 text-xs font-medium whitespace-nowrap ${
+                        active
+                          ? 'border-sky-500 bg-sky-500 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {eg}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* 5. 特性筛选（内置搜索 + 快捷胶囊） */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">限定特性</span>
+                {draft.ability && (
+                  <button
+                    type="button"
+                    onClick={() => dispatchOpenAbilityDialog(draft.ability!)}
+                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400"
+                  >
+                    <Sparkles className="size-3" />
+                    <span>查看「{draft.ability}」百科</span>
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Search className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-[var(--dex-text-muted)]" />
+                <input
+                  type="search"
+                  value={sheetAbilityQuery}
+                  onChange={(e) => setSheetAbilityQuery(e.target.value)}
+                  placeholder="搜特性名（如 湿气、胆量、威吓）"
+                  aria-label="在抽屉中搜索特性"
+                  className="h-9 w-full rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] pr-8 pl-8 text-xs text-[var(--dex-text)] outline-none placeholder:text-neutral-500 dark:placeholder:text-slate-400"
+                />
+                {sheetAbilityQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSheetAbilityQuery('')}
+                    aria-label="清空特性搜索"
+                    className="absolute top-1/2 right-2 inline-flex size-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--dex-text-muted)]"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onDraftChange((prev) => ({ ...prev, ability: undefined }))}
+                  className={`h-8 cursor-pointer rounded-full border px-2.5 text-xs font-medium whitespace-nowrap ${
+                    !draft.ability
+                      ? 'border-sky-500 bg-sky-500 text-white'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  不限特性
+                </button>
+                {draft.ability && !androidFilteredAbilities.includes(draft.ability) && (
+                  <button
+                    type="button"
+                    onClick={() => onDraftChange((prev) => ({ ...prev, ability: undefined }))}
+                    className="h-8 cursor-pointer rounded-full border border-sky-500 bg-sky-500 px-2.5 text-xs font-semibold text-white whitespace-nowrap"
+                  >
+                    {draft.ability} ×
+                  </button>
+                )}
+                {androidFilteredAbilities.map((ab) => {
+                  const active = draft.ability === ab
+                  return (
+                    <button
+                      key={ab}
+                      type="button"
+                      onClick={() =>
+                        onDraftChange((prev) => ({ ...prev, ability: active ? undefined : ab }))
+                      }
+                      className={`h-8 cursor-pointer rounded-full border px-2.5 text-xs font-medium whitespace-nowrap ${
+                        active
+                          ? 'border-sky-500 bg-sky-500 text-white'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)]'
+                      }`}
+                    >
+                      {ab}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+        </AndroidFilterSheet>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4">

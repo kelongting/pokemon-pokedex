@@ -36,6 +36,7 @@ import { TypeBadge } from '@/components/TypeBadge'
 import type { GameVersionInfo } from '@/data/gameVersions'
 import { loadPokedexIndex } from '@/lib/dataLoader'
 import { copyTextSafely } from '@/lib/androidNative'
+import { isAndroidApp } from '@/lib/platform'
 import {
   formatPrice,
   getAcquisitionDerivedIndex,
@@ -307,6 +308,7 @@ interface ItemListRowProps {
   onShopClick?: (shopKey: string) => void
   matchedHint: string | null
   prioritizePrice: boolean
+  isAndroid: boolean
 }
 
 const ItemListRow = memo(function ItemListRow({
@@ -325,6 +327,7 @@ const ItemListRow = memo(function ItemListRow({
   onShopClick,
   matchedHint,
   prioritizePrice,
+  isAndroid,
 }: ItemListRowProps) {
   const visual = ITEM_CATEGORY_VISUALS[item.category]
   const wildCount = item.wildHolders?.length ?? 0
@@ -531,13 +534,17 @@ const ItemListRow = memo(function ItemListRow({
           </div>
         </button>
 
-        {/* 行末独立按钮：桌面端一键弹窗，平板端指示展开 */}
+        {/* 行末独立按钮：桌面端一键弹窗，平板端指示展开；安卓端亦常驻快捷弹窗图标 */}
         <button
           type="button"
           onClick={() => onOpenDetailDialog(item.id)}
           title={`弹窗查看「${item.nameZh}」完整详情`}
           aria-label={`打开 ${item.nameZh} 详情弹窗`}
-          className="hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] transition-colors hover:bg-black/[0.06] hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] sm:inline-flex dark:hover:bg-white/10 dark:hover:text-sky-300"
+          className={
+            isAndroid
+              ? 'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] transition-colors active:bg-black/10 active:text-sky-700 dark:active:bg-white/10 dark:active:text-sky-300'
+              : 'hidden size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] transition-colors hover:bg-black/[0.06] hover:text-sky-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] sm:inline-flex dark:hover:bg-white/10 dark:hover:text-sky-300'
+          }
         >
           <Maximize2 className="size-3.5" />
         </button>
@@ -720,6 +727,7 @@ export function ItemListPreview({
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const listContainerRef = useRef<HTMLDivElement>(null)
   const copyTimerRef = useRef<number | null>(null)
+  const isAndroid = isAndroidApp()
 
   const effectiveSelectedId = useMemo(
     () => resolveEffectivePreviewId(items, selectedId),
@@ -864,37 +872,48 @@ export function ItemListPreview({
       {/* 左侧：高密度可排序道具列表 */}
       <div
         ref={listContainerRef}
-        className="overflow-hidden rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 backdrop-blur-md"
+        className={
+          isAndroid
+            ? 'overflow-hidden rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95'
+            : 'overflow-hidden rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 backdrop-blur-md'
+        }
       >
         {/* 列表列头（桌面端直接点按排序） */}
-        <div className="flex items-center gap-1 border-b border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/90 py-2.5 pr-2 sm:pr-3">
-          <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 pr-1 pl-3 sm:gap-3 sm:pl-4 md:grid-cols-[minmax(195px,1.25fr)_minmax(0,1.55fr)_auto]">
-            <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--dex-text-muted)]">
-              <span>道具与分类</span>
-              <span className="hidden rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 px-2 py-0.5 text-[10px] font-medium xl:inline-flex">
-                ↑ ↓ 切预览 · 双击大窗
+        {isAndroid ? (
+          <div className="flex items-center justify-between gap-2 border-b border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/90 px-3 py-2 text-[11px] font-semibold text-[var(--dex-text-muted)]">
+            <span>道具列表（点行展开速览）</span>
+            <span className="whitespace-nowrap">右侧图标看详情</span>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1 border-b border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/90 py-2.5 pr-2 sm:pr-3">
+            <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-2.5 pr-1 pl-3 sm:gap-3 sm:pl-4 md:grid-cols-[minmax(195px,1.25fr)_minmax(0,1.55fr)_auto]">
+              <div className="flex items-center gap-2 text-[11px] font-semibold text-[var(--dex-text-muted)]">
+                <span>道具与分类</span>
+                <span className="hidden rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 px-2 py-0.5 text-[10px] font-medium xl:inline-flex">
+                  ↑ ↓ 切预览 · 双击大窗
+                </span>
+              </div>
+
+              <div className="hidden text-[11px] font-semibold text-[var(--dex-text-muted)] md:block">
+                核心效果摘要
+              </div>
+
+              <div className="hidden items-center gap-1 sm:grid sm:grid-cols-[44px_46px_48px_52px]">
+                <SortColumnHeader label="世代" column="gen" sortBy={sortBy} onSortChange={onSortChange} />
+                <SortColumnHeader label="投掷" column="fling" sortBy={sortBy} onSortChange={onSortChange} />
+                <SortColumnHeader label="野生" column="wild" sortBy={sortBy} onSortChange={onSortChange} />
+                <SortColumnHeader label="Boss" column="boss" sortBy={sortBy} onSortChange={onSortChange} />
+              </div>
+
+              <span className="text-[11px] font-semibold text-[var(--dex-text-muted)] sm:hidden">
+                点击展开预览
               </span>
             </div>
 
-            <div className="hidden text-[11px] font-semibold text-[var(--dex-text-muted)] md:block">
-              核心效果摘要
-            </div>
-
-            <div className="hidden items-center gap-1 sm:grid sm:grid-cols-[44px_46px_48px_52px]">
-              <SortColumnHeader label="世代" column="gen" sortBy={sortBy} onSortChange={onSortChange} />
-              <SortColumnHeader label="投掷" column="fling" sortBy={sortBy} onSortChange={onSortChange} />
-              <SortColumnHeader label="野生" column="wild" sortBy={sortBy} onSortChange={onSortChange} />
-              <SortColumnHeader label="Boss" column="boss" sortBy={sortBy} onSortChange={onSortChange} />
-            </div>
-
-            <span className="text-[11px] font-semibold text-[var(--dex-text-muted)] sm:hidden">
-              点击展开预览
-            </span>
+            {/* 对齐右侧弹窗图标列 */}
+            <span aria-hidden="true" className="hidden w-7 shrink-0 sm:inline-block" />
           </div>
-
-          {/* 对齐右侧弹窗图标列 */}
-          <span aria-hidden="true" className="hidden w-7 shrink-0 sm:inline-block" />
-        </div>
+        )}
 
         {/* 列表行体（支持分类分组头） */}
         <div role="list" aria-label="道具列表">
@@ -947,6 +966,7 @@ export function ItemListPreview({
                     onShopClick={onShopClick}
                     matchedHint={matchedHintFn ? matchedHintFn(item.id) : null}
                     prioritizePrice={sortBy === 'price-asc'}
+                    isAndroid={isAndroid}
                   />
                 ))}
               </div>
