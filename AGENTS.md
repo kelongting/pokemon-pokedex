@@ -6,14 +6,23 @@
 
 ## 一、项目速览与红线约束
 
-- **项目形态**：React 19 + TypeScript + Vite 6 + Tailwind CSS 4 + Electron 45 双端应用（Web 网页端 + macOS 桌面端），内置 1–9 世代共 1,025 只宝可梦离线资料。
+- **项目形态**：React 19 + TypeScript + Vite 6 + Tailwind CSS 4 + Electron 45 + Capacitor 7 三端应用（Web 网页端 + macOS 桌面端 + Android 移动端），内置 1–9 世代共 1,025 只宝可梦离线资料。
 - **严禁提交大文件与运行缓存**：
-  - 禁止将 `packs/*.zip`（约 1.5GB 离线图包）、`node_modules/`、`dist/`、`release/`、`.cache/`、`__pycache__/`、`.DS_Store` 纳入 Git。
+  - 禁止将 `packs/*.zip`（约 1.9GB 离线图包）、`node_modules/`、`dist/`、`dist-android/`、`release/`、`release-android/`、`android/app/src/main/assets/public/`、`android/.gradle/`、`android/app/build/`、`android/local.properties`、`*.jks`、`*.keystore`、`keystore.properties`、`test-artifacts/`、`.cache/`、`__pycache__/`、`.DS_Store` 纳入 Git。
   - 若新增脚本或构建产物目录，须先检查并更新 `.gitignore`。
-- **双端兼容意识**：
-  - 改动媒体加载、图包导入、本地缓存或存储逻辑时，必须同时兼顾 Web 浏览器端（`src/lib/zipBrowserImporter.ts`）与 Electron 桌面端（`electron/main.mjs`、`electron/mediaServer.mjs`、`shared/`）。
+- **三端兼容意识**：
+  - 改动媒体加载、图包导入、本地缓存或存储逻辑时，必须同时兼顾 Web 浏览器端（`src/lib/zipBrowserImporter.ts`）、Electron 桌面端（`electron/main.mjs`、`electron/mediaServer.mjs`、`shared/`）与 Android 移动端（`src/lib/androidBridge.ts`、`android/app/src/main/java/...`）。
 - **验证先于汇报**：
-  - 涉及 TypeScript / 前端代码改动后，提交前应通过 `npm run typecheck` 或 `npm run build` 验证无类型与构建错误；涉及数据提取脚本改动后，应运行 `python3 scripts/verify_data.py` 校验字段覆盖率。
+  - 涉及 TypeScript / 前端代码改动后，提交前应通过 `npm run typecheck`、`node --test tests/*.test.ts` 与 `npm run build` 验证无类型、测试与构建错误；若触及 `android/` 原生代码，还应通过 `./android/gradlew -p android :app:testDebugUnitTest`；涉及数据提取脚本改动后，应运行 `python3 scripts/verify_data.py` 校验字段覆盖率。
+
+### 三端协作铁律（含安卓端必读）
+
+1. **身份硬隔离，严禁按窗口宽度猜平台**：安卓专属布局、紧凑视图与样式覆写必须以 `isAndroidApp()` 或 `:root[data-android-app='true']` 为唯一门控，严禁使用媒体查询断点或窗口宽度替代，确保 Web 窄屏与桌面端外观零变动。
+2. **桌面端零污染红线**：非桌面端需求严禁修改 `electron/`、`electron-builder.yml`、`vite.config.ts`；`@capacitor/*` 仅允许位于 `devDependencies`，严禁进入 `dependencies` 或打入 macOS `app.asar`。
+3. **功能入口与筛选双端同步**：底层数据、算法与存储写一套三端共享；新增功能页须同步挂接桌面导航与安卓 `/tools` 工具页（或底部导航）；修改既有页面筛选或排序项须同步维护桌面区与安卓 `AndroidFilterSheet` 底部抽屉（若用户明确要求暂缓安卓适配，须在交付汇报中显式说明）。
+4. **系统能力与移动端性能守则**：新弹窗或全屏抽屉必须接入 `useBackHandler` 全局返回栈；文件导出/分享走统一跨端安全导出（禁止裸用 `<a download>`）；音频与外链走既有封装（`src/lib/speech.ts` 等）；列表卡片禁止堆砌重度实时 `backdrop-blur` 或高频 WebGL 玻璃实例；宽表格与长按钮组必须包裹横向滚动容器防溢出。
+5. **安卓构建环境铁律**：禁止在含中文或非 ASCII 字符的路径下执行 Android Gradle 构建（须使用纯英文项目路径或纯英文独立 worktree）；前端与安卓构建须使用 Node 22 LTS 与 JDK 21。
+6. **多端回归门禁**：涉及共享页面、存储或媒体层改动时，完成代码后须核验前端全量测试、Web/桌面端无安卓组件渗漏及安卓端对应视图正常。
 
 ---
 
