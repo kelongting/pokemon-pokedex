@@ -1,9 +1,19 @@
 node_modules/
 dist/
+dist-android/
 release/
+release-android/
 .cache/
 packs/*.zip
 .DS_Store
 __pycache__/
 *.pyc
+android/app/src/main/assets/public/
+android/.gradle/
+android/app/build/
+android/local.properties
+*.jks
+*.keystore
+keystore.properties
+test-artifacts/
 

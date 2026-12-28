@@ -16,7 +16,10 @@
     "electron:start": "electron .",
     "dist:mac": "npm run build:web && electron-builder --mac",
     "pack:images": "node scripts/build-image-pack.mjs --preset=all",
-    "pack:images:core": "node scripts/build-image-pack.mjs --preset=core"
+    "pack:images:core": "node scripts/build-image-pack.mjs --preset=core",
+    "android:sync": "node scripts/android-build.mjs sync",
+    "android:debug": "node scripts/android-build.mjs debug",
+    "android:release": "node scripts/android-build.mjs release"
   },
   "dependencies": {
     "@ui-sdk/core": "0.1.0-beta.13",
@@ -27,6 +30,11 @@
     "react-router-dom": "^7.6.0"
   },
   "devDependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/browser": "^7.0.5",
+    "@capacitor/cli": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@tailwindcss/vite": "^4.1.7",
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.0",

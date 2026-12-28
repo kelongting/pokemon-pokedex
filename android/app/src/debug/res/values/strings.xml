@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">宝可梦图鉴 Debug</string>
+    <string name="title_activity_main">宝可梦图鉴 Debug</string>
+    <string name="package_name">com.pokedex.liquidglass.debug</string>
+    <string name="custom_url_scheme">com.pokedex.liquidglass.debug</string>
+</resources>
