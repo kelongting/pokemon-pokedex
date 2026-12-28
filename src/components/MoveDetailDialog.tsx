@@ -37,6 +37,9 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTheme } from '@/hooks/useTheme'
+import { openExternalUrlSafely } from '@/lib/androidNative'
+import { useBackHandler } from '@/lib/backHandler'
+import { isAndroidApp } from '@/lib/platform'
 import {
   getMoveDetail,
   loadMoveLearnsets,
@@ -395,6 +398,15 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
     setOpen(false)
     setShowDraftPicker(false)
   }, [])
+
+  useBackHandler(
+    open && showDraftPicker,
+    () => {
+      setShowDraftPicker(false)
+      return true
+    },
+    { priority: 15, id: 'move-dialog-draft-picker' },
+  )
 
   useEffect(() => {
     const onOpenEvent = (e: Event) => {
@@ -1372,7 +1384,14 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
                       href={entry.permalink || entry.wikiUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-sky-700 hover:underline dark:text-sky-400"
+                      onClick={(event) => {
+                        const targetUrl = entry.permalink || entry.wikiUrl
+                        if (isAndroidApp() && targetUrl) {
+                          event.preventDefault()
+                          void openExternalUrlSafely(targetUrl)
+                        }
+                      }}
+                      className="inline-flex min-h-9 items-center gap-1 text-sky-700 hover:underline dark:text-sky-400"
                     >
                       打开百科原条
                       <ExternalLink className="size-3" />

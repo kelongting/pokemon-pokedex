@@ -21,6 +21,8 @@ import {
 } from '@/components/liquid-glass/glass-dialog'
 import { MediaImage } from '@/components/MediaImage'
 import { useTheme } from '@/hooks/useTheme'
+import { openExternalUrlSafely } from '@/lib/androidNative'
+import { isAndroidApp } from '@/lib/platform'
 import { getAbilityDetail } from '@/lib/dataLoader'
 import {
   clearEncyclopediaHistory,
@@ -429,7 +431,14 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
                       href={entry.permalink || entry.wikiUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-sky-700 hover:underline dark:text-sky-400"
+                      onClick={(event) => {
+                        const targetUrl = entry.permalink || entry.wikiUrl
+                        if (isAndroidApp() && targetUrl) {
+                          event.preventDefault()
+                          void openExternalUrlSafely(targetUrl)
+                        }
+                      }}
+                      className="inline-flex min-h-9 items-center gap-1 text-sky-700 hover:underline dark:text-sky-400"
                     >
                       打开百科原条
                       <ExternalLink className="size-3" />

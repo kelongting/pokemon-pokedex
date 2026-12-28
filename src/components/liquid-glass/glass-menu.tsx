@@ -59,8 +59,9 @@ import {
   type MenuProps,
   type MenuSubProps,
 } from '@ui-sdk/react/menu'
-import { Children, useContext, type ComponentProps, type ReactElement, type ReactNode } from 'react'
+import { Children, useContext, useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react'
 
+import { useBackHandler } from '@/lib/backHandler'
 import { GlassCard } from './glass-card'
 import type { GlassTempo } from './engine'
 import { GlassPopupAnchor, GlassPopupContext, GlassPopupSurface, SURFACE_CARD, useGlassPopup } from './glass-popup'
@@ -213,6 +214,38 @@ export function GlassMenuSubTrigger({ children, className = '', ...rest }: Glass
   )
 }
 
+function SubMenuBackBridge() {
+  const markerRef = useRef<HTMLSpanElement>(null)
+  const [active, setActive] = useState(true)
+
+  useEffect(() => {
+    const panel = markerRef.current?.closest('[data-glass-skip]') ?? markerRef.current?.parentElement ?? null
+    if (!panel) return
+    const sync = () =>
+      setActive(!panel.hasAttribute('hidden') && !panel.hasAttribute('data-ending-style') && panel.getAttribute('data-state') !== 'closed')
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(panel, {
+      attributes: true,
+      attributeFilter: ['data-state', 'data-open', 'data-ending-style', 'hidden'],
+    })
+    return () => observer.disconnect()
+  }, [])
+
+  useBackHandler(
+    active,
+    () => {
+      const panel = markerRef.current?.closest('[data-glass-skip]') ?? markerRef.current?.parentElement ?? null
+      if (!panel || panel.hasAttribute('hidden') || panel.hasAttribute('data-ending-style')) return false
+      panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+      return true
+    },
+    { priority: 13, id: 'glass-menu-sub' },
+  )
+
+  return <span ref={markerRef} aria-hidden className="hidden" />
+}
+
 /** The submenu: a card of the same glass beside its row. It fades in where it lies, and out again. */
 export function GlassMenuSubContent({ children, className = '', sideOffset = 14, alignOffset = -6, ...rest }: GlassMenuContentProps) {
   const tone = 'data-[glass-tone=dark]:[&_[data-destructive]]:text-red-400'
@@ -227,6 +260,7 @@ export function GlassMenuSubContent({ children, className = '', sideOffset = 14,
       render={<GlassCard {...SURFACE_CARD} className={`${SURFACE} overflow-visible! origin-(--transform-origin) transition-[opacity,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] data-[ending-style]:duration-100 data-[ending-style]:scale-[0.97] data-[ending-style]:opacity-0 data-[starting-style]:scale-[0.97] data-[starting-style]:opacity-0 motion-reduce:scale-100! ${tone} ${className}`} />}
       {...rest}
     >
+      <SubMenuBackBridge />
       <div className="flex flex-col">{children}</div>
     </MenuSubContent>
   )

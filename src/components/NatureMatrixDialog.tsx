@@ -297,7 +297,7 @@ export function NatureMatrixDialog({
           {viewMode === 'matrix' ? (
             <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
               {/* 左侧：5×5 反查矩阵 */}
-              <div className="dex-scroll overflow-x-auto rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3">
+              <div className="dex-table-scroll dex-scroll rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3">
                 <div
                   className="grid min-w-[430px] grid-cols-[4.5rem_repeat(5,minmax(0,1fr))] gap-1.5"
                   onMouseLeave={() => setHoveredNatureName(null)}

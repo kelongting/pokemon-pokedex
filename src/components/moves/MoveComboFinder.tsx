@@ -27,6 +27,7 @@ import { MovePickerPopover } from '@/components/moves/MovePickerPopover'
 import { TypeBadge } from '@/components/TypeBadge'
 import { TypeIcon } from '@/components/TypeIcon'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
+import { useBackHandler } from '@/lib/backHandler'
 import { normalizeZhKey } from '@/lib/dataLoader'
 import {
   findMultiStepEggChains,
@@ -126,6 +127,15 @@ function SlotSourceFilterButton({
 }) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+
+  useBackHandler(
+    open,
+    () => {
+      setOpen(false)
+      return true
+    },
+    { priority: 12, id: 'move-combo-method-filter' },
+  )
 
   useEffect(() => {
     if (!open) return
@@ -228,6 +238,15 @@ function FilterPillDropdown({
 }) {
   const [open, setOpen] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
+
+  useBackHandler(
+    open,
+    () => {
+      setOpen(false)
+      return true
+    },
+    { priority: 12, id: 'move-combo-pill-dropdown' },
+  )
 
   useEffect(() => {
     if (!open) return
@@ -347,6 +366,15 @@ function AbilityPickerField({
   const [query, setQuery] = useState('')
   const wrapperRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useBackHandler(
+    open,
+    () => {
+      setOpen(false)
+      return true
+    },
+    { priority: 12, id: 'move-combo-ability-picker' },
+  )
 
   useEffect(() => {
     if (!open) return

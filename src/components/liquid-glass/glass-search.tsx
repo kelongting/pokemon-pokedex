@@ -41,6 +41,7 @@
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList, createCommandController } from '@ui-sdk/react/command'
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 
+import { useBackHandler } from '@/lib/backHandler'
 import { getGlassEngine, stepSpring, type GlassTempo, type Spring } from './engine'
 import { GlassLayer, useGlassTempo, type GlassMaterial, type GlassOptics } from './glass-layer'
 
@@ -606,6 +607,16 @@ export function GlassSearch({
       }
     }
   }
+
+  useBackHandler(
+    open || (focused && (Boolean(query) || Boolean(chosen))),
+    () => {
+      clearAll(true)
+      setCollapsed(true)
+      return true
+    },
+    { priority: 12, id: 'glass-search' },
+  )
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     const input = e.currentTarget

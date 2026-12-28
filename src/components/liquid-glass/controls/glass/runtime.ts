@@ -8,6 +8,7 @@
 // Plain WebGL2, no dependencies. It was written on three.js (WebGPURenderer on its WebGL
 // backend, the shader as a TSL node graph), and this draws the same pixels: FRAGMENT is the GLSL
 // three made of that graph, statement for statement, with its variables given names.
+import { isLightweightGlassActive } from '@/lib/androidPrefs'
 import { HANDED_ON, LIGHT, stepSpring, type Spring } from '../../engine'
 import type { LensState } from './physics'
 import { glassTokens, hexToRgb, type GlassThemeName, type GlassTokens } from './tokens'
@@ -380,6 +381,7 @@ function setVec3(u: Vec3, hex: string) {
 }
 
 async function createRuntime() {
+  if (isLightweightGlassActive()) throw new Error('Lightweight glass mode active')
   const glCanvas = document.createElement('canvas')
   const context = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!context) throw new Error('WebGL2 is not available')

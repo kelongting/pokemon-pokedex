@@ -10,6 +10,14 @@ body,
   min-height: 100%;
 }
 
+:root {
+  --safe-area-top: env(safe-area-inset-top, 0px);
+  --safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-left: env(safe-area-inset-left, 0px);
+  --safe-area-right: env(safe-area-inset-right, 0px);
+  --keyboard-inset: 0px;
+}
+
 body {
   margin: 0;
   background-color: var(--dex-page-backdrop, var(--dex-screen-bg));
@@ -107,8 +115,11 @@ body {
 }
 
 .dex-table-scroll {
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 /* 细滚动条 */
@@ -766,4 +777,72 @@ button:hover .dex-pb-catch-ball--idle,
     animation: none;
     display: none;
   }
+}
+
+/* ============================================================================
+ * 安卓端专属门控样式（严格通过 [data-android-app="true"] 与 [data-glass-mode="lightweight"] 隔离，
+ * 严禁凭窗口宽度触发，确保 Web 与 macOS 桌面端及其窄窗视觉与交互零变化）
+ * ============================================================================ */
+
+:root[data-android-app='true'] body {
+  overscroll-behavior-y: contain;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-android-app='true'] .dex-android-safe-top {
+  padding-top: var(--safe-area-top);
+  padding-left: max(0.75rem, var(--safe-area-left));
+  padding-right: max(0.75rem, var(--safe-area-right));
+}
+
+:root[data-android-app='true'] .dex-android-bottom-nav {
+  padding-bottom: var(--safe-area-bottom);
+  padding-left: var(--safe-area-left);
+  padding-right: var(--safe-area-right);
+}
+
+:root[data-android-app='true'] .dex-android-main-pad {
+  padding-bottom: calc(5.25rem + var(--safe-area-bottom) + var(--keyboard-inset));
+}
+
+/* 轻量光学材质模式：彻底跳过列表卡片与面板的 GPU backdrop-blur，适度提升表面不透明度与细腻边线保可读性 */
+:root[data-glass-mode='lightweight'] [class*='backdrop-blur'] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-glass-mode='lightweight'] [data-glass-popup] {
+  background-color: color-mix(in srgb, var(--dex-dialog-surface) 97%, transparent) !important;
+  border: 1px solid var(--dex-dialog-border) !important;
+  box-shadow:
+    0 14px 36px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+
+:root[data-glass-mode='lightweight'] [role='dialog'][data-glass-skip],
+:root[data-glass-mode='lightweight'] [role='alertdialog'][data-glass-skip] {
+  background-color: color-mix(in srgb, var(--dex-dialog-surface) 98%, transparent) !important;
+  border: 1px solid var(--dex-dialog-border) !important;
+  box-shadow:
+    0 20px 52px rgba(15, 23, 42, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+}
+
+:root[data-glass-mode='lightweight'] [data-glass-host]:not([data-glass-ready]) {
+  box-shadow:
+    0 2px 10px rgba(15, 23, 42, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.26);
+}
+
+:root[data-glass-mode='lightweight'] .bg-\[var\(--dex-panel-bg\)\]\/85,
+:root[data-glass-mode='lightweight'] .bg-\[var\(--dex-panel-bg\)\]\/88,
+:root[data-glass-mode='lightweight'] .bg-\[var\(--dex-panel-bg\)\]\/90,
+:root[data-glass-mode='lightweight'] .bg-\[var\(--dex-panel-bg\)\]\/92,
+:root[data-glass-mode='lightweight'] .bg-\[var\(--dex-panel-bg\)\]\/95 {
+  background-color: var(--dex-panel-bg) !important;
+}
+
+:root[data-glass-mode='lightweight'] .bg-\[var\(--dex-screen-bg\)\]\/96,
+:root[data-glass-mode='lightweight'] .bg-\[var\(--dex-screen-bg\)\]\/98 {
+  background-color: var(--dex-screen-bg) !important;
 }

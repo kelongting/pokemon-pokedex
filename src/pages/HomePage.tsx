@@ -50,7 +50,9 @@ import {
   type VersionExclusivesDataset,
 } from '@/data/gameVersions'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
+import { useBackHandler } from '@/lib/backHandler'
 import { loadPokemonDetail } from '@/lib/dataLoader'
+import { isAndroidApp } from '@/lib/platform'
 import {
   getCachedRegionalDexes,
   getCachedVersionExclusives,
@@ -138,6 +140,96 @@ interface HomeDisplayEntry {
 }
 
 const PAGE_SIZE = 48
+const HOME_VIEW_STATE_STORAGE_KEY = 'pokedex-home-view-state-v1'
+
+interface PersistedHomeViewState {
+  keyword?: string
+  selectedGen?: number
+  selectedTag?: string
+  progressFilter?: ProgressFilter
+  expandAllForms?: boolean
+  sortKey?: SortKey
+  sortAsc?: boolean
+  page?: number
+  viewMode?: ViewMode
+  onlyVersionDex?: boolean
+  compactCols?: 1 | 2
+  scrollY?: number
+}
+
+const VALID_PROGRESS_FILTERS: ReadonlySet<string> = new Set([
+  'all',
+  'favorite',
+  'caught',
+  'shiny',
+  'uncaught',
+])
+const VALID_SORT_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'total',
+  'hp',
+  'atk',
+  'def',
+  'spa',
+  'spd',
+  'spe',
+])
+
+function readPersistedHomeState(): PersistedHomeViewState {
+  if (typeof window === 'undefined' || !window.sessionStorage) return {}
+  try {
+    const raw = window.sessionStorage.getItem(HOME_VIEW_STATE_STORAGE_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as PersistedHomeViewState | null
+    if (!parsed || typeof parsed !== 'object') return {}
+    return {
+      keyword: typeof parsed.keyword === 'string' ? parsed.keyword : undefined,
+      selectedGen:
+        typeof parsed.selectedGen === 'number' &&
+        Number.isInteger(parsed.selectedGen) &&
+        parsed.selectedGen >= 0 &&
+        parsed.selectedGen <= 9
+          ? parsed.selectedGen
+          : undefined,
+      selectedTag: typeof parsed.selectedTag === 'string' ? parsed.selectedTag : undefined,
+      progressFilter:
+        typeof parsed.progressFilter === 'string' && VALID_PROGRESS_FILTERS.has(parsed.progressFilter)
+          ? (parsed.progressFilter as ProgressFilter)
+          : undefined,
+      expandAllForms:
+        typeof parsed.expandAllForms === 'boolean' ? parsed.expandAllForms : undefined,
+      sortKey:
+        typeof parsed.sortKey === 'string' && VALID_SORT_KEYS.has(parsed.sortKey)
+          ? (parsed.sortKey as SortKey)
+          : undefined,
+      sortAsc: typeof parsed.sortAsc === 'boolean' ? parsed.sortAsc : undefined,
+      page:
+        typeof parsed.page === 'number' && Number.isInteger(parsed.page) && parsed.page >= 1
+          ? parsed.page
+          : undefined,
+      viewMode:
+        parsed.viewMode === 'grid' || parsed.viewMode === 'table' ? parsed.viewMode : undefined,
+      onlyVersionDex:
+        typeof parsed.onlyVersionDex === 'boolean' ? parsed.onlyVersionDex : undefined,
+      compactCols: parsed.compactCols === 1 || parsed.compactCols === 2 ? parsed.compactCols : undefined,
+      scrollY:
+        typeof parsed.scrollY === 'number' && Number.isFinite(parsed.scrollY) && parsed.scrollY >= 0
+          ? parsed.scrollY
+          : undefined,
+    }
+  } catch {
+    return {}
+  }
+}
+
+function writePersistedHomeState(next: PersistedHomeViewState): void {
+  if (typeof window === 'undefined' || !window.sessionStorage) return
+  try {
+    window.sessionStorage.setItem(HOME_VIEW_STATE_STORAGE_KEY, JSON.stringify(next))
+  } catch {
+    // 忽略隐私模式或配额异常
+  }
+}
 
 const SORT_LABELS: Record<SortKey, string> = {
   id: '按编号',
@@ -237,19 +329,47 @@ function TableActionTipButton({
   onClick: () => void
   children: ReactNode
 }) {
+  const android = isAndroidApp()
+  const [tapTipVisible, setTapTipVisible] = useState(false)
+  const tipTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (tipTimerRef.current !== null) {
+        window.clearTimeout(tipTimerRef.current)
+      }
+    }
+  }, [])
+
+  const handleClick = () => {
+    onClick()
+    if (android) {
+      setTapTipVisible(true)
+      if (tipTimerRef.current !== null) window.clearTimeout(tipTimerRef.current)
+      tipTimerRef.current = window.setTimeout(() => {
+        setTapTipVisible(false)
+        tipTimerRef.current = null
+      }, 1100)
+    }
+  }
+
   return (
     <button
       type="button"
       aria-label={ariaLabel}
-      onClick={onClick}
-      className={`group/tip relative cursor-pointer rounded-full p-1.5 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:bg-white/5 ${activeClassName}`}
+      onClick={handleClick}
+      className={`group/tip relative inline-flex cursor-pointer items-center justify-center rounded-full hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:hover:bg-white/5 ${
+        android ? 'min-h-12 min-w-12 p-2.5' : 'p-1.5'
+      } ${activeClassName}`}
     >
       {children}
       <span
         role="tooltip"
-        className={`pointer-events-none absolute bottom-full z-30 mb-1.5 translate-y-1 whitespace-nowrap rounded-lg bg-stone-900/95 px-2 py-1 text-[11px] font-medium leading-none text-white opacity-0 shadow-md transition-all duration-100 delay-0 group-hover/tip:translate-y-0 group-hover/tip:opacity-100 group-hover/tip:delay-[80ms] group-focus-visible/tip:translate-y-0 group-focus-visible/tip:opacity-100 group-focus-visible/tip:delay-0 dark:bg-slate-100/95 dark:text-slate-900 ${
-          align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'
-        }`}
+        className={`pointer-events-none absolute bottom-full z-30 mb-1.5 whitespace-nowrap rounded-lg bg-stone-900/95 px-2 py-1 text-[11px] font-medium leading-none text-white shadow-md transition-all duration-100 dark:bg-slate-100/95 dark:text-slate-900 ${
+          tapTipVisible
+            ? 'translate-y-0 opacity-100 delay-0'
+            : 'translate-y-1 opacity-0 delay-0 group-hover/tip:translate-y-0 group-hover/tip:opacity-100 group-hover/tip:delay-[80ms] group-focus-visible/tip:translate-y-0 group-focus-visible/tip:opacity-100 group-focus-visible/tip:delay-0'
+        } ${align === 'right' ? 'right-0' : 'left-1/2 -translate-x-1/2'}`}
       >
         {label}
       </span>
@@ -280,8 +400,17 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     markSeen,
   } = useTrainerProgress()
 
-  const [selectedGen, setSelectedGen] = useState<number>(0)
-  const [onlyVersionDex, setOnlyVersionDex] = useState<boolean>(true)
+  const isAndroid = isAndroidApp()
+  const initialSavedRef = useRef<PersistedHomeViewState | null>(null)
+  if (initialSavedRef.current === null) {
+    initialSavedRef.current = readPersistedHomeState()
+  }
+  const initialSaved = initialSavedRef.current
+
+  const [selectedGen, setSelectedGen] = useState<number>(() => initialSaved.selectedGen ?? 0)
+  const [onlyVersionDex, setOnlyVersionDex] = useState<boolean>(
+    () => initialSaved.onlyVersionDex ?? true,
+  )
   const [regionalDexes, setRegionalDexes] = useState<RegionalDexDataset | null>(() =>
     getCachedRegionalDexes(),
   )
@@ -295,21 +424,31 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     const t2 = parseTypeParam(searchParams.get('type2'))
     return t2 !== 'all' && t2 !== t1 ? t2 : 'all'
   })
-  const [selectedTag, setSelectedTag] = useState<string>('all')
+  const [selectedTag, setSelectedTag] = useState<string>(() => initialSaved.selectedTag ?? 'all')
   const [abilityFilter, setAbilityFilter] = useState<string>(() => searchParams.get('ability') ?? '')
   const [abilityScope, setAbilityScope] = useState<AbilityMatchScope>(() =>
     parseAbilityScopeParam(searchParams.get('abilityScope')),
   )
-  const [keyword, setKeyword] = useState<string>('')
-  const [progressFilter, setProgressFilter] = useState<ProgressFilter>('all')
-  const [expandAllForms, setExpandAllForms] = useState<boolean>(false)
-  const [viewMode, setViewMode] = useState<ViewMode>('grid')
-  const [sortKey, setSortKey] = useState<SortKey>('id')
-  const [sortAsc, setSortAsc] = useState<boolean>(true)
-  const [page, setPage] = useState<number>(1)
+  const [keyword, setKeyword] = useState<string>(() => initialSaved.keyword ?? '')
+  const [progressFilter, setProgressFilter] = useState<ProgressFilter>(
+    () => initialSaved.progressFilter ?? 'all',
+  )
+  const [expandAllForms, setExpandAllForms] = useState<boolean>(
+    () => initialSaved.expandAllForms ?? false,
+  )
+  const [viewMode, setViewMode] = useState<ViewMode>(() => initialSaved.viewMode ?? 'grid')
+  const [compactCols, setCompactCols] = useState<1 | 2>(() => initialSaved.compactCols ?? 2)
+  const [sortKey, setSortKey] = useState<SortKey>(() => initialSaved.sortKey ?? 'id')
+  const [sortAsc, setSortAsc] = useState<boolean>(() => initialSaved.sortAsc ?? true)
+  const [page, setPage] = useState<number>(() => initialSaved.page ?? 1)
   const [scrubPreviewPage, setScrubPreviewPage] = useState<number | null>(null)
   const [pagePickerOpen, setPagePickerOpen] = useState(false)
+  const [activeBstKey, setActiveBstKey] = useState<string | null>(null)
   const pagePickerRef = useRef<HTMLElement>(null)
+  const prevVersionIdRef = useRef<string | null>(selectedVersionId)
+  const persistedScrollRef = useRef<number>(initialSaved.scrollY ?? 0)
+  const restoredScrollDoneRef = useRef<boolean>(false)
+  const persistedStateRef = useRef<PersistedHomeViewState>(initialSaved)
   const lastSearchStrRef = useRef<string>(searchParams.toString())
   const setSearchParamsRef = useRef(setSearchParams)
   setSearchParamsRef.current = setSearchParams
@@ -321,6 +460,115 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
     getMediaPackVersion,
     () => 0,
   )
+
+  useBackHandler(
+    pagePickerOpen,
+    () => {
+      setPagePickerOpen(false)
+      return true
+    },
+    { priority: 10, id: 'home-page-picker' },
+  )
+
+  useBackHandler(
+    activeBstKey !== null,
+    () => {
+      setActiveBstKey(null)
+      return true
+    },
+    { priority: 5, id: 'home-bst-tooltip' },
+  )
+
+  // 点按外部关闭已展开的种族值六维气泡
+  useEffect(() => {
+    if (activeBstKey === null) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null
+      if (target?.closest('[data-bst-trigger="true"]')) return
+      setActiveBstKey(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [activeBstKey])
+
+  // 持久化首页筛选条件、排序、页码与视图模式至 sessionStorage，返回首页自动还原
+  useEffect(() => {
+    const nextState: PersistedHomeViewState = {
+      keyword,
+      selectedGen,
+      selectedTag,
+      progressFilter,
+      expandAllForms,
+      sortKey,
+      sortAsc,
+      page,
+      viewMode,
+      onlyVersionDex,
+      compactCols,
+      scrollY: persistedScrollRef.current,
+    }
+    persistedStateRef.current = nextState
+    writePersistedHomeState(nextState)
+  }, [
+    keyword,
+    selectedGen,
+    selectedTag,
+    progressFilter,
+    expandAllForms,
+    sortKey,
+    sortAsc,
+    page,
+    viewMode,
+    onlyVersionDex,
+    compactCols,
+  ])
+
+  // 节流记录滚动位置并在离开首页时落盘
+  useEffect(() => {
+    let rafId = 0
+    const saveScroll = () => {
+      rafId = 0
+      const y = Math.max(0, Math.round(window.scrollY))
+      persistedScrollRef.current = y
+      writePersistedHomeState({
+        ...persistedStateRef.current,
+        scrollY: y,
+      })
+    }
+    const onScroll = () => {
+      if (rafId !== 0) return
+      rafId = window.requestAnimationFrame(saveScroll)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      if (rafId !== 0) window.cancelAnimationFrame(rafId)
+      const finalY = Math.max(0, Math.round(window.scrollY))
+      persistedScrollRef.current = finalY
+      writePersistedHomeState({
+        ...persistedStateRef.current,
+        scrollY: finalY,
+      })
+    }
+  }, [])
+
+  // 数据就绪后一次性恢复上次离开首页时的滚动位置
+  useEffect(() => {
+    if (restoredScrollDoneRef.current || items.length === 0) return
+    restoredScrollDoneRef.current = true
+    const targetY = initialSavedRef.current?.scrollY ?? 0
+    if (targetY <= 0) return
+    let raf2 = 0
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        window.scrollTo({ top: targetY, behavior: 'auto' })
+      })
+    })
+    return () => {
+      window.cancelAnimationFrame(raf1)
+      if (raf2) window.cancelAnimationFrame(raf2)
+    }
+  }, [items.length])
 
   // 响应外部导航变更 URL（例如顶栏搜索选属性、特性弹窗点“在大厅筛选此特性”、浏览器前进/后退）
   useEffect(() => {
@@ -390,11 +638,15 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
 
   // 仅选定游玩版本时按需懒加载地区图鉴与双版本限定数据，未选版本时零首屏负担
   useEffect(() => {
+    const versionChanged = prevVersionIdRef.current !== selectedVersionId
+    prevVersionIdRef.current = selectedVersionId
     if (!selectedVersionId) {
       setVersionDataLoading(false)
       return
     }
-    setPage(1)
+    if (versionChanged) {
+      setPage(1)
+    }
     if (regionalDexes && versionExclusives) {
       setVersionDataLoading(false)
       return
@@ -864,7 +1116,12 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
       void playPokemonCry(target.id, target.slug, 'latest', {
         trigger: 'auto',
         volume: SCAN_ENCOUNTER_CRY_VOLUME,
-      }).catch(() => {})
+      }).catch((err: unknown) => {
+        // WebView 自动播放限制（NotAllowedError）或跳转中断（AbortError）时安全静默降级
+        if (err instanceof Error && (err.name === 'NotAllowedError' || err.name === 'AbortError')) {
+          return
+        }
+      })
       const showEncounterToast =
         encounter.tone === 'warning'
           ? toast.warning
@@ -1186,9 +1443,11 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   setSelectedGameVersion(null)
                   setPage(1)
                 }}
-                className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-current opacity-75 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15"
+                className={`inline-flex cursor-pointer items-center justify-center rounded-full text-current opacity-75 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/15 ${
+                  isAndroid ? '-my-2 -mr-1 min-h-12 min-w-12' : 'size-5'
+                }`}
               >
-                <X className="size-3" />
+                <X className={isAndroid ? 'size-4' : 'size-3'} />
               </button>
             )}
           </div>
@@ -1204,7 +1463,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
               setSelectedGen(0)
               setPage(1)
             }}
-            className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium ${
+            className={`cursor-pointer rounded-full border font-medium ${
+              isAndroid ? 'inline-flex min-h-12 items-center px-3.5 text-xs' : 'px-3 py-1 text-xs'
+            } ${
               selectedGen === 0
                 ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                 : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-red-400'
@@ -1222,7 +1483,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   setSelectedGen(g.gen)
                   setPage(1)
                 }}
-                className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium ${
+                className={`cursor-pointer rounded-full border font-medium ${
+                  isAndroid ? 'inline-flex min-h-12 items-center px-3.5 text-xs' : 'px-3 py-1 text-xs'
+                } ${
                   active
                     ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-red-400'
@@ -1316,6 +1579,18 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
             ]}
           />
 
+          {isAndroid && viewMode === 'grid' && (
+            <button
+              type="button"
+              onClick={() => setCompactCols((prev) => (prev === 2 ? 1 : 2))}
+              aria-label={compactCols === 2 ? '当前双列画廊，点击切换单列大卡' : '当前单列大卡，点击切换双列画廊'}
+              className="inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3.5 text-xs font-semibold text-[var(--dex-text)] active:scale-95 sm:hidden"
+            >
+              <LayoutGrid className="size-3.5" />
+              <span>{compactCols === 2 ? '双列' : '单列'}</span>
+            </button>
+          )}
+
           {hasActiveFilter && (
             <GlassButton
               size="lg"
@@ -1355,9 +1630,11 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     setPage(1)
                   }}
                   aria-label="清除特性名"
-                  className="inline-flex size-5 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] hover:bg-black/10 hover:text-[var(--dex-text)] dark:hover:bg-white/10"
+                  className={`inline-flex cursor-pointer items-center justify-center rounded-full text-[var(--dex-text-muted)] hover:bg-black/10 hover:text-[var(--dex-text)] dark:hover:bg-white/10 ${
+                    isAndroid ? '-my-2 min-h-12 min-w-12' : 'size-5'
+                  }`}
                 >
-                  <X className="size-3" />
+                  <X className={isAndroid ? 'size-4' : 'size-3'} />
                 </button>
               )}
               <div
@@ -1399,7 +1676,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                 setExpandAllForms((prev) => !prev)
                 setPage(1)
               }}
-              className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors ${
+                isAndroid ? 'min-h-12' : 'h-9'
+              } ${
                 expandAllForms
                   ? 'border-indigo-500 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-500 dark:text-slate-950'
                   : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-indigo-400'
@@ -1449,7 +1728,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
               }}
               aria-label={sortAsc ? '当前升序，点击切换降序' : '当前降序，点击切换升序'}
               title={sortAsc ? '升序' : '降序'}
-              className="inline-flex h-9 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs font-medium text-[var(--dex-text)] hover:border-red-400"
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 text-xs font-medium text-[var(--dex-text)] hover:border-red-400 ${
+                isAndroid ? 'min-h-12 min-w-12 justify-center' : 'h-9'
+              }`}
             >
               {sortAsc ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />}
               <span>{sortAsc ? '升序' : '降序'}</span>
@@ -1661,10 +1942,14 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
           </div>
         </div>
       ) : viewMode === 'grid' ? (
-        /* 画廊卡片视图 */
+        /* 画廊卡片视图（安卓紧凑屏默认双列并支持单列回退；Web/macOS 严格保持原响应式列数） */
         <section
           aria-label="宝可梦画廊列表"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+          className={
+            isAndroid && compactCols === 2
+              ? 'grid grid-cols-2 gap-2.5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 lg:grid-cols-4'
+              : 'grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4'
+          }
         >
           {pageEntries.map(({ entry, totalForms, matchedAbilityName, matchedAbilityIsHidden }) => {
             const p = entry.species
@@ -1680,10 +1965,13 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
               ? versionExclusiveBadgeMap.get(`${entry.id}:${entry.isDefault ? '' : entry.formKey}`)
               : undefined
             const detailUrl = buildFormDetailUrl(entry.paddedId, entry.formKey)
+            const cardKey = `${entry.id}:${entry.formKey}`
+            const isBstOpen = activeBstKey === cardKey
+            const isCompactTwoCol = isAndroid && compactCols === 2
 
             return (
               <article
-                key={`${entry.id}:${entry.formKey}`}
+                key={cardKey}
                 className="group relative flex flex-col overflow-hidden rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] transition-colors hover:border-red-400/70"
                 style={{
                   backgroundImage: `radial-gradient(circle at 82% 18%, ${primaryStyle.softGlow}, transparent 58%)`,
@@ -1691,10 +1979,12 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
               >
                 <Link
                   to={detailUrl}
-                  className="flex flex-1 flex-col p-4 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3291FF]"
+                  className={`flex flex-1 flex-col focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#3291FF] ${
+                    isCompactTwoCol ? 'p-2.5 sm:p-4' : 'p-4'
+                  }`}
                 >
                   {/* 编号 + 版本限定/传说/形态角标 + 当前形态种族值总和 */}
-                  <div className="relative z-20 flex items-center justify-between gap-2">
+                  <div className="relative z-20 flex items-center justify-between gap-1.5">
                     <span className="lg-num text-xs font-bold tracking-wider text-[var(--dex-text-muted)]">
                       {entry.dexNumber}
                     </span>
@@ -1732,20 +2022,34 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                           {totalForms} 形态
                         </span>
                       ) : null}
-                      <span
-                        className="group/bst relative inline-flex cursor-help items-center"
+                      <button
+                        type="button"
+                        data-bst-trigger="true"
+                        aria-expanded={isBstOpen}
                         aria-label={
                           entry.baseStats?.total != null
-                            ? `${entry.displayName} 种族值总和 ${entry.baseStats.total}`
+                            ? `${entry.displayName} 种族值总和 ${entry.baseStats.total}，点按查看六维分布`
                             : '暂无种族值数据'
                         }
+                        onClick={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          setActiveBstKey((prev) => (prev === cardKey ? null : cardKey))
+                        }}
+                        className={`group/bst relative inline-flex cursor-help items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] ${
+                          isAndroid ? '-my-2 -mr-1.5 min-h-10 min-w-10 px-2' : ''
+                        }`}
                       >
-                        <span className="lg-num text-xs font-semibold text-[var(--dex-text-muted)]">
+                        <span className="lg-num text-xs font-semibold text-[var(--dex-text-muted)] underline decoration-dotted underline-offset-2">
                           {entry.baseStats?.total ?? '—'}
                         </span>
                         <span
                           role="tooltip"
-                          className="pointer-events-none invisible absolute right-0 top-full z-30 mt-1.5 w-max max-w-[210px] rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1.5 text-left text-[11px] leading-snug text-[var(--dex-text)] opacity-0 shadow-xl transition-opacity duration-150 group-hover/bst:visible group-hover/bst:opacity-100"
+                          className={`absolute right-0 top-full z-30 mt-1.5 w-max max-w-[210px] rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1.5 text-left text-[11px] leading-snug text-[var(--dex-text)] shadow-xl transition-opacity duration-150 ${
+                            isBstOpen
+                              ? 'pointer-events-auto visible opacity-100'
+                              : 'pointer-events-none invisible opacity-0 group-hover/bst:visible group-hover/bst:opacity-100'
+                          }`}
                         >
                           {entry.baseStats?.total != null ? (
                             <>
@@ -1768,12 +2072,16 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                             </span>
                           )}
                         </span>
-                      </span>
+                      </button>
                     </div>
                   </div>
 
                   {/* 官方立绘（按当前形态 mediaId 渲染，异色筛选时优先展示异色立绘并平滑回退） */}
-                  <div className="relative mx-auto my-2 size-36 sm:size-40">
+                  <div
+                    className={`relative mx-auto my-2 ${
+                      isCompactTwoCol ? 'size-28 sm:size-40' : 'size-36 sm:size-40'
+                    }`}
+                  >
                     <span
                       aria-hidden
                       className="pointer-events-none absolute bottom-1.5 left-1/2 h-4 w-28 -translate-x-1/2 rounded-full"
@@ -1794,7 +2102,11 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
 
                   {/* 名称与副标 */}
                   <div className="mt-1 flex flex-col gap-0.5">
-                    <h2 className="truncate text-lg font-bold tracking-tight text-[var(--dex-text)]">
+                    <h2
+                      className={`truncate font-bold tracking-tight text-[var(--dex-text)] ${
+                        isCompactTwoCol ? 'text-[15px] leading-snug sm:text-lg' : 'text-lg'
+                      }`}
+                    >
                       {entry.displayName}
                     </h2>
                     <p className="truncate text-xs text-[var(--dex-text-muted)]">
@@ -1855,13 +2167,19 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                   </div>
                 </Link>
 
-                {/* 底部快捷状态与对比按钮条（普通轻量按钮，避免 48*4=192 个 WebGL 画布） */}
-                <div className="grid grid-cols-4 border-t border-[var(--dex-border)] bg-black/[0.02] text-[11px] dark:bg-white/[0.02]">
+                {/* 底部快捷状态与对比按钮条（安卓双列 2×2 保证每键 ≥ 48×48dp 热区，桌面保持单行 4 键） */}
+                <div
+                  className={`grid border-t border-[var(--dex-border)] bg-black/[0.02] text-[11px] dark:bg-white/[0.02] ${
+                    isCompactTwoCol ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-4'
+                  }`}
+                >
                   <button
                     type="button"
                     aria-label={isSeen ? `取消已遇见 ${entry.nameZh}` : `标记已遇见 ${entry.nameZh}`}
                     onClick={() => toggleSeen(entry.id)}
-                    className={`flex cursor-pointer items-center justify-center gap-1 py-2 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
+                    className={`flex cursor-pointer items-center justify-center gap-1 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
+                      isAndroid ? 'min-h-12 py-2.5 text-xs' : 'py-2'
+                    } ${
                       isSeen ? 'text-sky-600 dark:text-sky-400' : 'text-[var(--dex-text-muted)]'
                     }`}
                   >
@@ -1872,7 +2190,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     type="button"
                     aria-label={isCaught ? `取消已收服 ${entry.nameZh}` : `标记已收服 ${entry.nameZh}`}
                     onClick={() => toggleCaught(entry.id)}
-                    className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] py-2 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
+                    className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
+                      isAndroid ? 'min-h-12 py-2.5 text-xs' : 'py-2'
+                    } ${
                       isCaught
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : 'text-[var(--dex-text-muted)]'
@@ -1888,7 +2208,11 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                       const added = toggleFavorite(entry.id)
                       toast(added ? `已收藏 ${entry.nameZh}` : `已取消收藏 ${entry.nameZh}`)
                     }}
-                    className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] py-2 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
+                    className={`flex cursor-pointer items-center justify-center gap-1 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
+                      isCompactTwoCol
+                        ? 'border-t border-[var(--dex-border)] sm:border-t-0 sm:border-l'
+                        : 'border-l border-[var(--dex-border)]'
+                    } ${isAndroid ? 'min-h-12 py-2.5 text-xs' : 'py-2'} ${
                       isFav ? 'text-rose-600 dark:text-rose-400' : 'text-[var(--dex-text-muted)]'
                     }`}
                   >
@@ -1899,7 +2223,9 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     type="button"
                     aria-label={inCompare ? `从对比移除 ${entry.nameZh}` : `加入对比 ${entry.nameZh}`}
                     onClick={() => handleCompareToggle(entry)}
-                    className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] py-2 font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
+                    className={`flex cursor-pointer items-center justify-center gap-1 border-l border-[var(--dex-border)] font-medium hover:bg-black/5 dark:hover:bg-white/5 ${
+                      isCompactTwoCol ? 'border-t border-[var(--dex-border)] sm:border-t-0' : ''
+                    } ${isAndroid ? 'min-h-12 py-2.5 text-xs' : 'py-2'} ${
                       inCompare
                         ? 'text-amber-600 dark:text-amber-400'
                         : 'text-[var(--dex-text-muted)]'

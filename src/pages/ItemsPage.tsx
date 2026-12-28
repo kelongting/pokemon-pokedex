@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useBackHandler } from '@/lib/backHandler'
 import {
   ArrowLeft,
   Backpack,
@@ -502,6 +503,15 @@ export function ItemsPage() {
       scrolledHighlightKeyRef.current = ''
     }
   }, [highlightedTmId])
+
+  useBackHandler(
+    pagePickerOpen,
+    () => {
+      setPagePickerOpen(false)
+      return true
+    },
+    { priority: 10, id: 'items-page-picker' },
+  )
 
   // 分页弹层外部点击或 Esc 关闭
   useEffect(() => {

@@ -16,6 +16,8 @@
 // COPY THIS FILE VERBATIM. Do not rewrite or "simplify" the shader: the look comes
 // from the exact constants below. MIT — https://github.com/bilalgursen/liquid-glass
 
+import { isLightweightGlassActive, subscribeAndroidPrefs } from '@/lib/androidPrefs'
+
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
 
@@ -1702,32 +1704,13 @@ function createEngine(): GlassEngine | null {
     gl.compileShader(s)
     return s
   }
-  const vs = compile(gl.VERTEX_SHADER, VERTEX)
-  const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT)
-  const program = gl.createProgram()
-  if (!vs || !fs || !program) return null
-  gl.attachShader(program, vs)
-  gl.attachShader(program, fs)
-  gl.linkProgram(program)
-  // A shader's own status is asked for only when linking fails: every such question waits for
-  // the GPU, and a program that linked has answered it.
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    for (const s of [vs, fs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
-    return null
-  }
-  gl.useProgram(program)
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-  const attr = gl.getAttribLocation(program, 'a')
-  gl.enableVertexAttribArray(attr)
-  gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0)
+  let vs: WebGLShader | null = null
+  let program: WebGLProgram | null = null
+  let attr = 0
+  let frostPassAt: WebGLUniformLocation | null = null
+  let frostPassHeld = 0
+  const blank: { back: WebGLTexture | null; front: WebGLTexture | null } = { back: null, front: null }
 
-  // Shared canvases for textured lenses: what lies beneath, and what rides on top.
-  // Each view keeps its own pair of textures, so a frame that only moves the light re-uses them.
-  const layer = () => {
-    const canvas = document.createElement('canvas')
-    return { canvas, ctx: canvas.getContext('2d') }
-  }
   const filters = (mipmapped: boolean) => {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
@@ -1741,6 +1724,55 @@ function createEngine(): GlassEngine | null {
     filters(mipmapped)
     if (mipmapped) gl.generateMipmap(gl.TEXTURE_2D)
     return tex
+  }
+
+  const initGlPipeline = (): boolean => {
+    if (gl.isContextLost()) return false
+    const nextVs = compile(gl.VERTEX_SHADER, VERTEX)
+    const nextFs = compile(gl.FRAGMENT_SHADER, FRAGMENT)
+    const nextProgram = gl.createProgram()
+    if (!nextVs || !nextFs || !nextProgram) return false
+    gl.attachShader(nextProgram, nextVs)
+    gl.attachShader(nextProgram, nextFs)
+    gl.linkProgram(nextProgram)
+    // A shader's own status is asked for only when linking fails: every such question waits for
+    // the GPU, and a program that linked has answered it.
+    if (!gl.getProgramParameter(nextProgram, gl.LINK_STATUS)) {
+      for (const s of [nextVs, nextFs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
+      return false
+    }
+    vs = nextVs
+    program = nextProgram
+    gl.useProgram(program)
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+    attr = gl.getAttribLocation(program, 'a')
+    gl.enableVertexAttribArray(attr)
+    gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0)
+
+    blank.back = texture(true)
+    blank.front = texture(false)
+    gl.activeTexture(gl.TEXTURE3)
+    gl.bindTexture(gl.TEXTURE_2D, blank.front)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    gl.uniform1i(gl.getUniformLocation(program, 'uBack'), 0)
+    gl.uniform1i(gl.getUniformLocation(program, 'uFront'), 1)
+    gl.uniform1i(gl.getUniformLocation(program, 'uAround'), 2)
+    gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
+    frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
+    frostPassHeld = 0
+    return true
+  }
+
+  if (!initGlPipeline()) return null
+
+  // Shared canvases for textured lenses: what lies beneath, and what rides on top.
+  // Each view keeps its own pair of textures, so a frame that only moves the light re-uses them.
+  const layer = () => {
+    const canvas = document.createElement('canvas')
+    return { canvas, ctx: canvas.getContext('2d') }
   }
   /** A picture on the GPU, and the size its storage was made for (0 = none yet). */
   type Picture = { tex: WebGLTexture | null; w: number; h: number }
@@ -1933,6 +1965,7 @@ function createEngine(): GlassEngine | null {
   const mixerOf = () => {
     if (mixer !== undefined) return mixer
     mixer = null
+    if (!vs || !program) return null
     const shader = compile(gl.FRAGMENT_SHADER, MIX)
     const mixing = gl.createProgram()
     const fbo = gl.createFramebuffer()
@@ -1999,12 +2032,6 @@ function createEngine(): GlassEngine | null {
   /** Something on the page moved or was lit on the last frame, or so far on this one. */
   let busy = false
   let ranLast = false
-  // What a lens without layers samples (and ignores): a texture unit is never left empty.
-  const blank = { back: texture(true), front: texture(false) }
-  // (The frost's picture has a texture unit of its own, never left empty either.)
-  gl.activeTexture(gl.TEXTURE3)
-  gl.bindTexture(gl.TEXTURE_2D, blank.front)
-  gl.activeTexture(gl.TEXTURE0)
   /** The page behind a still lens is read again this often while only the light moves (ms). */
   const REPAINT_EVERY = 120
   /**
@@ -2014,11 +2041,6 @@ function createEngine(): GlassEngine | null {
    * (ms: a hover's way out, once the pointer has gone).
    */
   const POINTER_NEAR = { reach: 48, after: 600 }
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-  gl.uniform1i(gl.getUniformLocation(program, 'uBack'), 0)
-  gl.uniform1i(gl.getUniformLocation(program, 'uFront'), 1)
-  gl.uniform1i(gl.getUniformLocation(program, 'uAround'), 2)
   /**
    * The frost's own pass. Frost is 32 readings of the page for every pixel of the glass, most of
    * what the GPU does for a frosted card. From `area` device px of glass up, and where the frost
@@ -2031,10 +2053,6 @@ function createEngine(): GlassEngine | null {
    * frosts by a different amount at every point, and keeps the one pass too.
    */
   const FROST_PASS = { area: 150_000, sigma: 5, texel: 2.5, most: 3 }
-  gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
-  const frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
-  /** What uFrostPass.x holds now. */
-  let frostPassHeld = 0
   const frostPic = { tex: null as WebGLTexture | null, fbo: null as WebGLFramebuffer | null, w: 0, h: 0, broken: false }
   /** Makes room in the frost's picture for w × h texels (it only grows). False where this GPU cannot draw into it. */
   const frostRoom = (w: number, h: number) => {
@@ -2060,6 +2078,7 @@ function createEngine(): GlassEngine | null {
   }
   const locations = new Map<string, WebGLUniformLocation | null>()
   const u = (name: string) => {
+    if (!program) return null
     if (!locations.has(name)) locations.set(name, gl.getUniformLocation(program, name))
     return locations.get(name) ?? null
   }
@@ -3096,6 +3115,11 @@ function createEngine(): GlassEngine | null {
   let coasting = false
   let coastedAt = 0
   const coast = (now: number) => {
+    if (!dead) {
+      coasting = false
+      coastedAt = 0
+      return
+    }
     const dt = coastedAt ? Math.min((now - coastedAt) / 1000, 1 / 30) : 1 / 60
     coastedAt = now
     coasting = stepDrivers(dt)
@@ -3505,9 +3529,23 @@ function createEngine(): GlassEngine | null {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', invalidateAll)
   // A radial bend scales with the viewport.
   window.addEventListener('resize', invalidateAll, { passive: true })
-  glCanvas.addEventListener('webglcontextlost', () => {
+  const suspendContext = () => {
     dead = true
+    for (const a of mirrored.values()) clearTimeout(a.timer)
+    mirrored.clear()
+    turning.clear()
+    painted.clear()
+    locations.clear()
+    held.clear()
+    mixer = undefined
+    frostPic.tex = null
+    frostPic.fbo = null
+    frostPic.w = 0
+    frostPic.h = 0
+    frostPic.broken = false
+    frostPassHeld = 0
     for (const v of views) {
+      shown.delete(v)
       v.lost()
       v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
     }
@@ -3520,7 +3558,46 @@ function createEngine(): GlassEngine | null {
     }
     pulls.clear()
     startCoast()
-    engine = undefined
+  }
+
+  const restoreContext = () => {
+    if (isLightweightGlassActive() || gl.isContextLost()) return
+    locations.clear()
+    held.clear()
+    mixer = undefined
+    frostPic.tex = null
+    frostPic.fbo = null
+    frostPic.w = 0
+    frostPic.h = 0
+    frostPic.broken = false
+    frostPassHeld = 0
+    if (!initGlPipeline()) return
+    dead = false
+    coasting = false
+    coastedAt = 0
+    for (const v of views) {
+      shown.delete(v)
+      v.dirty = true
+      v.repaint = true
+    }
+    meltsChanged = true
+    invalidateAll()
+    wake()
+  }
+
+  glCanvas.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    suspendContext()
+  })
+  glCanvas.addEventListener('webglcontextrestored', () => {
+    restoreContext()
+  })
+  subscribeAndroidPrefs(() => {
+    if (isLightweightGlassActive()) {
+      suspendContext()
+    } else if (dead && !gl.isContextLost()) {
+      restoreContext()
+    }
   })
 
   return {
@@ -3583,9 +3660,10 @@ function createEngine(): GlassEngine | null {
 
 let engine: GlassEngine | null | undefined
 
-/** The shared engine (created on first use, client only). `null` = no WebGL2: use the CSS look. */
+/** The shared engine (created on first use, client only). `null` = no WebGL2 or lightweight mode: use the CSS look. */
 export function getGlassEngine(): GlassEngine | null {
   if (typeof window === 'undefined') return null
+  if (isLightweightGlassActive()) return null
   if (engine === undefined) engine = createEngine()
   return engine
 }

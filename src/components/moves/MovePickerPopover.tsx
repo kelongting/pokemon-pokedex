@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useBackHandler } from '@/lib/backHandler'
 import { Check, PackagePlus, Search, X } from 'lucide-react'
 import { TypeBadge } from '@/components/TypeBadge'
 import { normalizeZhKey } from '@/lib/dataLoader'
@@ -92,6 +93,15 @@ export function MovePickerPopover({
     }, 30)
     return () => window.clearTimeout(timer)
   }, [open, slotLabel])
+
+  useBackHandler(
+    open,
+    () => {
+      onClose()
+      return true
+    },
+    { priority: 12, id: 'move-picker-popover' },
+  )
 
   useEffect(() => {
     if (!open) return

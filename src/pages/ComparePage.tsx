@@ -8,6 +8,7 @@ import { AudioControls } from '@/components/AudioControls'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
+import { useBackHandler } from '@/lib/backHandler'
 import { loadPokemonDetail } from '@/lib/dataLoader'
 import {
   buildFormDetailUrl,
@@ -352,6 +353,16 @@ function SlotPicker({
   onSelect,
 }: SlotPickerProps) {
   const [query, setQuery] = useState('')
+
+  useBackHandler(
+    query.trim().length > 0,
+    () => {
+      setQuery('')
+      return true
+    },
+    { priority: 8, id: `compare-slot-search-${slotLabel}` },
+  )
+
   const selected = useMemo(
     () => (selectedId ? items.find((p) => p.id === selectedId) ?? null : null),
     [items, selectedId],

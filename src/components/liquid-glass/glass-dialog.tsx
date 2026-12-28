@@ -37,8 +37,9 @@
 
 import { AlertDialog, AlertDialogBackdrop, AlertDialogClose, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, AlertDialogTrigger, type AlertDialogProps } from '@ui-sdk/react/alert-dialog'
 import { Dialog, DialogBackdrop, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger, type DialogProps } from '@ui-sdk/react/dialog'
-import { Children, createContext, useContext, useMemo, type ButtonHTMLAttributes, type ComponentProps, type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
+import { Children, createContext, useContext, useEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ComponentProps, type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode } from 'react'
 
+import { useBackHandler } from '@/lib/backHandler'
 import { GlassButton, type GlassButtonProps } from './glass-button'
 import { GlassCard, type GlassCardProps } from './glass-card'
 import type { GlassOptics } from './glass-layer'
@@ -136,19 +137,68 @@ const Parts = createContext(DIALOG)
 /** How the dialog shares the page: beside it (`modal={false}`), nothing is dimmed. */
 const Modal = createContext<DialogProps['modal']>(true)
 
+const DialogDismissible = createContext<boolean>(true)
+
+function isDialogElementOpen(el: Element | null): boolean {
+  if (!el) return false
+  if (el.hasAttribute('hidden') || el.hasAttribute('data-ending-style')) return false
+  if (el.getAttribute('data-state') === 'closed') return false
+  return true
+}
+
+function DialogBackBridge() {
+  const dismissible = useContext(DialogDismissible)
+  const markerRef = useRef<HTMLSpanElement>(null)
+  const [active, setActive] = useState(true)
+
+  useEffect(() => {
+    const container = markerRef.current?.closest('[role="dialog"], [role="alertdialog"], [data-glass-skip]') ?? markerRef.current?.parentElement ?? null
+    if (!container) return
+    const sync = () => setActive(isDialogElementOpen(container))
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(container, {
+      attributes: true,
+      attributeFilter: ['data-state', 'data-open', 'data-ending-style', 'hidden'],
+    })
+    return () => observer.disconnect()
+  }, [])
+
+  useBackHandler(
+    active,
+    () => {
+      const container = markerRef.current?.closest('[role="dialog"], [role="alertdialog"], [data-glass-skip]') ?? markerRef.current?.parentElement ?? null
+      if (!isDialogElementOpen(container)) return false
+      if (!dismissible) return true
+      const target = container ?? document.activeElement ?? document
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+      return true
+    },
+    { priority: 10, id: 'glass-dialog' },
+  )
+
+  return <span ref={markerRef} aria-hidden className="hidden" />
+}
+
 export function GlassDialog(props: GlassDialogProps) {
   if (props.alert) {
     const { alert: _, children, ...options } = props
+    const dismissible = (options as { dismissible?: boolean }).dismissible !== false
     return (
       <AlertDialog {...options}>
-        <Parts.Provider value={ALERT}>{children}</Parts.Provider>
+        <DialogDismissible.Provider value={dismissible}>
+          <Parts.Provider value={ALERT}>{children}</Parts.Provider>
+        </DialogDismissible.Provider>
       </AlertDialog>
     )
   }
   const { alert: _, children, modal = true, ...options } = props
+  const dismissible = options.dismissible !== false
   return (
     <Dialog modal={modal} {...options}>
-      <Modal.Provider value={modal}>{children}</Modal.Provider>
+      <DialogDismissible.Provider value={dismissible}>
+        <Modal.Provider value={modal}>{children}</Modal.Provider>
+      </DialogDismissible.Provider>
     </Dialog>
   )
 }
@@ -213,6 +263,7 @@ export function GlassDialogContent({ children, className = '', dim = DIM, tint =
       >
         {/* A deeper shadow than a card's, under it: the pane stands off the page. */}
         <span aria-hidden className="pointer-events-none absolute inset-0 -z-[3] rounded-[inherit] shadow-[0_28px_70px_rgb(0_0_0/0.16)]" />
+        <DialogBackBridge />
         {children}
       </DialogContent>
     </>

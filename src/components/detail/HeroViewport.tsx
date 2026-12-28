@@ -6,6 +6,7 @@ import { AudioControls } from '@/components/AudioControls'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTheme } from '@/hooks/useTheme'
+import { isAndroidApp } from '@/lib/platform'
 import { getTypeStyle } from '@/lib/typeColors'
 import type { ImageVariant, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
@@ -42,6 +43,7 @@ export function HeroViewport({
   onSelectForm,
 }: HeroViewportProps) {
   const { isDark } = useTheme()
+  const isAndroid = isAndroidApp()
   const [displayMode, setDisplayMode] = useState<DisplayMode>('artwork')
   const [isShiny, setIsShiny] = useState(false)
   const [showFemale, setShowFemale] = useState(false)
@@ -304,7 +306,11 @@ export function HeroViewport({
                       type="button"
                       aria-pressed={active}
                       onClick={() => onSelectForm(form.key)}
-                      className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                      className={`cursor-pointer rounded-full border font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                        isAndroid
+                          ? 'inline-flex min-h-12 min-w-12 items-center justify-center px-3.5 text-xs'
+                          : 'px-2.5 py-0.5 text-xs'
+                      } ${
                         active
                           ? 'border-sky-600 bg-sky-600 text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
                           : 'border-black/10 bg-white/75 text-stone-800 hover:bg-white dark:border-white/15 dark:bg-white/10 dark:text-slate-100 dark:hover:bg-white/20'

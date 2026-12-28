@@ -821,6 +821,28 @@ export function resolveRouteLocation(
     }
   }
 
+  if (cleanPath === '/tools' || cleanPath.startsWith('/tools/')) {
+    return {
+      id: 'tools',
+      title: '全部工具与百科',
+      shortLabel: '工具',
+      subtitleText: '当前 · 全部工具与百科',
+      isHome: false,
+      isLauncherPage: false,
+    }
+  }
+
+  if (cleanPath === '/settings' || cleanPath.startsWith('/settings/')) {
+    return {
+      id: 'settings',
+      title: '应用设置与离线资源',
+      shortLabel: '设置',
+      subtitleText: '当前 · 设置',
+      isHome: false,
+      isLauncherPage: false,
+    }
+  }
+
   return {
     id: 'unknown',
     title: '宝可梦全国图鉴',

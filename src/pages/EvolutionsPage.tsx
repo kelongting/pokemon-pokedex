@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useBackHandler } from '@/lib/backHandler'
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -622,6 +623,15 @@ export function EvolutionsPage({ items: propItems }: EvolutionsPageProps = {}) {
       setSearchParams(nextParams, { replace: true })
     }
   }, [scope, catFilter, singlePlayerOnly, query, page, searchParams, setSearchParams])
+
+  useBackHandler(
+    pagePickerOpen,
+    () => {
+      setPagePickerOpen(false)
+      return true
+    },
+    { priority: 10, id: 'evolutions-page-picker' },
+  )
 
   // 页码跳转弹层点击外部或按 Esc 自动关闭
   useEffect(() => {

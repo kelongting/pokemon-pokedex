@@ -44,6 +44,7 @@
 
 import { isValidElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 
+import { useAndroidPrefs } from '@/lib/androidPrefs'
 import { drawAround, drawDom } from './dom-snapshot'
 import {
   BUD,
@@ -525,6 +526,7 @@ export function GlassLayer({
   optics,
 }: GlassLayerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const { hdLiquidGlass } = useAndroidPrefs()
   // The droplet mode changes without rebuilding the glass, so the change itself animates.
   const dropletRef = useRef(droplet)
   dropletRef.current = droplet
@@ -1194,6 +1196,7 @@ export function GlassLayer({
         host.dataset.glassReady = ''
       },
       lost: () => {
+        ready = false
         delete host.dataset.glassReady
         view.grow = 1
       },
@@ -1321,7 +1324,7 @@ export function GlassLayer({
       nodRef.current = null
       unlit()
     }
-  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull])
+  }, [material, backdrop, live, roomX, roomY, fixedWidth, except, trigger, disabled, swell, pull, hdLiquidGlass])
 
   return (
     <>

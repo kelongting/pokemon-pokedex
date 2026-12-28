@@ -58,8 +58,9 @@
 // Without WebGL2 the surface is a plain frosted panel and the anchor keeps its CSS look.
 // COPY VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
 
-import { Children, createContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
+import { Children, createContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 
+import { useBackHandler } from '@/lib/backHandler'
 import { drawAround, drawDom } from './dom-snapshot'
 import { GLOW, GLOW_SMALL, GOOEY, HANDED_ON, MENU, MORPH, MORPH_GLOW, MORPH_GLOW_SMALL, QUICK, SPRINGS, TEMPO_CSS, clamp, getGlassEngine, lerp, mixRgb, rgbCss, smooth, stepSpring, surfaceColorOf, tempoOf, type GlassEngine, type GlassTempo, type GlassLens, type GlassView, type Rgb, type Spring } from './engine'
 import { GlassStyles, whenSettled, type GlassOptics } from './glass-layer'
@@ -1720,12 +1721,46 @@ export const GlassPopupContext = createContext<GlassPopup | null>(null)
 
 const canvasStyle = { position: 'absolute', zIndex: -1, maxWidth: 'none', pointerEvents: 'none', width: 0, height: 0 } as const
 
+function isPopupElementOpen(el: Element | null): boolean {
+  if (!el) return false
+  if (el.hasAttribute('hidden') || el.hasAttribute('data-ending-style')) return false
+  if (el.getAttribute('data-state') === 'closed') return false
+  return true
+}
+
 /** The surface's share of the glass: the first child of the popup's content. */
 export function GlassPopupSurface({ popup: morph }: { popup: GlassPopup }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const holdRef = useRef<HTMLSpanElement>(null)
   const shadowRef = useRef<HTMLSpanElement>(null)
+  const [backActive, setBackActive] = useState(true)
+
   useEffect(() => morph.setPanel(canvasRef.current, holdRef.current, shadowRef.current), [morph])
+
+  useEffect(() => {
+    const panel = canvasRef.current?.parentElement ?? null
+    if (!panel) return
+    const sync = () => setBackActive(isPopupElementOpen(panel))
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(panel, {
+      attributes: true,
+      attributeFilter: ['data-state', 'data-open', 'data-ending-style', 'hidden'],
+    })
+    return () => observer.disconnect()
+  }, [])
+
+  useBackHandler(
+    backActive,
+    () => {
+      const panel = canvasRef.current?.parentElement ?? null
+      if (!isPopupElementOpen(panel)) return false
+      panel?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+      return true
+    },
+    { priority: 12, id: 'glass-popup' },
+  )
+
   return (
     <>
       <canvas ref={canvasRef} aria-hidden style={canvasStyle} />

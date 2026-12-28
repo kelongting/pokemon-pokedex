@@ -94,6 +94,7 @@
 // browser without view transitions: the caller turns the page as it did before.
 // COPY THIS FILE VERBATIM. MIT — https://github.com/bilalgursen/liquid-glass
 
+import { isLightweightGlassActive } from '@/lib/androidPrefs'
 import { drawDom } from './dom-snapshot'
 import { clamp, getGlassEngine, surfaceColorOf } from './engine'
 import { GATHER, leanPage, warmLean, type PageLean } from './glass-gather'
@@ -1159,6 +1160,7 @@ export type SweepOptions = {
  * transitions, a hidden page, or a sweep already on the screen): `change` is not called then.
  */
 export function sweepPage({ at: point, keep, under = keep, span, above, tune, work, change, ...own }: SweepOptions): boolean {
+  if (isLightweightGlassActive()) return false
   /** The numbers of this turn: `SWEEP`'s, with what this call brings of its own. */
   const S = { ...SWEEP, ...tune }
   const from = own.from ?? S.from
@@ -1571,7 +1573,7 @@ export function sweepFrom(control: Element, from: SweepFrom = SWEEP.from): Pick<
  * stops it. `pullPage` calls it, `SWEEP.warm` ms after it is called itself (0: never).
  */
 export function warmSweep(control?: Element, from: SweepFrom = SWEEP.from): () => void {
-  if (typeof window === 'undefined') return () => {}
+  if (typeof window === 'undefined' || isLightweightGlassActive()) return () => {}
   let timer = 0
   let idle = 0
   let stopped = false
@@ -1615,6 +1617,7 @@ export function warmSweep(control?: Element, from: SweepFrom = SWEEP.from): () =
  * has been there for `SWEEP.warm` ms (see `warmSweep`): a press before that makes it as it goes.
  */
 export function pullPage(slider: Element, from: SweepFrom = SWEEP.from): () => void {
+  if (isLightweightGlassActive()) return () => {}
   /** A finger or a key is down on the slide. */
   let down = false
   let watching = false

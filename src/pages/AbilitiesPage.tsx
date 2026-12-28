@@ -23,6 +23,7 @@ import {
 } from '@/components/liquid-glass'
 import { GlassSelect, type GlassSelectOption } from '@/components/liquid-glass/glass-select'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
+import { useBackHandler } from '@/lib/backHandler'
 import { MediaImage } from '@/components/MediaImage'
 import { loadAbilitiesList, normalizeZhKey } from '@/lib/dataLoader'
 import { matchPinyinScore } from '@/lib/pinyinMatch'
@@ -472,6 +473,15 @@ export function AbilitiesPage() {
       setSearchParams(nextParams, { replace: true })
     }
   }, [query, genFilter, tagFilter, sortBy, page, searchParams, setSearchParams])
+
+  useBackHandler(
+    pagePickerOpen,
+    () => {
+      setPagePickerOpen(false)
+      return true
+    },
+    { priority: 10, id: 'abilities-page-picker' },
+  )
 
   // 页码跳转弹层点击外部或按 Esc 自动关闭
   useEffect(() => {

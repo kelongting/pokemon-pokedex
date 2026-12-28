@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  AlertTriangle,
   ChevronDown,
   Crown,
   MoreHorizontal,
@@ -15,7 +16,17 @@ import {
 } from 'lucide-react'
 import { MediaImage } from '@/components/MediaImage'
 import { GlassActionButton, GlassTabs } from '@/components/liquid-glass'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { useTheme } from '@/hooks/useTheme'
+import { useBackHandler } from '@/lib/backHandler'
 import {
   POPULAR_CORE_KEYS,
   POPULAR_CORE_KEYS_BY_GEN,
@@ -85,6 +96,7 @@ export function TeamBuilderPanel({
   onNavigateToBossTest,
 }: TeamBuilderPanelProps) {
   const { caughtSet } = useTrainerProgress()
+  const { isDark, dialogOptics } = useTheme()
   const {
     teams,
     activeTeam,
@@ -127,6 +139,8 @@ export function TeamBuilderPanel({
   const [coreSearchOpen, setCoreSearchOpen] = useState(false)
   const [renaming, setRenaming] = useState(false)
   const [renameDraft, setRenameDraft] = useState('')
+  const [renameDiscardOpen, setRenameDiscardOpen] = useState(false)
+  const suppressRenameBlurRef = useRef(false)
   const [fixProposals, setFixProposals] = useState<TeamFixProposal[]>([])
   const [coreQuery, setCoreQuery] = useState('')
   const [actionResetKey, setActionResetKey] = useState(0)
@@ -151,6 +165,41 @@ export function TeamBuilderPanel({
     )
     setNativeGenOnly(Boolean(activeTeam.nativeGenOnly))
   }, [activeTeam.id, activeTeam.targetGen, activeTeam.nativeGenOnly])
+
+  useBackHandler(
+    teamMenuOpen || moreMenuOpen || coreSearchOpen,
+    () => {
+      setTeamMenuOpen(false)
+      setMoreMenuOpen(false)
+      setCoreSearchOpen(false)
+      return true
+    },
+    { priority: 12, id: 'team-builder-inline-menus' },
+  )
+
+  useBackHandler(
+    renaming && !renameDiscardOpen,
+    () => {
+      if (renameDraft.trim() !== activeTeam.name.trim()) {
+        suppressRenameBlurRef.current = true
+        setRenameDiscardOpen(true)
+        return true
+      }
+      setRenaming(false)
+      return true
+    },
+    { priority: 20, id: 'team-builder-rename-draft' },
+  )
+
+  useBackHandler(
+    renameDiscardOpen,
+    () => {
+      suppressRenameBlurRef.current = false
+      setRenameDiscardOpen(false)
+      return true
+    },
+    { priority: 25, id: 'team-builder-rename-discard-confirm' },
+  )
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -624,7 +673,19 @@ export function TeamBuilderPanel({
                   autoFocus
                   value={renameDraft}
                   onChange={(e) => setRenameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault()
+                      if (renameDraft.trim() !== activeTeam.name.trim()) {
+                        suppressRenameBlurRef.current = true
+                        setRenameDiscardOpen(true)
+                      } else {
+                        setRenaming(false)
+                      }
+                    }
+                  }}
                   onBlur={() => {
+                    if (suppressRenameBlurRef.current || renameDiscardOpen) return
                     renameActiveTeam(renameDraft)
                     setRenaming(false)
                   }}
@@ -1193,6 +1254,62 @@ export function TeamBuilderPanel({
           toast.success(`已导入队伍「${name}」`)
         }}
       />
+
+      {/* 重命名未保存草稿返回确认弹窗 */}
+      <GlassDialog
+        alert
+        open={renameDiscardOpen}
+        onOpenChange={(next) => {
+          setRenameDiscardOpen(next)
+          if (!next) suppressRenameBlurRef.current = false
+        }}
+      >
+        <GlassDialogContent
+          tint={isDark ? 0.88 : 0.96}
+          optics={dialogOptics}
+          className="text-[var(--dex-dialog-text)]"
+        >
+          <GlassDialogTitle className="flex items-center gap-2 text-[var(--dex-dialog-text)]">
+            <AlertTriangle className="size-5 shrink-0 text-amber-500" />
+            <span>放弃未保存的队伍名称？</span>
+          </GlassDialogTitle>
+          <GlassDialogDescription className="text-[var(--dex-dialog-text-muted)]">
+            队伍名称已编辑为「{renameDraft.trim() || '未命名'}」，尚未保存。请选择保存修改、继续编辑或放弃本次修改。
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose
+              onClick={() => {
+                suppressRenameBlurRef.current = false
+                setRenameDiscardOpen(false)
+              }}
+            >
+              继续编辑
+            </GlassDialogClose>
+            <GlassDialogClose
+              variant="destructive"
+              onClick={() => {
+                suppressRenameBlurRef.current = false
+                setRenameDiscardOpen(false)
+                setRenameDraft(activeTeam.name)
+                setRenaming(false)
+              }}
+            >
+              放弃修改
+            </GlassDialogClose>
+            <GlassDialogClose
+              variant="solid"
+              onClick={() => {
+                suppressRenameBlurRef.current = false
+                renameActiveTeam(renameDraft)
+                setRenameDiscardOpen(false)
+                setRenaming(false)
+              }}
+            >
+              保存新队名
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </div>
   )
 }

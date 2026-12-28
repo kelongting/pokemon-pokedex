@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackHandler } from '@/lib/backHandler'
 import { BookOpen, Check, Copy, Search, Sparkles, X } from 'lucide-react'
 import { useItemDialog } from '@/components/ItemDetailDialog'
 import { ItemIcon } from '@/components/ItemIcon'
@@ -65,6 +66,15 @@ export function TeamTemplateGallery({
   const [scene, setScene] = useState<SceneFilter>('all')
   const [diff, setDiff] = useState<'all' | TeamTemplateDifficulty>('all')
   const [preview, setPreview] = useState<TeamTemplate | null>(null)
+
+  useBackHandler(
+    Boolean(preview),
+    () => {
+      setPreview(null)
+      return true
+    },
+    { priority: 10, id: 'team-template-preview-drawer' },
+  )
 
   useEffect(() => {
     if (!preview) return

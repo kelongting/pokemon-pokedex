@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useBackHandler } from '@/lib/backHandler'
 import { Check, Search, Sparkles, X } from 'lucide-react'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
@@ -75,6 +76,15 @@ export function TeamPickerDrawer({
       setQuery('')
     }
   }, [open, initialResistType])
+
+  useBackHandler(
+    open,
+    () => {
+      onClose()
+      return true
+    },
+    { priority: 10, id: 'team-picker-drawer' },
+  )
 
   useEffect(() => {
     if (!open) return

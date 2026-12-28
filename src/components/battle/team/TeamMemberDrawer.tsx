@@ -19,6 +19,7 @@ import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { COMPETITIVE_ITEM_LIST, getItemDesc } from '@/data/competitiveItems'
 import { openAbilityFromBridge, openMoveFromBridge } from '@/lib/encyclopediaBridge'
+import { useBackHandler } from '@/lib/backHandler'
 import {
   buildRecommendedMovesForEntry,
   getCultivationHint,
@@ -66,6 +67,19 @@ export function TeamMemberDrawer({
   const [editingMoveIdx, setEditingMoveIdx] = useState<number | null>(null)
   const [moveQuery, setMoveQuery] = useState('')
   const [itemFilter, setItemFilter] = useState('')
+
+  useBackHandler(
+    open,
+    () => {
+      if (editingMoveIdx !== null) {
+        setEditingMoveIdx(null)
+        return true
+      }
+      onClose()
+      return true
+    },
+    { priority: 10, id: 'team-member-drawer' },
+  )
 
   useEffect(() => {
     if (!open) {

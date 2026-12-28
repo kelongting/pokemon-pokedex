@@ -12,6 +12,7 @@
  */
 
 import { useId, useState, useSyncExternalStore } from 'react'
+import { isLightweightGlassActive, subscribeAndroidPrefs } from '@/lib/androidPrefs'
 import { Checkbox as OriginalCheckbox, type CheckboxProps } from './liquid-glass/controls/Checkbox'
 import { RangeSlider as OriginalSlider, type RangeSliderProps } from './liquid-glass/controls/RangeSlider'
 import { Switch as OriginalSwitch, type SwitchProps } from './liquid-glass/controls/Switch'
@@ -20,6 +21,7 @@ let cachedWebGL2: boolean | null = null
 
 export function detectWebGL2(): boolean {
   if (typeof document === 'undefined') return false
+  if (isLightweightGlassActive()) return false
   if (cachedWebGL2 !== null) return cachedWebGL2
   try {
     const gl = document.createElement('canvas').getContext('webgl2', {
@@ -37,11 +39,9 @@ export function detectWebGL2(): boolean {
   return cachedWebGL2
 }
 
-const subscribeNoop = () => () => {}
-
-/** SSR 安全的 WebGL2 可用性 Hook：服务端返回 false，客户端水合后返回真实探测结果。 */
+/** SSR 安全的 WebGL2 可用性 Hook：服务端返回 false，客户端水合后返回真实探测结果；安卓轻量模式下自动回退原生安全控件并随偏好实时切换。 */
 export function useWebGL2Support(): boolean {
-  return useSyncExternalStore(subscribeNoop, detectWebGL2, () => false)
+  return useSyncExternalStore(subscribeAndroidPrefs, detectWebGL2, () => false)
 }
 
 function FallbackSlider({

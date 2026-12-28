@@ -14,6 +14,8 @@ import {
   Target,
 } from 'lucide-react'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
+import { openExternalUrlSafely } from '@/lib/androidNative'
+import { isAndroidApp } from '@/lib/platform'
 import { loadAbilitiesMap } from '@/lib/dataLoader'
 import type { BattleStatKey } from '@/lib/natures'
 import { getTypeStyle } from '@/lib/typeColors'
@@ -550,7 +552,13 @@ export function ProfileTab({
               href={detail.wikiUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline dark:text-sky-300"
+              onClick={(event) => {
+                if (isAndroidApp() && detail.wikiUrl) {
+                  event.preventDefault()
+                  void openExternalUrlSafely(detail.wikiUrl)
+                }
+              }}
+              className="inline-flex min-h-9 items-center gap-1 font-medium text-sky-700 hover:underline dark:text-sky-300"
             >
               百科词条
               <ExternalLink className="size-3" />
@@ -561,7 +569,13 @@ export function ProfileTab({
               href={detail.permalink}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 font-medium text-sky-700 hover:underline dark:text-sky-300"
+              onClick={(event) => {
+                if (isAndroidApp() && detail.permalink) {
+                  event.preventDefault()
+                  void openExternalUrlSafely(detail.permalink)
+                }
+              }}
+              className="inline-flex min-h-9 items-center gap-1 font-medium text-sky-700 hover:underline dark:text-sky-300"
             >
               永久版本链接
               <ExternalLink className="size-3" />

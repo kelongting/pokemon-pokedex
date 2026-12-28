@@ -25,6 +25,7 @@ import { TypeBadge } from '@/components/TypeBadge'
 import { TypeIcon } from '@/components/TypeIcon'
 import { useTheme } from '@/hooks/useTheme'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
+import { useBackHandler } from '@/lib/backHandler'
 import {
   analyzeBossTeam,
   RESIST_BERRY_MAP,
@@ -498,6 +499,15 @@ export function BossDetailDrawer({
       setSelectedBranch(null)
     }
   }, [activeBattle?.id, activeBattle?.branch, availableBranches])
+
+  useBackHandler(
+    open,
+    () => {
+      onClose()
+      return true
+    },
+    { priority: 10, id: 'boss-detail-drawer' },
+  )
 
   // Esc 关闭与背景滚动锁定
   useEffect(() => {
@@ -1155,7 +1165,7 @@ export function BossDetailDrawer({
 
               {analysis ? (
                 <>
-                  <div className="overflow-x-auto pb-1">
+                  <div className="dex-table-scroll pb-1">
                     <div className="grid min-w-[612px] grid-cols-9 gap-1.5">
                       {analysis.typeHeat.map((heat) => {
                         const style = getTypeStyle(heat.type)

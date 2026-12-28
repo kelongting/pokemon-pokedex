@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
-import { Check, Moon, Palette, Sparkles, Sun } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { AlertTriangle, Check, Moon, Palette, Sparkles, Sun } from 'lucide-react'
 import {
   GlassDialog,
   GlassDialogClose,
@@ -10,6 +10,7 @@ import {
 } from '@/components/liquid-glass/glass-dialog'
 import { SkinPokeballBadge } from '@/components/SkinPokeballBadge'
 import { useTheme } from '@/hooks/useTheme'
+import { useBackHandler } from '@/lib/backHandler'
 import {
   getSkinsByPolarity,
   type DetailAmbientMode,
@@ -190,13 +191,16 @@ export function SkinGalleryDialog({
   const initialAmbientRef = useRef<DetailAmbientMode>(detailAmbientMode)
   const confirmedRef = useRef(false)
   const wasOpenRef = useRef(false)
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false)
 
   useEffect(() => {
     if (open && !wasOpenRef.current) {
       initialSkinRef.current = skinId
       initialAmbientRef.current = detailAmbientMode
       confirmedRef.current = false
+      setDiscardConfirmOpen(false)
     } else if (!open && wasOpenRef.current) {
+      setDiscardConfirmOpen(false)
       if (!confirmedRef.current) {
         if (skinId !== initialSkinRef.current) {
           setSkin(initialSkinRef.current)
@@ -209,7 +213,29 @@ export function SkinGalleryDialog({
     wasOpenRef.current = open
   }, [open, skinId, detailAmbientMode, setSkin, setDetailAmbientMode])
 
+  const hasUnsavedPreview =
+    open && (skinId !== initialSkinRef.current || detailAmbientMode !== initialAmbientRef.current)
+
+  useBackHandler(
+    hasUnsavedPreview && !discardConfirmOpen,
+    () => {
+      setDiscardConfirmOpen(true)
+      return true
+    },
+    { priority: 20, id: 'skin-gallery-unsaved-preview' },
+  )
+
+  useBackHandler(
+    discardConfirmOpen,
+    () => {
+      setDiscardConfirmOpen(false)
+      return true
+    },
+    { priority: 25, id: 'skin-gallery-discard-confirm' },
+  )
+
   const handleCancel = () => {
+    setDiscardConfirmOpen(false)
     confirmedRef.current = false
     if (skinId !== initialSkinRef.current) {
       setSkin(initialSkinRef.current)
@@ -221,6 +247,7 @@ export function SkinGalleryDialog({
   }
 
   const handleConfirm = () => {
+    setDiscardConfirmOpen(false)
     const prevId = initialSkinRef.current
     const applied = skin
     confirmedRef.current = true
@@ -234,6 +261,7 @@ export function SkinGalleryDialog({
   const isAmbientOn = detailAmbientMode === 'soft'
 
   return (
+    <>
     <GlassDialog
       open={open}
       onOpenChange={(next) => {
@@ -344,5 +372,28 @@ export function SkinGalleryDialog({
         </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
+
+    <GlassDialog alert open={discardConfirmOpen} onOpenChange={setDiscardConfirmOpen}>
+      <GlassDialogContent
+        tint={isDark ? 0.88 : 0.96}
+        optics={dialogOptics}
+        className="text-[var(--dex-dialog-text)]"
+      >
+        <GlassDialogTitle className="flex items-center gap-2 text-[var(--dex-dialog-text)]">
+          <AlertTriangle className="size-5 shrink-0 text-amber-500" />
+          <span>放弃未应用的皮肤预览？</span>
+        </GlassDialogTitle>
+        <GlassDialogDescription className="text-[var(--dex-dialog-text-muted)]">
+          你正在试穿预览「{skin.name}」，尚未点击应用。直接返回将放弃预览并恢复为打开前的外观设置。
+        </GlassDialogDescription>
+        <GlassDialogFooter>
+          <GlassDialogClose>继续预览</GlassDialogClose>
+          <GlassDialogClose variant="destructive" onClick={handleCancel}>
+            放弃并恢复
+          </GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
+    </>
   )
 }

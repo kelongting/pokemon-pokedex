@@ -101,6 +101,7 @@ import {
 } from '@ui-sdk/react/carousel'
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ComponentProps, type ReactNode, type Ref } from 'react'
 
+import { isLightweightGlassActive } from '@/lib/androidPrefs'
 import { drawDom } from './dom-snapshot'
 import { BUD, SPRINGS, getGlassEngine, stepSpring, type Spring } from './engine'
 import { GlassButton } from './glass-button'
@@ -544,6 +545,7 @@ const handBack = (e: Event) => e.preventDefault()
  * the very edge and how wide an end is, in px, or null where the page blurs the ends itself).
  */
 function createBend(frame: HTMLElement, viewport: HTMLElement, canvases: HTMLCanvasElement[], tuned: () => { bend: typeof CAROUSEL.bend | null; soft: { blur: number; edge: number } | null }, again: () => void, vertical: boolean) {
+  if (isLightweightGlassActive()) return null
   const sheet = document.createElement('canvas')
   const pen = sheet.getContext('2d')
   if (!pen) return null
