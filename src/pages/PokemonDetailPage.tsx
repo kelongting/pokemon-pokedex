@@ -501,9 +501,9 @@ export default function PokemonDetailPage() {
                     })
                   }
                 }}
-                className="inline-flex h-11 w-10 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text)] transition active:scale-95 active:bg-black/5 disabled:opacity-35 dark:active:bg-white/10"
+                className="inline-flex h-9 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text)] transition active:scale-95 active:bg-black/5 disabled:opacity-35 dark:active:bg-white/10"
               >
-                <ChevronLeft className="size-4.5" />
+                <ChevronLeft className="size-4" />
               </button>
               <span className="lg-num px-1.5 text-xs font-extrabold tracking-wide whitespace-nowrap text-[var(--dex-text)]">
                 #{padPokemonId(dexId)}
@@ -523,13 +523,13 @@ export default function PokemonDetailPage() {
                     })
                   }
                 }}
-                className="inline-flex h-11 w-10 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text)] transition active:scale-95 active:bg-black/5 disabled:opacity-35 dark:active:bg-white/10"
+                className="inline-flex h-9 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--dex-text)] transition active:scale-95 active:bg-black/5 disabled:opacity-35 dark:active:bg-white/10"
               >
-                <ChevronRight className="size-4.5" />
+                <ChevronRight className="size-4" />
               </button>
             </div>
 
-            {/* 右侧：遇见 / 收服 / 收藏 / 对比 4 枚紧凑按钮（不折行，每枚 ≥ 44px 热区） */}
+            {/* 右侧：遇见 / 收服 / 收藏 / 对比 4 枚精致紧凑圆钮（不折行） */}
             <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
               <button
                 type="button"
@@ -537,13 +537,13 @@ export default function PokemonDetailPage() {
                 aria-label={isSeen ? '取消已遇见' : '标记为已遇见'}
                 title={isSeen ? '已遇见' : '遇见'}
                 onClick={handleToggleSeen}
-                className={`inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
+                className={`inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
                   isSeen
                     ? 'border-sky-500/70 bg-sky-500/16 text-sky-700 dark:border-sky-400/60 dark:bg-sky-400/20 dark:text-sky-200'
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
                 }`}
               >
-                <Eye className="size-4.5" />
+                <Eye className="size-4" />
               </button>
 
               <button
@@ -552,13 +552,13 @@ export default function PokemonDetailPage() {
                 aria-label={isCaught ? '取消已收服' : '标记为已收服'}
                 title={isCaught ? '已收服' : '收服'}
                 onClick={handleToggleCaught}
-                className={`inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
+                className={`inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
                   isCaught
                     ? 'border-emerald-500/70 bg-emerald-500/16 text-emerald-700 dark:border-emerald-400/60 dark:bg-emerald-400/20 dark:text-emerald-200'
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
                 }`}
               >
-                <CircleCheck className="size-4.5" />
+                <CircleCheck className="size-4" />
               </button>
 
               <button
@@ -567,13 +567,13 @@ export default function PokemonDetailPage() {
                 aria-label={isFav ? '取消收藏' : '加入收藏'}
                 title={isFav ? '已收藏' : '收藏'}
                 onClick={handleToggleFavorite}
-                className={`inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
+                className={`inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
                   isFav
                     ? 'border-rose-500/70 bg-rose-500/16 text-rose-700 dark:border-rose-400/60 dark:bg-rose-400/20 dark:text-rose-200'
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
                 }`}
               >
-                <Heart className={`size-4.5 ${isFav ? 'fill-current' : ''}`} />
+                <Heart className={`size-4 ${isFav ? 'fill-current' : ''}`} />
               </button>
 
               <button
@@ -582,13 +582,13 @@ export default function PokemonDetailPage() {
                 aria-label={isCompared ? '从对比槽移出' : '加入双精灵对比'}
                 title={isCompared ? '已选对比' : '对比'}
                 onClick={handleToggleCompare}
-                className={`inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
+                className={`inline-flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border transition active:scale-95 ${
                   isCompared
                     ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
                 }`}
               >
-                <GitCompareArrows className="size-4.5" />
+                <GitCompareArrows className="size-4" />
               </button>
             </div>
           </div>
@@ -821,7 +821,7 @@ export default function PokemonDetailPage() {
                       aria-selected={isActive}
                       aria-label={t.fullLabel}
                       onClick={() => setActiveTab(t.key)}
-                      className={`inline-flex min-h-10 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-bold whitespace-nowrap transition ${
+                      className={`inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-xs font-bold whitespace-nowrap transition ${
                         isActive
                           ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)] shadow-xs'
                           : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'

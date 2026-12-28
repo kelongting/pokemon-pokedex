@@ -10,6 +10,13 @@
 
 ## 2026 Q4
 
+### 2026-12-28 — `[修复]` 调小安卓桌面精灵球图标留白、瘦身详情页按键并根治招式排序与窄屏横向溢出
+
+- **改动内容**：
+  - **调小安卓应用图标精灵球占比（`[优化]`）**：将 5 套 Adaptive Icon 前景图（`ic_launcher_foreground.png`）精灵球直径比例由 `0.64` 调至 `0.51`，传统方形/圆形图标由 `0.82` 调至 `0.72`，在手机桌面裁切窗内留出均衡白边呼吸感。
+  - **根治详情页招式表排序溢出与筛选区臃肿（`[修复]`）**：在 `src/components/detail/MovesTab.tsx` 安卓专属分支（`isAndroidApp()`）中，将 9 世代与二级游戏版本改为单行横滑胶囊条，习得方式改为轻巧横滑 tab；移除高大且 `GlassButtonGroup size="lg"` 冲出屏幕右界的筛选排序大卡片，改为「单行搜索 + 筛选角标（收拢属性与分类进 `AndroidFilterSheet`）+ 单行横滑紧凑排序胶囊条」。
+  - **详情页按键全盘瘦身与窄屏溢出防御（`[优化]` / `[修复]`）**：`PokemonDetailPage.tsx` 顶部切号与 4 枚快捷圆钮收紧为 `h-9 w-8` / `size-9`、7 个详情标签收紧为 `h-8 px-2.5`；`AudioControls.tsx` 安卓端改单行紧凑三键（叫声/怀旧/朗读不再折行）；`BattleTab.tsx` 与 `DistributionTab.tsx` 将高大 `GlassSelect`/`GlassInput`/世代按钮收紧为单行横滑与紧凑 `<select>`；`GalleryTab.tsx` 轮播指示条与 `QuizStatsDialog.tsx` 模式页签在安卓端补 `max-w-full overflow-x-auto`；`src/index.css` 的 `:root[data-android-app='true']` 增补 `.dex-android-main-pad { overflow-x: clip }` 与 `[data-glass-host] { max-width: 100% }` 安全网。全站其余宽表已复查均位于 `.dex-table-scroll` 内。全部改动严格隔离在安卓分支，Web/macOS/Windows 零影响。
+
 ### 2026-12-28 — `[优化]` 全站 14 页安卓专属首屏紧凑化重设计、底部筛选抽屉与 P03 零污染验证
 
 - **改动内容**：

@@ -813,6 +813,11 @@ button:hover .dex-pb-catch-ball--idle,
 
 :root[data-android-app='true'] .dex-android-main-pad {
   padding-bottom: calc(5rem + var(--safe-area-bottom) + var(--keyboard-inset));
+  overflow-x: clip;
+}
+
+:root[data-android-app='true'] [data-glass-host] {
+  max-width: 100%;
 }
 
 :root[data-android-app='true'] .android-no-scrollbar {

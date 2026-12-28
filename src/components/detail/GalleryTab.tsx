@@ -14,6 +14,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAudioActivity } from '@/components/AudioControls'
 import { MediaImage } from '@/components/MediaImage'
 import { isLightweightGlassActive } from '@/lib/androidPrefs'
+import { isAndroidApp } from '@/lib/platform'
 import { playPokemonCry, stopPokemonCry } from '@/lib/speech'
 import { getTypeStyle } from '@/lib/typeColors'
 import type { ImageVariant, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
@@ -51,6 +52,7 @@ const GALLERY_SLIDES: GallerySlide[] = [
 ]
 
 export function GalleryTab({ detail, activeForm }: GalleryTabProps) {
+  const isAndroid = isAndroidApp()
   const activity = useAudioActivity()
   const [activePage, setActivePage] = useState(1)
 
@@ -168,14 +170,27 @@ export function GalleryTab({ detail, activeForm }: GalleryTabProps) {
               })}
             </GlassCarouselSlides>
 
-            <GlassCarouselControls className="justify-center">
-              <GlassCarouselPrevious />
-              <GlassCarouselIndicators
-                count={GALLERY_SLIDES.length}
-                label={(n) => `第 ${n} 张：${GALLERY_SLIDES[n - 1]?.label ?? ''}`}
-              />
-              <GlassCarouselNext />
-            </GlassCarouselControls>
+            {isAndroid ? (
+              <div className="android-no-scrollbar max-w-full overflow-x-auto">
+                <GlassCarouselControls className="min-w-max justify-center px-1">
+                  <GlassCarouselPrevious />
+                  <GlassCarouselIndicators
+                    count={GALLERY_SLIDES.length}
+                    label={(n) => `第 ${n} 张：${GALLERY_SLIDES[n - 1]?.label ?? ''}`}
+                  />
+                  <GlassCarouselNext />
+                </GlassCarouselControls>
+              </div>
+            ) : (
+              <GlassCarouselControls className="justify-center">
+                <GlassCarouselPrevious />
+                <GlassCarouselIndicators
+                  count={GALLERY_SLIDES.length}
+                  label={(n) => `第 ${n} 张：${GALLERY_SLIDES[n - 1]?.label ?? ''}`}
+                />
+                <GlassCarouselNext />
+              </GlassCarouselControls>
+            )}
           </GlassCarousel>
         </div>
 
@@ -194,40 +209,62 @@ export function GalleryTab({ detail, activeForm }: GalleryTabProps) {
         </h2>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-4">
+          <div className={`flex items-center justify-between gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 ${isAndroid ? 'p-3' : 'flex-wrap p-4'}`}>
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="text-sm font-bold text-[var(--dex-text)]">最新叫声</span>
               <span className="text-xs text-[var(--dex-text-muted)]">
                 第 6 世代起高清重制音频（本地同源缓存）
               </span>
             </div>
-            <GlassButton
-              size="md"
-              material="tinted"
-              className="bg-sky-600 text-white"
-              icon={isPlayingThis ? <Square /> : <AudioLines />}
-              iconPosition="start"
-              onClick={() => void handlePlayCry('latest')}
-            >
-              {isPlayingThis ? '停止' : '试听'}
-            </GlassButton>
+            {isAndroid ? (
+              <button
+                type="button"
+                onClick={() => void handlePlayCry('latest')}
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-sky-600 bg-sky-600 px-3 text-xs font-semibold whitespace-nowrap text-white active:scale-95"
+              >
+                {isPlayingThis ? <Square className="size-3.5 shrink-0" /> : <AudioLines className="size-3.5 shrink-0" />}
+                <span>{isPlayingThis ? '停止' : '试听'}</span>
+              </button>
+            ) : (
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-sky-600 text-white"
+                icon={isPlayingThis ? <Square /> : <AudioLines />}
+                iconPosition="start"
+                onClick={() => void handlePlayCry('latest')}
+              >
+                {isPlayingThis ? '停止' : '试听'}
+              </GlassButton>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-4">
+          <div className={`flex items-center justify-between gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 ${isAndroid ? 'p-3' : 'flex-wrap p-4'}`}>
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className="text-sm font-bold text-[var(--dex-text)]">经典怀旧叫声</span>
               <span className="text-xs text-[var(--dex-text-muted)]">
                 早期掌机风格合成音（无独立音源时自动回退）
               </span>
             </div>
-            <GlassButton
-              size="md"
-              icon={isPlayingThis ? <Square /> : <AudioLines />}
-              iconPosition="start"
-              onClick={() => void handlePlayCry('legacy')}
-            >
-              {isPlayingThis ? '停止' : '试听'}
-            </GlassButton>
+            {isAndroid ? (
+              <button
+                type="button"
+                onClick={() => void handlePlayCry('legacy')}
+                className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)] active:scale-95"
+              >
+                {isPlayingThis ? <Square className="size-3.5 shrink-0" /> : <AudioLines className="size-3.5 shrink-0" />}
+                <span>{isPlayingThis ? '停止' : '试听'}</span>
+              </button>
+            ) : (
+              <GlassButton
+                size="md"
+                icon={isPlayingThis ? <Square /> : <AudioLines />}
+                iconPosition="start"
+                onClick={() => void handlePlayCry('legacy')}
+              >
+                {isPlayingThis ? '停止' : '试听'}
+              </GlassButton>
+            )}
           </div>
         </div>
       </section>

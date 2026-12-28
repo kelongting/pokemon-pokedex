@@ -28,6 +28,7 @@ import {
 } from '@/components/NatureMatrixDialog'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTheme } from '@/hooks/useTheme'
+import { isAndroidApp } from '@/lib/platform'
 import {
   COMMON_NATURE_PRESETS,
   DEFAULT_NATURE_NAME,
@@ -110,6 +111,7 @@ function matchBestIndex(
 }
 
 export function BattleTab({ detail, activeForm }: BattleTabProps) {
+  const isAndroid = isAndroidApp()
   const statsSets = useMemo(() => {
     const sets = detail.battle?.baseStatsSets ?? []
     if (sets.length > 0) return sets
@@ -280,10 +282,10 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
   }, [activeEff])
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col ${isAndroid ? 'gap-3.5' : 'gap-6'}`}>
       {/* 种族值与多形态切换 */}
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <section className={`flex flex-col ${isAndroid ? 'gap-2' : 'gap-3'}`}>
+        <div className={`flex flex-wrap items-end justify-between ${isAndroid ? 'gap-2' : 'gap-3'}`}>
           <div className="flex flex-col gap-0.5">
             <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
               <Swords className="size-4 text-[var(--dex-text-muted)]" />
@@ -303,23 +305,39 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
             </p>
           </div>
 
-          {statsSets.length > 1 && (
-            <GlassSelect
-              label="切换种族值形态 / 世代"
-              value={statSetIdx}
-              onValueChange={(val) => {
-                if (val !== null) setStatSetIdx(val)
-              }}
-              options={statsSets.map((s, idx) => ({
-                value: String(idx),
-                label: `${s.label || `形态 ${idx + 1}`}（总和 ${s.total}）`,
-              }))}
-              className="w-full sm:w-72"
-            />
-          )}
+          {statsSets.length > 1 &&
+            (isAndroid ? (
+              <label className="flex w-full flex-col gap-1 text-xs font-medium text-[var(--dex-text-muted)]">
+                <span>切换种族值形态 / 世代</span>
+                <select
+                  value={statSetIdx}
+                  onChange={(e) => setStatSetIdx(e.target.value)}
+                  className="h-9 w-full rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-medium text-[var(--dex-text)] focus:border-[var(--dex-accent)] focus:outline-none"
+                >
+                  {statsSets.map((s, idx) => (
+                    <option key={idx} value={String(idx)}>
+                      {`${s.label || `形态 ${idx + 1}`}（总和 ${s.total}）`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <GlassSelect
+                label="切换种族值形态 / 世代"
+                value={statSetIdx}
+                onValueChange={(val) => {
+                  if (val !== null) setStatSetIdx(val)
+                }}
+                options={statsSets.map((s, idx) => ({
+                  value: String(idx),
+                  label: `${s.label || `形态 ${idx + 1}`}（总和 ${s.total}）`,
+                }))}
+                className="w-full sm:w-72"
+              />
+            ))}
         </div>
 
-        <div className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-4">
+        <div className={`flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 ${isAndroid ? 'p-3' : 'p-4'}`}>
           {STAT_META.map((meta) => {
             const baseVal = activeStats[meta.key] ?? 0
             const barPercent = Math.min(100, Math.round((baseVal / 255) * 100))
@@ -417,14 +435,25 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
             </span>
           </div>
 
-          <GlassButton
-            size="sm"
-            icon={<Grid3x3 />}
-            iconPosition="start"
-            onClick={handleOpenNatureMatrix}
-          >
-            5×5 性格与薄荷矩阵
-          </GlassButton>
+          {isAndroid ? (
+            <button
+              type="button"
+              onClick={handleOpenNatureMatrix}
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)] transition active:scale-95"
+            >
+              <Grid3x3 className="size-3.5 shrink-0" />
+              <span>5×5 性格与薄荷矩阵</span>
+            </button>
+          ) : (
+            <GlassButton
+              size="sm"
+              icon={<Grid3x3 />}
+              iconPosition="start"
+              onClick={handleOpenNatureMatrix}
+            >
+              5×5 性格与薄荷矩阵
+            </GlassButton>
+          )}
         </div>
 
         {/* 真实 25 性格选择与常用实战预设 */}
@@ -467,8 +496,8 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
             {primaryRecommendation && (
               <div className="flex w-full shrink-0 flex-col gap-1.5 lg:w-72">
                 {recommendedOptions.length === 1 ? (
-                  <div className="flex flex-col gap-2">
-                    <div className="flex items-center justify-between gap-2 text-sm font-medium text-neutral-900 dark:text-white">
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs font-medium text-neutral-900 dark:text-white">
                       <span className="inline-flex items-center gap-1.5">
                         <Sparkles className="size-3.5 text-amber-500 dark:text-amber-400" />
                         <span>推荐性格</span>
@@ -477,19 +506,62 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
                         {recommendationPlan.archetype}
                       </span>
                     </div>
-                    <GlassButton
-                      size="lg"
-                      material="clear"
-                      icon={matchedRecommendation ? <Check /> : <Sparkles />}
-                      iconPosition="start"
-                      onClick={() => setSelectedNatureName(primaryRecommendation.natureName)}
-                      aria-pressed={Boolean(matchedRecommendation)}
-                      title={primaryRecommendation.reason}
-                      className="w-full justify-center"
-                    >
-                      {primaryRecommendation.natureName}（{primaryRecommendation.shortTag}）
-                    </GlassButton>
+                    {isAndroid ? (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedNatureName(primaryRecommendation.natureName)}
+                        aria-pressed={Boolean(matchedRecommendation)}
+                        title={primaryRecommendation.reason}
+                        className={`inline-flex h-9 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition active:scale-95 ${
+                          matchedRecommendation
+                            ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)]/12 text-[var(--dex-accent)]'
+                            : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                        }`}
+                      >
+                        {matchedRecommendation ? <Check className="size-3.5" /> : <Sparkles className="size-3.5" />}
+                        <span>{primaryRecommendation.natureName}（{primaryRecommendation.shortTag}）</span>
+                      </button>
+                    ) : (
+                      <GlassButton
+                        size="lg"
+                        material="clear"
+                        icon={matchedRecommendation ? <Check /> : <Sparkles />}
+                        iconPosition="start"
+                        onClick={() => setSelectedNatureName(primaryRecommendation.natureName)}
+                        aria-pressed={Boolean(matchedRecommendation)}
+                        title={primaryRecommendation.reason}
+                        className="w-full justify-center"
+                      >
+                        {primaryRecommendation.natureName}（{primaryRecommendation.shortTag}）
+                      </GlassButton>
+                    )}
                   </div>
+                ) : isAndroid ? (
+                  <label className="flex w-full flex-col gap-1 text-xs font-medium text-[var(--dex-text-muted)]">
+                    <span className="flex items-center justify-between gap-2 text-neutral-900 dark:text-white">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Sparkles className="size-3.5 text-amber-500 dark:text-amber-400" />
+                        <span>推荐性格</span>
+                      </span>
+                      <span className="rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/80 px-2 py-0.5 text-[10px] font-medium text-[var(--dex-text-muted)]">
+                        {recommendationPlan.archetype} · {recommendedOptions.length} 选
+                      </span>
+                    </span>
+                    <select
+                      value={matchedRecommendation ? matchedRecommendation.value : ''}
+                      onChange={(e) => {
+                        if (e.target.value) setSelectedNatureName(e.target.value)
+                      }}
+                      className="h-9 w-full rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-medium text-[var(--dex-text)] focus:border-[var(--dex-accent)] focus:outline-none"
+                    >
+                      <option value="">{`推荐：${primaryRecommendation.natureName}（${primaryRecommendation.shortTag}）`}</option>
+                      {recommendedOptions.map((rec) => (
+                        <option key={rec.value} value={rec.value}>
+                          {rec.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 ) : (
                   <GlassSelect
                     label={
@@ -686,33 +758,70 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <GlassButton asChild size="sm" icon={<Crosshair />} iconPosition="start">
-              <Link
-                to={`/battle?tab=counter&target=${detail.id}&form=${encodeURIComponent(activeForm.key)}`}
-              >
-                找克制打手
-              </Link>
-            </GlassButton>
-            <GlassButton asChild size="sm" icon={<Trophy />} iconPosition="start">
-              <Link
-                to={`/battle?tab=team&core=${detail.id}&form=${encodeURIComponent(activeForm.key)}`}
-              >
-                以它为核心配队
-              </Link>
-            </GlassButton>
-            {effSets.length > 1 && (
-              <GlassSelect
-                label="切换形态 / 特性相性"
-                value={effSetIdx}
-                onValueChange={(val) => {
-                  if (val !== null) setEffSetIdx(val)
-                }}
-                options={effSets.map((s, idx) => ({
-                  value: String(idx),
-                  label: s.label || `相性组 ${idx + 1}`,
-                }))}
-                className="w-full sm:w-80"
-              />
+            {isAndroid ? (
+              <>
+                <Link
+                  to={`/battle?tab=counter&target=${detail.id}&form=${encodeURIComponent(activeForm.key)}`}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)] active:scale-95"
+                >
+                  <Crosshair className="size-3.5 shrink-0" />
+                  <span>找克制打手</span>
+                </Link>
+                <Link
+                  to={`/battle?tab=team&core=${detail.id}&form=${encodeURIComponent(activeForm.key)}`}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)] active:scale-95"
+                >
+                  <Trophy className="size-3.5 shrink-0" />
+                  <span>以它为核心配队</span>
+                </Link>
+                {effSets.length > 1 && (
+                  <label className="flex w-full flex-col gap-1 text-xs font-medium text-[var(--dex-text-muted)]">
+                    <span>切换形态 / 特性相性</span>
+                    <select
+                      value={effSetIdx}
+                      onChange={(e) => setEffSetIdx(e.target.value)}
+                      className="h-9 w-full rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-medium text-[var(--dex-text)] focus:border-[var(--dex-accent)] focus:outline-none"
+                    >
+                      {effSets.map((s, idx) => (
+                        <option key={idx} value={String(idx)}>
+                          {s.label || `相性组 ${idx + 1}`}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </>
+            ) : (
+              <>
+                <GlassButton asChild size="sm" icon={<Crosshair />} iconPosition="start">
+                  <Link
+                    to={`/battle?tab=counter&target=${detail.id}&form=${encodeURIComponent(activeForm.key)}`}
+                  >
+                    找克制打手
+                  </Link>
+                </GlassButton>
+                <GlassButton asChild size="sm" icon={<Trophy />} iconPosition="start">
+                  <Link
+                    to={`/battle?tab=team&core=${detail.id}&form=${encodeURIComponent(activeForm.key)}`}
+                  >
+                    以它为核心配队
+                  </Link>
+                </GlassButton>
+                {effSets.length > 1 && (
+                  <GlassSelect
+                    label="切换形态 / 特性相性"
+                    value={effSetIdx}
+                    onValueChange={(val) => {
+                      if (val !== null) setEffSetIdx(val)
+                    }}
+                    options={effSets.map((s, idx) => ({
+                      value: String(idx),
+                      label: s.label || `相性组 ${idx + 1}`,
+                    }))}
+                    className="w-full sm:w-80"
+                  />
+                )}
+              </>
             )}
           </div>
         </div>

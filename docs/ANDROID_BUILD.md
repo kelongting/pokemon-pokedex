@@ -116,9 +116,9 @@ npm run android:release
   - APK：`pokedex-android-1.0.0-debug.apk`
   - 校验文件：`SHA256SUMS.txt`
 - **当前已审计基线**：
-  - 体积：`19.02 MiB`（`19,946,278 B`，清理 AGP 增量空洞全新构建）
-  - SHA-256：`dfd998f1a1738c8dc1d16e876cb7e1c572190fd5f68d5e67686fc83a01c564c3`
-  - 已完成真机首轮反馈热修复（移除 WebView `<audio>` 叫声播放前的原生音频焦点争抢、全套替换红白精灵球图标与启动画面）及**全站 14 页安卓专属首屏紧凑化与 `AndroidFilterSheet` 底部筛选抽屉重构**（100% `isAndroidApp()` / `:root[data-android-app='true']` P03 隔离，Web/桌面端零变更）；
+  - 体积：`18.96 MiB`（`19,885,346 B`，`clean` 全新构建）
+  - SHA-256：`b72ca72776417a25301dbce59cfdacdb40adc4217c5595a0bd876d0b7262a024`
+  - 已完成真机两轮反馈打磨：① 移除 WebView `<audio>` 叫声播放前的原生音频焦点争抢、全套替换红白精灵球图标（前景占比 `0.51`、方形/圆形 `0.72`）与启动画面；② **全站 14 页安卓专属首屏紧凑化与 `AndroidFilterSheet` 底部筛选抽屉重构**；③ **详情页按键全盘瘦身 + `MovesTab` 排序溢出根治 + `BattleTab` / `DistributionTab` / `GalleryTab` / `AudioControls` / `QuizStatsDialog` 窄屏紧凑适配 + 全局溢出防御**（100% `isAndroidApp()` / `:root[data-android-app='true']` P03 隔离，Web/桌面端零变更）；
   - `aapt2` 与内部审计：`package=com.pokedex.liquidglass.debug`、`application-label='宝可梦图鉴 Debug'`、`versionCode=1`、`versionName=1.0.0`、`minSdk=26`、`targetSdk=35`、`allowBackup=false`、`configChanges=0x40000ff4`、`MediaPackImportService`（`exported=false`、`dataSync`）、`.DS_Store = 0`、`.zip = 0`、`assets/public/data/*.json` 共 **1,045 个全部 DEFLATE 压缩**（压缩率 `17.3%`）。
 
 ### 2. 1.903 GB 真实全量离线包只读压测实测记录（JVM 端到端）

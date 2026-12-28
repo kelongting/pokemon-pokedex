@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Disc3, Info, ListFilter, Search, X, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Disc3, Info, ListFilter, Search, SlidersHorizontal, X, Zap } from 'lucide-react'
+import { AndroidFilterSheet } from '@/components/AndroidFilterSheet'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { useMoveDialog } from '@/components/MoveDetailDialog'
 import { TypeBadge } from '@/components/TypeBadge'
 import { useGameContext } from '@/lib/gameContext'
+import { isAndroidApp } from '@/lib/platform'
 import {
   buildMoveRowsForScope,
   formatDisplayLevel,
@@ -72,9 +74,11 @@ function renderFormattedLevel(
 }
 
 export function MovesTab({ detail, activeForm }: MovesTabProps) {
+  const isAndroid = isAndroidApp()
   const navigate = useNavigate()
   const { openMove } = useMoveDialog()
   const { versionInfo } = useGameContext()
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
 
   const movesByGen = useMemo(() => detail.movesByGen ?? {}, [detail.movesByGen])
   const fallbackGen = detail.generation || 9
@@ -468,7 +472,15 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
       )}
 
       {/* 第 1～9 世代选择器 */}
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="选择招式世代">
+      <div
+        className={
+          isAndroid
+            ? 'android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5'
+            : 'flex flex-wrap items-center gap-1.5'
+        }
+        role="group"
+        aria-label="选择招式世代"
+      >
         {GENERATIONS.map((g) => {
           const count = genCounts.get(g.gen) ?? 0
           const active = selectedGen === g.gen
@@ -477,7 +489,9 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
               key={g.gen}
               type="button"
               onClick={() => handleSelectGen(g.gen)}
-              className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)] ${
+              className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)] ${
+                isAndroid ? 'h-8 shrink-0' : ''
+              } ${
                 active
                   ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                   : count > 0
@@ -495,12 +509,16 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
       {/* 仅当当前世代包含 2 个及以上游戏版本时，展示二级「游戏版本」胶囊切换条 */}
       {hasMultiGames && (
         <div
-          className="flex flex-wrap items-center gap-1.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40 px-2.5 py-2"
+          className={
+            isAndroid
+              ? 'android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40 px-2.5 py-1.5'
+              : 'flex flex-wrap items-center gap-1.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40 px-2.5 py-2'
+          }
           role="group"
           aria-label="选择游戏版本"
         >
-          <span className="mr-1 text-[11px] font-medium text-[var(--dex-text-muted)]">
-            游戏版本
+          <span className="mr-0.5 shrink-0 text-[11px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]">
+            版本
           </span>
           {availableGames.map((g) => {
             const active = selectedGame === g.key
@@ -514,7 +532,9 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
                 type="button"
                 onClick={() => handleSelectGame(g.key)}
                 title={`${g.meta.label} · ${g.count} 条招式${isCurrentGlobal ? '（当前游玩版本）' : ''}`}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)] ${
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)] ${
+                  isAndroid ? 'h-8 shrink-0' : ''
+                } ${
                   active
                     ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-[var(--dex-accent)]/60'
@@ -535,7 +555,7 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
                         active ? 'bg-current' : 'bg-emerald-500 dark:bg-emerald-400'
                       }`}
                     />
-                    <span>当前游玩</span>
+                    <span>{isAndroid ? '当前' : '当前游玩'}</span>
                   </span>
                 )}
               </button>
@@ -545,7 +565,9 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
             type="button"
             onClick={() => handleSelectGame('all')}
             title={`合并对照第 ${selectedGen} 世代全部版本并自动去重（共 ${currentGenTotal} 条）`}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)] ${
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)] ${
+              isAndroid ? 'h-8 shrink-0' : ''
+            } ${
               selectedGame === 'all'
                 ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                 : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-[var(--dex-accent)]/60'
@@ -565,110 +587,353 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
       )}
 
       {/* 4 类习得方式 + 全部招式 */}
-      <div className="overflow-x-auto overflow-y-hidden pb-1 sm:overflow-visible">
-        <GlassTabs<MoveMethodKey>
+      {isAndroid ? (
+        <div
+          className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5"
+          role="tablist"
           aria-label="招式习得方式"
-          size="md"
-          value={method}
-          onValueChange={setMethod}
-          options={[
-            { value: 'levelUp', label: `升级 (${countsByMethod.levelUp})` },
-            { value: 'tm', label: `学习器 (${countsByMethod.tm})` },
-            { value: 'egg', label: `蛋招式 (${countsByMethod.egg})` },
-            { value: 'tutor', label: `传授 (${countsByMethod.tutor})` },
-            { value: 'all', label: `全部招式 (${countsByMethod.all})` },
-          ]}
-        />
-      </div>
+        >
+          {(
+            [
+              { value: 'levelUp' as const, label: `升级 (${countsByMethod.levelUp})` },
+              { value: 'tm' as const, label: `学习器 (${countsByMethod.tm})` },
+              { value: 'egg' as const, label: `蛋招式 (${countsByMethod.egg})` },
+              { value: 'tutor' as const, label: `传授 (${countsByMethod.tutor})` },
+              { value: 'all' as const, label: `全部 (${countsByMethod.all})` },
+            ] as const
+          ).map((tab) => {
+            const active = method === tab.value
+            return (
+              <button
+                key={tab.value}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setMethod(tab.value)}
+                className={`inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  active
+                    ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div className="overflow-x-auto overflow-y-hidden pb-1 sm:overflow-visible">
+          <GlassTabs<MoveMethodKey>
+            aria-label="招式习得方式"
+            size="md"
+            value={method}
+            onValueChange={setMethod}
+            options={[
+              { value: 'levelUp', label: `升级 (${countsByMethod.levelUp})` },
+              { value: 'tm', label: `学习器 (${countsByMethod.tm})` },
+              { value: 'egg', label: `蛋招式 (${countsByMethod.egg})` },
+              { value: 'tutor', label: `传授 (${countsByMethod.tutor})` },
+              { value: 'all', label: `全部招式 (${countsByMethod.all})` },
+            ]}
+          />
+        </div>
+      )}
 
-      {/* 过滤与排序栏：同行含 GlassSelect / GlassInput，全部玻璃控件统一 size="lg" (48px) */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-3.5">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--dex-text-muted)]">
-          <ListFilter className="size-3.5 shrink-0" />
-          <span>筛选与排序（当前匹配 {rows.length} 项）</span>
-          {isAllGamesView && mergedDuplicateCount > 0 && (
-            <span className="font-normal text-[var(--dex-text-muted)]">
-              · 已自动合并 <strong className="lg-num font-semibold">{mergedDuplicateCount}</strong> 条跨版本重复
-            </span>
+      {/* 过滤与排序栏 */}
+      {isAndroid ? (
+        <div className="flex min-w-0 flex-col gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--dex-text-muted)]"
+              />
+              <input
+                id="move-keyword-input"
+                type="search"
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                placeholder="搜招式名或备注…"
+                aria-label="搜索招式名称"
+                className="h-9 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-8 pl-8 text-xs text-[var(--dex-text)] placeholder:text-[var(--dex-text-muted)] focus:border-[var(--dex-accent)] focus:outline-none"
+              />
+              {keyword && (
+                <button
+                  type="button"
+                  aria-label="清除招式搜索词"
+                  onClick={() => setKeyword('')}
+                  className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-[var(--dex-text-muted)]"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+
+            {(() => {
+              const activeFilterCount =
+                (typeFilter !== 'all' ? 1 : 0) + (categoryFilter !== 'all' ? 1 : 0)
+              return (
+                <button
+                  type="button"
+                  onClick={() => setFilterSheetOpen(true)}
+                  className={`inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full border px-3 text-xs font-semibold whitespace-nowrap ${
+                    activeFilterCount > 0
+                      ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)]/12 text-[var(--dex-accent)]'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)]'
+                  }`}
+                >
+                  <SlidersHorizontal className="size-3.5 shrink-0" />
+                  <span>筛选</span>
+                  {activeFilterCount > 0 && (
+                    <span className="lg-num inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--dex-accent)] px-1 text-[10px] font-bold text-[var(--dex-accent-contrast)]">
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+              )
+            })()}
+          </div>
+
+          {(typeFilter !== 'all' || categoryFilter !== 'all') && (
+            <div className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+              {typeFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setTypeFilter('all')}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--dex-accent)]/40 bg-[var(--dex-accent)]/10 px-2.5 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-accent)]"
+                >
+                  <span>属性：{typeFilter}</span>
+                  <X className="size-3" />
+                </button>
+              )}
+              {categoryFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setCategoryFilter('all')}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--dex-accent)]/40 bg-[var(--dex-accent)]/10 px-2.5 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-accent)]"
+                >
+                  <span>分类：{categoryFilter}</span>
+                  <X className="size-3" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setTypeFilter('all')
+                  setCategoryFilter('all')
+                }}
+                className="inline-flex h-7 shrink-0 items-center rounded-full px-2 text-[11px] font-medium whitespace-nowrap text-[var(--dex-text-muted)]"
+              >
+                重置
+              </button>
+            </div>
           )}
-        </div>
-        <div className="flex flex-wrap items-end gap-3">
-          <GlassSelect
-            label="按属性筛选"
-            value={typeFilter}
-            onValueChange={(v) => setTypeFilter(v ?? 'all')}
-            options={[
-              { value: 'all', label: '全部属性' },
-              ...ALL_TYPES.map((t) => ({ value: t, label: t })),
-            ]}
-            className="w-full sm:w-44"
-          />
 
-          <GlassSelect
-            label="按分类筛选"
-            value={categoryFilter}
-            onValueChange={(v) => setCategoryFilter(v ?? 'all')}
-            options={[
-              { value: 'all', label: '全部分类' },
-              { value: '物理', label: '物理' },
-              { value: '特殊', label: '特殊' },
-              { value: '变化', label: '变化' },
-            ]}
-            className="w-full sm:w-40"
-          />
-
-          <div className="flex w-full min-w-0 flex-1 flex-col gap-2 sm:min-w-[180px]">
-            <label
-              htmlFor="move-keyword-input"
-              className="text-sm font-medium text-neutral-900 dark:text-white"
-            >
-              搜索招式名称
-            </label>
-            <GlassInput
-              id="move-keyword-input"
-              size="lg"
-              value={keyword}
-              onValueChange={(next) => setKeyword(next)}
-              placeholder="输入招式名或备注…"
-              clearLabel="清除招式搜索词"
-              start={<Search className="size-4" />}
-              className="w-full"
-            />
+          <div
+            className="android-no-scrollbar flex w-full min-w-0 flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5"
+            role="group"
+            aria-label="招式排序方式"
+          >
+            <span className="shrink-0 text-[11px] font-semibold whitespace-nowrap text-[var(--dex-text-muted)]">
+              排序
+            </span>
+            {(
+              [
+                { key: 'level' as const, label: method === 'levelUp' ? '等级' : '编号' },
+                { key: 'type' as const, label: '属性' },
+                { key: 'category' as const, label: '分类' },
+                { key: 'power' as const, label: '威力' },
+                { key: 'accuracy' as const, label: isCooldownCol ? '冷却' : '命中' },
+              ] as const
+            ).map((item) => {
+              const active = sortKey === item.key
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => handleSortClick(item.key)}
+                  aria-pressed={active}
+                  className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    active
+                      ? 'border-sky-500/60 bg-sky-500/15 text-sky-800 dark:border-sky-400/50 dark:bg-sky-400/20 dark:text-sky-200'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {active &&
+                    (sortAsc ? <ArrowUp className="size-3" /> : <ArrowDown className="size-3" />)}
+                </button>
+              )
+            })}
+            <span className="ml-auto shrink-0 pl-1 text-[11px] whitespace-nowrap text-[var(--dex-text-muted)]">
+              匹配 <strong className="lg-num">{rows.length}</strong>
+            </span>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <span className="text-sm font-medium text-neutral-900 dark:text-white">排序</span>
-            <GlassButtonGroup size="lg" material="clear" aria-label="招式排序方式">
-              {(
-                [
-                  { key: 'level' as const, label: method === 'levelUp' ? '等级' : '编号' },
-                  { key: 'type' as const, label: '属性' },
-                  { key: 'category' as const, label: '分类' },
-                  { key: 'power' as const, label: '威力' },
-                  { key: 'accuracy' as const, label: isCooldownCol ? '冷却' : '命中' },
-                ] as const
-              ).map((item) => {
-                const active = sortKey === item.key
-                return (
-                  <GlassButtonGroupItem
-                    key={item.key}
-                    onClick={() => handleSortClick(item.key)}
-                    aria-pressed={active}
-                    className={
-                      active
-                        ? 'bg-sky-600/15 font-bold text-sky-800 dark:bg-sky-400/20 dark:text-sky-200'
-                        : ''
-                    }
+          <AndroidFilterSheet
+            open={filterSheetOpen}
+            onClose={() => setFilterSheetOpen(false)}
+            title="筛选招式"
+            subtitle={`第 ${selectedGen} 世代 · ${rows.length} 条匹配`}
+            activeCount={(typeFilter !== 'all' ? 1 : 0) + (categoryFilter !== 'all' ? 1 : 0)}
+            resultCount={rows.length}
+            resultUnit="条招式"
+            onReset={() => {
+              setTypeFilter('all')
+              setCategoryFilter('all')
+            }}
+          >
+            <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">按属性筛选</span>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTypeFilter('all')}
+                    className={`h-9 rounded-full border text-xs font-semibold ${
+                      typeFilter === 'all'
+                        ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                        : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                    }`}
                   >
-                    <span>{item.label}</span>
-                    {active && (sortAsc ? <ArrowUp /> : <ArrowDown />)}
-                  </GlassButtonGroupItem>
-                )
-              })}
-            </GlassButtonGroup>
+                    全部属性
+                  </button>
+                  {ALL_TYPES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setTypeFilter(typeFilter === t ? 'all' : t)}
+                      className={`h-9 rounded-full border text-xs font-semibold ${
+                        typeFilter === t
+                          ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-2">
+                <span className="text-xs font-bold text-[var(--dex-text)]">按分类筛选</span>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {(
+                    [
+                      { value: 'all', label: '全部' },
+                      { value: '物理', label: '物理' },
+                      { value: '特殊', label: '特殊' },
+                      { value: '变化', label: '变化' },
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat.value}
+                      type="button"
+                      onClick={() => setCategoryFilter(cat.value)}
+                      className={`h-9 rounded-full border text-xs font-semibold ${
+                        categoryFilter === cat.value
+                          ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                          : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)]'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </AndroidFilterSheet>
+        </div>
+      ) : (
+        /* 过滤与排序栏：同行含 GlassSelect / GlassInput，全部玻璃控件统一 size="lg" (48px) */
+        <div className="flex flex-col gap-3 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-3.5">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-[var(--dex-text-muted)]">
+            <ListFilter className="size-3.5 shrink-0" />
+            <span>筛选与排序（当前匹配 {rows.length} 项）</span>
+            {isAllGamesView && mergedDuplicateCount > 0 && (
+              <span className="font-normal text-[var(--dex-text-muted)]">
+                · 已自动合并 <strong className="lg-num font-semibold">{mergedDuplicateCount}</strong> 条跨版本重复
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <GlassSelect
+              label="按属性筛选"
+              value={typeFilter}
+              onValueChange={(v) => setTypeFilter(v ?? 'all')}
+              options={[
+                { value: 'all', label: '全部属性' },
+                ...ALL_TYPES.map((t) => ({ value: t, label: t })),
+              ]}
+              className="w-full sm:w-44"
+            />
+
+            <GlassSelect
+              label="按分类筛选"
+              value={categoryFilter}
+              onValueChange={(v) => setCategoryFilter(v ?? 'all')}
+              options={[
+                { value: 'all', label: '全部分类' },
+                { value: '物理', label: '物理' },
+                { value: '特殊', label: '特殊' },
+                { value: '变化', label: '变化' },
+              ]}
+              className="w-full sm:w-40"
+            />
+
+            <div className="flex w-full min-w-0 flex-1 flex-col gap-2 sm:min-w-[180px]">
+              <label
+                htmlFor="move-keyword-input"
+                className="text-sm font-medium text-neutral-900 dark:text-white"
+              >
+                搜索招式名称
+              </label>
+              <GlassInput
+                id="move-keyword-input"
+                size="lg"
+                value={keyword}
+                onValueChange={(next) => setKeyword(next)}
+                placeholder="输入招式名或备注…"
+                clearLabel="清除招式搜索词"
+                start={<Search className="size-4" />}
+                className="w-full"
+              />
+            </div>
+
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium text-neutral-900 dark:text-white">排序</span>
+              <GlassButtonGroup size="lg" material="clear" aria-label="招式排序方式">
+                {(
+                  [
+                    { key: 'level' as const, label: method === 'levelUp' ? '等级' : '编号' },
+                    { key: 'type' as const, label: '属性' },
+                    { key: 'category' as const, label: '分类' },
+                    { key: 'power' as const, label: '威力' },
+                    { key: 'accuracy' as const, label: isCooldownCol ? '冷却' : '命中' },
+                  ] as const
+                ).map((item) => {
+                  const active = sortKey === item.key
+                  return (
+                    <GlassButtonGroupItem
+                      key={item.key}
+                      onClick={() => handleSortClick(item.key)}
+                      aria-pressed={active}
+                      className={
+                        active
+                          ? 'bg-sky-600/15 font-bold text-sky-800 dark:bg-sky-400/20 dark:text-sky-200'
+                          : ''
+                      }
+                    >
+                      <span>{item.label}</span>
+                      {active && (sortAsc ? <ArrowUp /> : <ArrowDown />)}
+                    </GlassButtonGroupItem>
+                  )
+                })}
+              </GlassButtonGroup>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* 招式表 */}
       {rows.length > 0 ? (

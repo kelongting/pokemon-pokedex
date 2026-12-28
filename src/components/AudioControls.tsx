@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { Square, Volume2, AudioLines } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { isAndroidApp } from '@/lib/platform'
 import {
   getAudioActivitySnapshot,
   getSpeechStatusSnapshot,
@@ -46,6 +47,7 @@ export function AudioControls({
   size = 'md',
   showLegacy = true,
 }: AudioControlsProps) {
+  const isAndroid = isAndroidApp()
   const activity = useAudioActivity()
   const speechStatus = useSpeechStatus()
   const isPlayingThis = activity.playingCryId === id
@@ -85,6 +87,65 @@ export function AudioControls({
         description: err instanceof Error ? err.message : speechDisabledReason,
       })
     }
+  }
+
+  if (isAndroid) {
+    return (
+      <div className="flex flex-col gap-1">
+        <div className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => void handlePlay('latest')}
+            aria-label={isPlayingThis ? `停止播放${nameZh}叫声` : `播放${nameZh}最新叫声`}
+            className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-sky-600 bg-sky-600 px-3 text-xs font-semibold whitespace-nowrap text-white transition active:scale-95"
+          >
+            {isPlayingThis ? <Square className="size-3.5 shrink-0" /> : <AudioLines className="size-3.5 shrink-0" />}
+            <span>{isPlayingThis ? '停止' : '叫声'}</span>
+          </button>
+
+          {showLegacy && (
+            <button
+              type="button"
+              onClick={() => void handlePlay('legacy')}
+              aria-label={`播放${nameZh}经典怀旧叫声`}
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)] transition active:scale-95"
+            >
+              <AudioLines className="size-3.5 shrink-0" />
+              <span>怀旧</span>
+            </button>
+          )}
+
+          {readText && (
+            <button
+              type="button"
+              disabled={!speechAvailable}
+              title={!speechAvailable ? speechDisabledReason : undefined}
+              onClick={() => void handleSpeak()}
+              aria-label={
+                !speechAvailable
+                  ? `朗读不可用：${speechDisabledReason}`
+                  : activity.speaking
+                    ? '停止图鉴语音朗读'
+                    : `朗读${nameZh}图鉴介绍`
+              }
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)] transition active:scale-95 disabled:opacity-45"
+            >
+              {activity.speaking ? <Square className="size-3.5 shrink-0" /> : <Volume2 className="size-3.5 shrink-0" />}
+              <span>{activity.speaking ? '停止朗读' : '朗读'}</span>
+            </button>
+          )}
+        </div>
+
+        {readText && !speechAvailable && (
+          <p
+            role="status"
+            className="text-[11px] leading-snug text-amber-700 dark:text-amber-300"
+          >
+            语音朗读不可用：{speechDisabledReason}
+          </p>
+        )}
+      </div>
+    )
   }
 
   return (

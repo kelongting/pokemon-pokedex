@@ -10,6 +10,7 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
 import { useTheme } from '@/hooks/useTheme'
+import { isAndroidApp } from '@/lib/platform'
 import { ALL_GENERATIONS, getScopeStats } from '@/lib/quizStorage'
 import { GENERATIONS } from '@/lib/typeColors'
 import type { QuizMode, QuizStatsStore } from '@/types/quiz'
@@ -158,13 +159,25 @@ export function QuizStatsDialog({
 
           {/* 分模式页签 */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <GlassTabs
-              aria-label="选择查看战绩的玩法模式"
-              size="sm"
-              value={activeMode}
-              onValueChange={setActiveMode}
-              options={MODE_TABS}
-            />
+            {isAndroidApp() ? (
+              <div className="android-no-scrollbar max-w-full overflow-x-auto">
+                <GlassTabs
+                  aria-label="选择查看战绩的玩法模式"
+                  size="sm"
+                  value={activeMode}
+                  onValueChange={setActiveMode}
+                  options={MODE_TABS}
+                />
+              </div>
+            ) : (
+              <GlassTabs
+                aria-label="选择查看战绩的玩法模式"
+                size="sm"
+                value={activeMode}
+                onValueChange={setActiveMode}
+                options={MODE_TABS}
+              />
+            )}
             <span className="text-[11px] text-neutral-500 dark:text-slate-400">
               按当前玩法展示分层最高连胜
             </span>

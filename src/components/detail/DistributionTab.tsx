@@ -36,6 +36,7 @@ import {
 } from '@/lib/gameContext'
 import { speakDexText, stopSpeaking } from '@/lib/speech'
 import { GENERATIONS } from '@/lib/typeColors'
+import { isAndroidApp } from '@/lib/platform'
 import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
 interface DistributionTabProps {
@@ -179,6 +180,7 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
   const [versionDataLoading, setVersionDataLoading] = useState(false)
   const prevVersionIdRef = useRef<string | null>(selectedVersionId)
 
+  const isAndroid = isAndroidApp()
   const audioActivity = useAudioActivity()
   const speechStatus = useSpeechStatus()
   const speechAvailable = speechStatus.supported
@@ -590,16 +592,43 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
           <h2 className="text-base font-bold text-[var(--dex-text)]">
             历代野生栖息地与获得方式
           </h2>
-          <GlassInput
-            size="md"
-            value={availKeyword}
-            onValueChange={(next) => setAvailKeyword(next)}
-            placeholder="过滤版本、地点、获取方式…"
-            clearLabel="清除过滤词"
-            start={<Search className="size-4" />}
-            className="w-full sm:w-64"
-            aria-label="过滤获得方式与地点"
-          />
+          {isAndroid ? (
+            <div className="relative w-full">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[var(--dex-text-muted)]"
+              />
+              <input
+                type="search"
+                value={availKeyword}
+                onChange={(e) => setAvailKeyword(e.target.value)}
+                placeholder="过滤版本、地点、获取方式…"
+                aria-label="过滤获得方式与地点"
+                className="h-9 w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-8 pl-8 text-xs text-[var(--dex-text)] placeholder:text-[var(--dex-text-muted)] focus:border-[var(--dex-accent)] focus:outline-none"
+              />
+              {availKeyword && (
+                <button
+                  type="button"
+                  aria-label="清除过滤词"
+                  onClick={() => setAvailKeyword('')}
+                  className="absolute top-1/2 right-1.5 inline-flex size-6 -translate-y-1/2 items-center justify-center rounded-full text-[var(--dex-text-muted)]"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
+          ) : (
+            <GlassInput
+              size="md"
+              value={availKeyword}
+              onValueChange={(next) => setAvailKeyword(next)}
+              placeholder="过滤版本、地点、获取方式…"
+              clearLabel="清除过滤词"
+              start={<Search className="size-4" />}
+              className="w-full sm:w-64"
+              aria-label="过滤获得方式与地点"
+            />
+          )}
         </div>
 
         {/* 若当前为非默认形态且表格中命中形态备注，提示支持一键筛选 */}
@@ -627,17 +656,27 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
         )}
 
         {/* 世代快捷切换条（1～9 代 + 全部） */}
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="选择获得方式世代">
+        <div
+          className={
+            isAndroid
+              ? 'android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5'
+              : 'flex flex-wrap items-center gap-1.5'
+          }
+          role="group"
+          aria-label="选择获得方式世代"
+        >
           <button
             type="button"
             onClick={() => setSelectedAvailGen(0)}
-            className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+            className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+              isAndroid ? 'h-8 shrink-0' : ''
+            } ${
               selectedAvailGen === 0
                 ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                 : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-red-400'
             }`}
           >
-            全部有记录
+            {isAndroid ? '全部' : '全部有记录'}
           </button>
           {GENERATIONS.map((g) => {
             const count = availGenMap.get(g.gen)?.rows?.length ?? 0
@@ -647,7 +686,9 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
                 key={g.gen}
                 type="button"
                 onClick={() => setSelectedAvailGen(g.gen)}
-                className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                  isAndroid ? 'h-8 shrink-0' : ''
+                } ${
                   active
                     ? 'border-sky-600 bg-sky-600 text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
                     : count > 0
@@ -778,11 +819,21 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="选择图鉴介绍世代">
+        <div
+          className={
+            isAndroid
+              ? 'android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5'
+              : 'flex flex-wrap items-center gap-1.5'
+          }
+          role="group"
+          aria-label="选择图鉴介绍世代"
+        >
           <button
             type="button"
             onClick={() => setSelectedFlavorGen(0)}
-            className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+            className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+              isAndroid ? 'h-8 shrink-0' : ''
+            } ${
               selectedFlavorGen === 0
                 ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
                 : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-red-400'
@@ -799,7 +850,9 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
                 key={g.gen}
                 type="button"
                 onClick={() => setSelectedFlavorGen(g.gen)}
-                className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                  isAndroid ? 'h-8 shrink-0' : ''
+                } ${
                   active
                     ? 'border-sky-600 bg-sky-600 text-white dark:border-sky-500 dark:bg-sky-500 dark:text-slate-950'
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] text-[var(--dex-text)] hover:border-sky-400'
@@ -838,26 +891,52 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
                             {entry.text}
                           </p>
                         </div>
-                        <GlassButton
-                          size="sm"
-                          disabled={!speechAvailable}
-                          title={!speechAvailable ? speechDisabledReason : undefined}
-                          icon={isThisSpeaking ? <Square /> : <Volume2 />}
-                          iconPosition="start"
-                          className="shrink-0 self-start"
-                          onClick={() =>
-                            void handleSpeakFlavor(key, entry.versions || '图鉴', entry.text)
-                          }
-                          aria-label={
-                            !speechAvailable
-                              ? `朗读不可用：${speechDisabledReason}`
-                              : isThisSpeaking
-                                ? '停止朗读该条图鉴介绍'
-                                : `朗读${entry.versions || '该版本'}图鉴介绍`
-                          }
-                        >
-                          {isThisSpeaking ? '停止' : '朗读'}
-                        </GlassButton>
+                        {isAndroid ? (
+                          <button
+                            type="button"
+                            disabled={!speechAvailable}
+                            title={!speechAvailable ? speechDisabledReason : undefined}
+                            onClick={() =>
+                              void handleSpeakFlavor(key, entry.versions || '图鉴', entry.text)
+                            }
+                            aria-label={
+                              !speechAvailable
+                                ? `朗读不可用：${speechDisabledReason}`
+                                : isThisSpeaking
+                                  ? '停止朗读该条图鉴介绍'
+                                  : `朗读${entry.versions || '该版本'}图鉴介绍`
+                            }
+                            className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 self-start rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 text-xs font-semibold whitespace-nowrap text-[var(--dex-text)] active:scale-95 disabled:opacity-45"
+                          >
+                            {isThisSpeaking ? (
+                              <Square className="size-3.5 shrink-0" />
+                            ) : (
+                              <Volume2 className="size-3.5 shrink-0" />
+                            )}
+                            <span>{isThisSpeaking ? '停止' : '朗读'}</span>
+                          </button>
+                        ) : (
+                          <GlassButton
+                            size="sm"
+                            disabled={!speechAvailable}
+                            title={!speechAvailable ? speechDisabledReason : undefined}
+                            icon={isThisSpeaking ? <Square /> : <Volume2 />}
+                            iconPosition="start"
+                            className="shrink-0 self-start"
+                            onClick={() =>
+                              void handleSpeakFlavor(key, entry.versions || '图鉴', entry.text)
+                            }
+                            aria-label={
+                              !speechAvailable
+                                ? `朗读不可用：${speechDisabledReason}`
+                                : isThisSpeaking
+                                  ? '停止朗读该条图鉴介绍'
+                                  : `朗读${entry.versions || '该版本'}图鉴介绍`
+                            }
+                          >
+                            {isThisSpeaking ? '停止' : '朗读'}
+                          </GlassButton>
+                        )}
                       </div>
                     )
                   })}
