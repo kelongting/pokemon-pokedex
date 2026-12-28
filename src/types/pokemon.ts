@@ -421,6 +421,7 @@ export interface CacheStats {
   fileCount: number
   totalBytes: number
   cacheDir: string
+  maxBytes?: number
   source?: 'proxy' | 'browser' | 'empty'
 }
 
@@ -455,6 +456,8 @@ export interface MediaPackStats {
   importedAt: string | null
   variants: Record<string, number>
   lastManifest: MediaPackManifest | null
+  packVersion?: number
+  availableBytes?: number
   source?: 'proxy' | 'browser' | 'empty'
 }
 
@@ -466,8 +469,10 @@ export type MediaPackImportPhase =
   | 'finalizing'
   | 'done'
   | 'error'
+  | 'canceled'
 
 export interface MediaPackImportProgress {
+  taskId?: string | null
   importing?: boolean
   phase: MediaPackImportPhase
   processed: number
@@ -477,6 +482,8 @@ export interface MediaPackImportProgress {
   bytesWritten: number
   currentFile: string
   error?: string | null
+  packVersion?: number
+  result?: MediaPackImportResult
   updatedAt?: string | null
 }
 

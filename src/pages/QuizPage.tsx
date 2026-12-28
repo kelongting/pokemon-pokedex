@@ -22,6 +22,7 @@ import { QuizStageLore } from '@/components/quiz/QuizStageLore'
 import { QuizStageSilhouette } from '@/components/quiz/QuizStageSilhouette'
 import { QuizStatsDialog } from '@/components/quiz/QuizStatsDialog'
 import { useTheme } from '@/hooks/useTheme'
+import { useBackHandler } from '@/lib/backHandler'
 import { preloadAudioMedia } from '@/lib/mediaCache'
 import { useQuizBank } from '@/lib/quizBankLoader'
 import { buildQuestion, getEligiblePool, LEGACY_CRY_MAX_ID } from '@/lib/quizEngine'
@@ -37,7 +38,7 @@ import {
   saveQuizPreferences,
   useQuizStats,
 } from '@/lib/quizStorage'
-import { playPokemonCry, setScanningState, stopPokemonCry } from '@/lib/speech'
+import { playPokemonCry, setScanningState, stopAllAudio, stopPokemonCry } from '@/lib/speech'
 import { GENERATIONS } from '@/lib/typeColors'
 import type { PokemonIndexItem } from '@/types/pokemon'
 import type {
@@ -56,6 +57,7 @@ export interface QuizPageProps {
 }
 
 const SESSION_STORAGE_KEY = 'pokedex-quiz-session-v1'
+const QUIZ_PREFS_STORAGE_KEY = 'pokedex-quiz-prefs-v1'
 const SESSION_MAX_AGE_MS = 2 * 60 * 60 * 1000
 const LEGACY_GENERATIONS = [1, 2, 3, 4, 5] as const
 
@@ -237,6 +239,18 @@ export function QuizPage({ items }: QuizPageProps) {
   const [statsOpen, setStatsOpen] = useState(false)
   const [pendingSwitch, setPendingSwitch] = useState<PendingSwitch | null>(null)
 
+  // 监听全站备份恢复或跨标签页对猜谜偏好的更新，避免旧内存态反向覆盖新存档
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handleStorageSync = (event: StorageEvent) => {
+      if (event.key === QUIZ_PREFS_STORAGE_KEY || event.key === null) {
+        setPrefs(loadQuizPreferences())
+      }
+    }
+    window.addEventListener('storage', handleStorageSync)
+    return () => window.removeEventListener('storage', handleStorageSync)
+  }, [])
+
   // 牌局状态
   const [question, setQuestion] = useState<QuizQuestion | null>(null)
   const [revealed, setRevealed] = useState(false)
@@ -335,7 +349,7 @@ export function QuizPage({ items }: QuizPageProps) {
   useEffect(() => {
     return () => {
       clearAllTimers()
-      stopPokemonCry()
+      stopAllAudio()
       setScanningState(false)
     }
   }, [clearAllTimers])
@@ -705,6 +719,32 @@ export function QuizPage({ items }: QuizPageProps) {
     setLoadingCryVariant(null)
   }, [])
 
+  const hasActiveStreak =
+    Boolean(question) && currentStreak > 0 && !(revealed && isCorrect === false)
+
+  // 硬件返回键优先关闭连胜保护内联确认条
+  useBackHandler(
+    Boolean(pendingSwitch),
+    () => {
+      setPendingSwitch(null)
+      return true
+    },
+    { priority: 20, id: 'quiz-pending-switch' },
+  )
+
+  // 存在进行中连胜时，按硬件返回键先弹出连胜保护确认条防误退
+  useBackHandler(
+    hasActiveStreak && !pendingSwitch && !statsOpen,
+    () => {
+      runWithStreakGuard('退出当前猜谜挑战', () => {
+        resetToLobby()
+        navigate(-1)
+      })
+      return true
+    },
+    { priority: 5, id: 'quiz-active-streak-guard' },
+  )
+
   // 切换三大玩法模式
   const handleSwitchMode = useCallback(
     (nextMode: QuizMode) => {
@@ -916,7 +956,13 @@ export function QuizPage({ items }: QuizPageProps) {
           const ans = question.answer
           revealCryTimerRef.current = window.setTimeout(() => {
             if (activeUidRef.current !== qUid) return
-            void playPokemonCry(ans.id, ans.slug, 'latest', { trigger: 'auto' }).catch(() => {})
+            try {
+              void playPokemonCry(ans.id, ans.slug, 'latest', { trigger: 'auto' }).catch(
+                () => undefined,
+              )
+            } catch {
+              // WebView 自动播放策略受限时静默忽略，不产生未捕获异常
+            }
           }, 180)
         }
       } else {

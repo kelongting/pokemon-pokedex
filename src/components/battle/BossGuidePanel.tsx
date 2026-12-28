@@ -354,6 +354,18 @@ export function BossGuidePanel({
   const [selectedBattleId, setSelectedBattleId] = useState<string | null>(null)
   const [defeatedIds, setDefeatedIds] = useState<Set<string>>(() => readDefeatedIds())
 
+  // 监听全站备份恢复或跨标签页对 Boss 攻略记录的更新，防止内存旧态反向覆盖新存档
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handleStorageSync = (event: StorageEvent) => {
+      if (event.key === DEFEATED_STORAGE_KEY || event.key === null) {
+        setDefeatedIds(readDefeatedIds())
+      }
+    }
+    window.addEventListener('storage', handleStorageSync)
+    return () => window.removeEventListener('storage', handleStorageSync)
+  }, [])
+
   const lastAppliedInitRef = useRef<string | null>(null)
 
   // 响应 URL 传入的 initialTrainerId / initialBattleId 直开抽屉

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
 import {
   AlertTriangle,
   ArchiveRestore,
@@ -11,6 +11,7 @@ import {
   Gamepad2,
   HardDriveDownload,
   Heart,
+  Info,
   Layers,
   ShieldCheck,
   Sparkles,
@@ -28,11 +29,13 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { getGameVersionById } from '@/data/gameVersions'
 import { useTheme } from '@/hooks/useTheme'
-import { getSkinDefinition } from '@/lib/skins'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
+import { copyTextSafely } from '@/lib/androidNative'
+import { useBackHandler } from '@/lib/backHandler'
 import {
   applyFullBackup,
-  downloadFullBackupFile,
+  BACKUP_STORAGE_KEYS,
+  exportFullBackupFile,
   parseAndValidateBackup,
   serializeFullBackup,
   summarizeBackupData,
@@ -40,8 +43,11 @@ import {
   type ParseBackupResult,
 } from '@/lib/backupManager'
 import { useGameContext } from '@/lib/gameContext'
+import { isAndroidApp } from '@/lib/platform'
 import { loadQuizPreferences, useQuizStats } from '@/lib/quizStorage'
+import { getSkinDefinition } from '@/lib/skins'
 import { useCustomTeams } from '@/lib/teamStorage'
+import type { QuizPreferences } from '@/types/quiz'
 
 export interface BackupRestoreDialogProps {
   open: boolean
@@ -70,6 +76,35 @@ function formatDateTime(iso: string | null): string {
   })
 }
 
+function readLocalBossDefeatedIds(): string[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(BACKUP_STORAGE_KEYS.bossDefeated)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+  } catch {
+    return []
+  }
+}
+
+function formatQuizPrefsSummary(prefs: QuizPreferences): string {
+  const inputLabel = prefs.inputMode === 'typing' ? '手打联想' : '四选一'
+  const cryLabel = prefs.cryDifficulty === 'legacy' ? '经典怀旧' : '现代音效'
+  const loreLabel =
+    prefs.loreSource === 'trivia'
+      ? '仅冷知识'
+      : prefs.loreSource === 'flavor'
+        ? '仅图鉴'
+        : '混合题库'
+  const genLabel =
+    prefs.generations.length >= 9 || prefs.generations.length === 0
+      ? '全世代'
+      : `第 ${prefs.generations.join('/')} 代`
+  return `${inputLabel} · ${cryLabel} · ${loreLabel} · ${genLabel}`
+}
+
 export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogProps) {
   const { theme, isDark, skin, dialogOptics, detailAmbientMode } = useTheme()
   const progress = useTrainerProgress()
@@ -84,6 +119,32 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const [parsedResult, setParsedResult] = useState<ParseBackupResult | null>(null)
   const [importMode, setImportMode] = useState<BackupApplyMode>('merge')
   const [copiedBackup, setCopiedBackup] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
+  const [localBossDefeatedIds, setLocalBossDefeatedIds] = useState<string[]>(() =>
+    readLocalBossDefeatedIds(),
+  )
+  const [localQuizPrefs, setLocalQuizPrefs] = useState<QuizPreferences>(() => loadQuizPreferences())
+
+  useEffect(() => {
+    if (!open) return
+    setLocalBossDefeatedIds(readLocalBossDefeatedIds())
+    setLocalQuizPrefs(loadQuizPreferences())
+  }, [open])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === BACKUP_STORAGE_KEYS.bossDefeated || event.key === null) {
+        setLocalBossDefeatedIds(readLocalBossDefeatedIds())
+      }
+      if (event.key === BACKUP_STORAGE_KEYS.quizPrefs || event.key === null) {
+        setLocalQuizPrefs(loadQuizPreferences())
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const localSummary = useMemo(
     () =>
@@ -99,13 +160,24 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
         },
         teams: teamsState,
         quizStats,
-        quizPrefs: loadQuizPreferences(),
+        quizPrefs: localQuizPrefs,
         theme,
         skin: skin.id,
         detailAmbient: detailAmbientMode,
         selectedVersionId,
+        bossDefeatedIds: localBossDefeatedIds,
       }),
-    [progress, teamsState, quizStats, theme, skin.id, detailAmbientMode, selectedVersionId],
+    [
+      progress,
+      teamsState,
+      quizStats,
+      localQuizPrefs,
+      theme,
+      skin.id,
+      detailAmbientMode,
+      selectedVersionId,
+      localBossDefeatedIds,
+    ],
   )
 
   const parsedVersionInfo = useMemo(() => {
@@ -115,6 +187,11 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
 
   const parsedHasVersionField =
     parsedResult?.ok === true && parsedResult.backup.data.selectedVersionId !== undefined
+  const parsedHasBossField =
+    parsedResult?.ok === true && parsedResult.backup.data.bossDefeatedIds !== undefined
+  const parsedHasAmbientField =
+    parsedResult?.ok === true && parsedResult.backup.data.detailAmbient !== undefined
+  const hasPendingRestoreDraft = Boolean(parsedResult) || Boolean(pasteText.trim())
 
   useEffect(() => {
     if (!open) {
@@ -124,12 +201,55 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       setParsedResult(null)
       setImportMode('merge')
       setCopiedBackup(false)
+      setConfirmDiscardOpen(false)
     }
   }, [open])
 
-  const handleExportDownload = () => {
+  const handleDialogOpenChange = useCallback(
+    (nextOpen: boolean) => {
+      if (!nextOpen && hasPendingRestoreDraft && !confirmDiscardOpen) {
+        setConfirmDiscardOpen(true)
+        return
+      }
+      setConfirmDiscardOpen(false)
+      onOpenChange(nextOpen)
+    },
+    [hasPendingRestoreDraft, confirmDiscardOpen, onOpenChange],
+  )
+
+  const handleForceCloseDialog = useCallback(() => {
+    setConfirmDiscardOpen(false)
+    onOpenChange(false)
+  }, [onOpenChange])
+
+  // 硬件返回键：恢复确认态防误退（优先级高于 GlassDialog 的 10）
+  useBackHandler(
+    open && confirmDiscardOpen,
+    () => {
+      setConfirmDiscardOpen(false)
+      return true
+    },
+    { priority: 25, id: 'backup-restore-discard-confirm' },
+  )
+
+  useBackHandler(
+    open && hasPendingRestoreDraft && !confirmDiscardOpen,
+    () => {
+      setConfirmDiscardOpen(true)
+      return true
+    },
+    { priority: 20, id: 'backup-restore-pending-guard' },
+  )
+
+  const handleExportDownload = async () => {
+    if (exporting) return
+    setExporting(true)
     try {
-      const result = downloadFullBackupFile()
+      const result = await exportFullBackupFile()
+      if (result.canceled) {
+        toast.info('已取消保存备份文件')
+        return
+      }
       const shinyPart =
         result.snapshot.summary.shinyCaughtCount > 0
           ? ` · 异色 ${result.snapshot.summary.shinyCaughtCount} 只`
@@ -137,19 +257,25 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       toast.success(
         `已导出全站备份 ${result.filename}（收服 ${result.snapshot.summary.caughtCount} 只${shinyPart} · 队伍 ${result.snapshot.summary.nonEmptyTeamCount} 支）`,
       )
-    } catch {
-      toast.error('备份导出失败，请重试或尝试复制 JSON 文本。')
+    } catch (err) {
+      toast.error(
+        err instanceof Error && err.message
+          ? `备份导出失败：${err.message}`
+          : '备份导出失败，请重试或尝试复制 JSON 文本。',
+      )
+    } finally {
+      setExporting(false)
     }
   }
 
   const handleCopyJson = async () => {
-    try {
-      const json = serializeFullBackup()
-      await navigator.clipboard.writeText(json)
+    const json = serializeFullBackup()
+    const copied = await copyTextSafely(json, '宝可梦图鉴全站备份 JSON')
+    if (copied) {
       setCopiedBackup(true)
       toast.success('已复制全站备份 JSON 到剪贴板')
       window.setTimeout(() => setCopiedBackup(false), 1600)
-    } catch {
+    } else {
       toast.error('剪贴板写入失败，请使用「一键导出备份 JSON」保存文件。')
     }
   }
@@ -165,6 +291,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       setSourceFileName(file.name)
       setPasteText('')
       setShowPasteBox(false)
+      setConfirmDiscardOpen(false)
       setParsedResult(res)
       if (!res.ok) {
         toast.error(res.error)
@@ -175,6 +302,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
         error: '无法读取所选文件，请确认文件权限正常。',
       }
       setSourceFileName(file.name)
+      setConfirmDiscardOpen(false)
       setParsedResult(errRes)
       toast.error(errRes.error)
     }
@@ -183,6 +311,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   const handleParsePaste = () => {
     const res = parseAndValidateBackup(pasteText)
     setSourceFileName(null)
+    setConfirmDiscardOpen(false)
     setParsedResult(res)
     if (!res.ok) {
       toast.error(res.error)
@@ -193,6 +322,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
     setSourceFileName(null)
     setPasteText('')
     setParsedResult(null)
+    setConfirmDiscardOpen(false)
   }
 
   const handleConfirmImport = () => {
@@ -202,6 +332,8 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
       toast.error(outcome.error)
       return
     }
+    setLocalBossDefeatedIds(readLocalBossDefeatedIds())
+    setLocalQuizPrefs(loadQuizPreferences())
     const modeLabel = importMode === 'merge' ? '智能合并' : '完整覆盖'
     const shinyPart =
       outcome.summary.shinyCaughtCount > 0 ? ` · 异色 ${outcome.summary.shinyCaughtCount} 只` : ''
@@ -213,7 +345,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
   }
 
   return (
-    <GlassDialog open={open} onOpenChange={onOpenChange}>
+    <GlassDialog open={open} onOpenChange={handleDialogOpenChange}>
       <GlassDialogContent
         tint={isDark ? 0.86 : 0.94}
         optics={dialogOptics}
@@ -224,7 +356,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           全站存档备份与恢复
         </GlassDialogTitle>
         <GlassDialogDescription className="text-neutral-600 dark:text-slate-300">
-          一键导出图鉴与异色进度、游玩版本、冠军配队、猜谜战绩与主题设置，换设备或清缓存后无损还原。
+          一键导出图鉴与异色进度、游玩版本、冠军配队、Boss 攻略、猜谜战绩与偏好、皮肤与氛围设置，换设备或清缓存后无损还原。
         </GlassDialogDescription>
 
         <input
@@ -236,6 +368,34 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
           tabIndex={-1}
           onChange={(e) => void handleFileChange(e)}
         />
+
+        {confirmDiscardOpen && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/75 bg-amber-50/95 px-3 py-2 text-xs text-amber-950 dark:border-amber-500/45 dark:bg-amber-950/55 dark:text-amber-100"
+          >
+            <div className="flex items-center gap-1.5">
+              <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+              <span>当前有待确认恢复的备份草稿，确定放弃并关闭吗？</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                className={PILL_BTN_SECONDARY}
+                onClick={() => setConfirmDiscardOpen(false)}
+              >
+                继续恢复
+              </button>
+              <button
+                type="button"
+                className={PILL_BTN_DANGER}
+                onClick={handleForceCloseDialog}
+              >
+                放弃并关闭
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="flex min-h-0 flex-col gap-3 overflow-y-auto py-1">
           {/* 区块 1：当前本地存档汇总 + 导出 */}
@@ -251,7 +411,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                   {versionInfo ? `《${versionInfo.shortName}》` : '游玩版本：不限'}
                 </span>
                 <span className="rounded-full border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-subtle-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--dex-dialog-text-muted)]">
-                  {skin.name} · {theme === 'dark' ? '深色' : '浅色'}
+                  {skin.name} · 氛围{detailAmbientMode === 'off' ? '关闭' : '柔和'}
                 </span>
               </div>
             </div>
@@ -271,13 +431,13 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
               <div className="rounded-xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-subtle-bg)] px-2.5 py-2">
                 <div className="flex items-center gap-1 text-[11px] text-[var(--dex-dialog-text-muted)]">
                   <Heart className="size-3 text-rose-500" />
-                  收藏
+                  收藏 / 攻略
                 </div>
                 <div className="lg-num mt-0.5 text-base font-bold">
                   {localSummary.favoritesCount}
                 </div>
                 <div className="text-[10px] text-[var(--dex-dialog-text-muted)]">
-                  对比槽 {localSummary.compareCount}/2
+                  Boss {localSummary.bossDefeatedCount} 场 · 对比 {localSummary.compareCount}/2
                 </div>
               </div>
 
@@ -311,11 +471,16 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               <button
                 type="button"
+                disabled={exporting}
                 className={PILL_BTN_PRIMARY}
-                onClick={handleExportDownload}
+                onClick={() => void handleExportDownload()}
               >
                 <Download />
-                一键导出备份 JSON
+                {exporting
+                  ? '正在导出…'
+                  : isAndroidApp()
+                    ? '保存备份文件（系统位置）'
+                    : '一键导出备份 JSON'}
               </button>
               <button
                 type="button"
@@ -467,6 +632,28 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                       {parsedResult.preview.summary.quizBestStreak} 连胜）
                     </span>
                   </div>
+                  <div className="rounded-lg bg-white/80 px-2.5 py-1.5 dark:bg-black/25">
+                    <span className="text-neutral-500 dark:text-slate-400">Boss 攻略：</span>
+                    <span className="lg-num font-semibold">
+                      {parsedHasBossField
+                        ? `已击败 ${parsedResult.preview.summary.bossDefeatedCount} 场`
+                        : importMode === 'merge'
+                          ? '未含此项（保留本地）'
+                          : '未含此项（覆盖置空）'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white/80 px-2.5 py-1.5 dark:bg-black/25">
+                    <span className="text-neutral-500 dark:text-slate-400">详情页氛围：</span>
+                    <span className="font-semibold">
+                      {parsedHasAmbientField
+                        ? parsedResult.backup.data.detailAmbient === 'off'
+                          ? '已关闭'
+                          : '柔和开启'
+                        : importMode === 'merge'
+                          ? '旧备份（保留本地）'
+                          : '旧备份（默认柔和）'}
+                    </span>
+                  </div>
                   <div className="rounded-lg bg-white/80 px-2.5 py-1.5 dark:bg-black/25 sm:col-span-2">
                     <span className="text-neutral-500 dark:text-slate-400">外观皮肤：</span>
                     <span className="font-semibold">
@@ -477,6 +664,12 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                         : parsedResult.preview.summary.theme === 'dark'
                           ? '深色经典（旧备份）'
                           : '浅色经典（旧备份）'}
+                    </span>
+                  </div>
+                  <div className="rounded-lg bg-white/80 px-2.5 py-1.5 dark:bg-black/25 sm:col-span-2">
+                    <span className="text-neutral-500 dark:text-slate-400">猜谜偏好：</span>
+                    <span className="font-semibold">
+                      {formatQuizPrefsSummary(parsedResult.backup.data.quizPrefs)}
                     </span>
                   </div>
                 </div>
@@ -490,7 +683,11 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                 )}
 
                 {/* 导入模式单选 */}
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2" role="radiogroup" aria-label="选择导入方式">
+                <div
+                  className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+                  role="radiogroup"
+                  aria-label="选择导入方式"
+                >
                   <button
                     type="button"
                     role="radio"
@@ -507,7 +704,7 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                       智能合并（推荐）
                     </span>
                     <span className="text-[11px] leading-snug text-neutral-600 dark:text-slate-300">
-                      保留现有数据，收藏/收服取并集，队伍按 ID 去重合并，猜谜取最高分。
+                      保留现有数据，收藏/收服/Boss 攻略取并集，队伍按 ID 去重合并，猜谜取最高分。
                     </span>
                   </button>
 
@@ -544,6 +741,25 @@ export function BackupRestoreDialog({ open, onOpenChange }: BackupRestoreDialogP
                 </div>
               </div>
             )}
+
+            {/* 兼容规则与未覆盖项如实说明 */}
+            <div className="flex items-start gap-2 rounded-xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-subtle-bg)] px-3 py-2 text-[11px] leading-relaxed text-[var(--dex-dialog-text-muted)]">
+              <Info className="mt-0.5 size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+              <div className="flex flex-col gap-1">
+                <span>
+                  <strong className="font-semibold text-[var(--dex-dialog-text)]">
+                    v1.2 旧备份兼容：
+                  </strong>
+                  旧版备份若缺少异色收服、形态收集或游玩版本字段，恢复时（含覆盖模式）均自动保留当前设备已有数据，不会误清空。
+                </span>
+                <span>
+                  <strong className="font-semibold text-[var(--dex-dialog-text)]">
+                    未纳入备份的本地项：
+                  </strong>
+                  离线图包与在线媒体缓存、道具页视图偏好、安卓端高清液态玻璃开关（仅跟随当前设备）不会随 JSON 备份迁移。
+                </span>
+              </div>
+            </div>
           </section>
         </div>
 

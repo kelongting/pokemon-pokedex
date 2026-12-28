@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { AudioLines, Images, Square, Volume2 } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import {
@@ -12,6 +13,7 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAudioActivity } from '@/components/AudioControls'
 import { MediaImage } from '@/components/MediaImage'
+import { isLightweightGlassActive } from '@/lib/androidPrefs'
 import { playPokemonCry, stopPokemonCry } from '@/lib/speech'
 import { getTypeStyle } from '@/lib/typeColors'
 import type { ImageVariant, PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
@@ -50,6 +52,11 @@ const GALLERY_SLIDES: GallerySlide[] = [
 
 export function GalleryTab({ detail, activeForm }: GalleryTabProps) {
   const activity = useAudioActivity()
+  const [activePage, setActivePage] = useState(1)
+
+  useEffect(() => {
+    setActivePage(1)
+  }, [detail.id, activeForm.key])
 
   const activeTypes = activeForm.types?.length ? activeForm.types : detail.types ?? ['一般']
   const primaryStyle = getTypeStyle(activeTypes[0] ?? '一般')
@@ -59,6 +66,8 @@ export function GalleryTab({ detail, activeForm }: GalleryTabProps) {
   const isNonDefaultForm = activeForm.key !== 'default'
   const useFormMedia =
     isNonDefaultForm && activeForm.hasDistinctMedia && Boolean(activeForm.mediaId)
+  const activeSlideIndex = Math.max(0, Math.min(GALLERY_SLIDES.length - 1, activePage - 1))
+  const enableBend = !isLightweightGlassActive()
 
   const handlePlayCry = async (mode: 'latest' | 'legacy') => {
     if (isPlayingThis) {
@@ -108,31 +117,46 @@ export function GalleryTab({ detail, activeForm }: GalleryTabProps) {
           }}
         >
           <GlassCarousel
+            key={`${detail.id}-${activeForm.key}`}
             aria-label={`${detail.nameZh}${isNonDefaultForm ? `（${activeForm.name}）` : ''} 形象与像素画廊`}
-            defaultPage={0}
+            defaultPage={1}
+            onPageChange={(page) => setActivePage(page)}
+            onPageChangeComplete={(page) => setActivePage(page)}
             slideSize="min(74cqw, 296px)"
           >
-            <GlassCarouselSlides bend fade contentClassName="gap-4 py-2">
-              {GALLERY_SLIDES.map((slide) => {
+            <GlassCarouselSlides bend={enableBend} fade contentClassName="gap-4 py-2">
+              {GALLERY_SLIDES.map((slide, idx) => {
                 const mediaId = slide.isModern && useFormMedia ? activeForm.mediaId : detail.id
                 const displayTitle =
                   slide.isModern && useFormMedia ? `${slide.label} · ${activeForm.name}` : slide.label
                 const displaySub =
                   !slide.isModern && useFormMedia ? `${slide.subtitle}（基础形态）` : slide.subtitle
+                const shouldMountMedia = Math.abs(idx - activeSlideIndex) <= 1
 
                 return (
                   <GlassCarouselItem key={`${slide.variant}-${mediaId}`}>
                     <article className="flex flex-col items-center gap-2.5 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-4 text-center">
                       <div className="relative flex aspect-square w-full max-w-[216px] items-center justify-center rounded-2xl border border-black/8 bg-black/[0.03] p-3 dark:border-white/10 dark:bg-white/[0.04]">
-                        <MediaImage
-                          id={mediaId}
-                          fallbackId={detail.id}
-                          variant={slide.variant}
-                          fallbackVariant={slide.isModern && useFormMedia ? 'artwork' : slide.variant}
-                          pixelated={slide.pixelated}
-                          alt={`${detail.nameZh}${slide.isModern && useFormMedia ? `（${activeForm.name}）` : ''} ${slide.label}`}
-                          className="size-full"
-                        />
+                        {shouldMountMedia ? (
+                          <MediaImage
+                            id={mediaId}
+                            fallbackId={detail.id}
+                            variant={slide.variant}
+                            fallbackVariant={slide.isModern && useFormMedia ? 'artwork' : slide.variant}
+                            pixelated={slide.pixelated}
+                            eager={idx === activeSlideIndex}
+                            alt={`${detail.nameZh}${slide.isModern && useFormMedia ? `（${activeForm.name}）` : ''} ${slide.label}`}
+                            className="size-full"
+                          />
+                        ) : (
+                          <div
+                            aria-hidden
+                            className="flex size-full flex-col items-center justify-center gap-1 rounded-xl bg-black/[0.025] text-[11px] text-[var(--dex-text-muted)]/75 dark:bg-white/[0.03]"
+                          >
+                            <Images className="size-6 opacity-40" />
+                            <span>滑动至此加载</span>
+                          </div>
+                        )}
                       </div>
                       <div className="flex flex-col gap-0.5">
                         <h3 className="text-sm font-bold text-[var(--dex-text)]">{displayTitle}</h3>

@@ -25,6 +25,7 @@ import { toast } from '@/components/liquid-glass/glass-toast'
 import { GameVersionPillSelect } from '@/components/GameVersionPillSelect'
 import { MediaImage } from '@/components/MediaImage'
 import { getGameVersionById, type GameVersionInfo } from '@/data/gameVersions'
+import { copyTextSafely } from '@/lib/androidNative'
 import { useGameContext } from '@/lib/gameContext'
 import {
   ACQ_BUCKET_LABELS,
@@ -210,20 +211,17 @@ export function ItemAcquisitionPanel({
   }, [currentGameVersion, viewMode, previewVersionId, previewGen])
 
   const handleCopy = (key: string, text: string) => {
-    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-      void navigator.clipboard
-        .writeText(text)
-        .then(() => {
-          setCopiedKey(key)
-          toast.success('已复制获取途径', { description: text })
-          window.setTimeout(() => {
-            setCopiedKey((prev) => (prev === key ? null : prev))
-          }, 1500)
-        })
-        .catch(() => {
-          toast.error('复制失败，请手动选中文本')
-        })
-    }
+    void copyTextSafely(text, item.nameZh).then((copied) => {
+      if (copied) {
+        setCopiedKey(key)
+        toast.success('已复制获取途径', { description: text })
+        window.setTimeout(() => {
+          setCopiedKey((prev) => (prev === key ? null : prev))
+        }, 1500)
+      } else {
+        toast.error('复制失败，请手动选中文本')
+      }
+    })
   }
 
   const handleBackToCurrent = () => {

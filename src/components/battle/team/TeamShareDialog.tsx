@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   AlertTriangle,
@@ -14,6 +14,8 @@ import {
 } from 'lucide-react'
 import { GlassButton } from '@/components/liquid-glass'
 import { toast } from '@/components/liquid-glass/glass-toast'
+import { copyTextSafely } from '@/lib/androidNative'
+import { useBackHandler } from '@/lib/backHandler'
 import {
   loadAbilitiesList,
   loadMovesList,
@@ -60,6 +62,7 @@ export function TeamShareDialog({
   const [importText, setImportText] = useState('')
   const [showdownImportText, setShowdownImportText] = useState('')
   const [showdownTeamName, setShowdownTeamName] = useState('')
+  const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false)
   const [copiedKey, setCopiedKey] = useState<'text' | 'code' | 'json' | 'showdown' | null>(null)
 
   // Showdown 英文翻译字典按需加载并复用 dataLoader 内存缓存
@@ -68,14 +71,65 @@ export function TeamShareDialog({
   const [fallbackMoves, setFallbackMoves] = useState<MoveEntryDict[] | null>(null)
   const [loadingDicts, setLoadingDicts] = useState(false)
 
+  const hasUnsavedDraft =
+    mode === 'import' &&
+    Boolean(importText.trim() || showdownImportText.trim() || showdownTeamName.trim())
+
+  const handleForceClose = useCallback(() => {
+    setConfirmDiscardOpen(false)
+    setImportText('')
+    setShowdownImportText('')
+    setShowdownTeamName('')
+    onClose()
+  }, [onClose])
+
+  const handleRequestClose = useCallback(() => {
+    if (hasUnsavedDraft && !confirmDiscardOpen) {
+      setConfirmDiscardOpen(true)
+      return
+    }
+    setConfirmDiscardOpen(false)
+    onClose()
+  }, [hasUnsavedDraft, confirmDiscardOpen, onClose])
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmDiscardOpen(false)
+    }
+  }, [open])
+
+  useBackHandler(
+    open && confirmDiscardOpen,
+    () => {
+      setConfirmDiscardOpen(false)
+      return true
+    },
+    { priority: 20, id: 'team-share-discard-confirm' },
+  )
+
+  useBackHandler(
+    open && !confirmDiscardOpen,
+    () => {
+      handleRequestClose()
+      return true
+    },
+    { priority: 10, id: 'team-share-dialog' },
+  )
+
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        if (confirmDiscardOpen) {
+          setConfirmDiscardOpen(false)
+        } else {
+          handleRequestClose()
+        }
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
+  }, [open, confirmDiscardOpen, handleRequestClose])
 
   useEffect(() => {
     if (!open) return
@@ -147,12 +201,12 @@ export function TeamShareDialog({
       toast.error('当前队伍暂无可导出的宝可梦成员')
       return
     }
-    try {
-      await navigator.clipboard.writeText(value)
+    const copied = await copyTextSafely(value, label)
+    if (copied) {
       setCopiedKey(key)
       toast.success(`已复制${label}`)
       window.setTimeout(() => setCopiedKey(null), 1600)
-    } catch {
+    } else {
       toast.error('剪贴板写入失败，请手动选中复制')
     }
   }
@@ -200,7 +254,7 @@ export function TeamShareDialog({
     >
       <div
         className="fixed inset-0 bg-slate-950/45 backdrop-blur-[2px]"
-        onClick={onClose}
+        onClick={handleRequestClose}
       />
 
       <div className="relative z-10 flex max-h-[90dvh] w-full max-w-xl flex-col gap-4 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-screen-bg)]/96 p-5 shadow-2xl backdrop-blur-xl">
@@ -213,13 +267,41 @@ export function TeamShareDialog({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleRequestClose}
             aria-label="关闭分享弹窗"
             className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]"
           >
             <X className="size-4" />
           </button>
         </div>
+
+        {confirmDiscardOpen && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/70 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-400/45 dark:bg-amber-950/35 dark:text-amber-100"
+          >
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-300" />
+              <span>当前有未导入的队伍文本草稿，确认放弃并关闭吗？</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setConfirmDiscardOpen(false)}
+                className="cursor-pointer rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-3 py-1 font-semibold text-[var(--dex-text)]"
+              >
+                继续编辑
+              </button>
+              <button
+                type="button"
+                onClick={handleForceClose}
+                className="cursor-pointer rounded-full bg-rose-600 px-3 py-1 font-semibold text-white hover:bg-rose-700"
+              >
+                放弃并关闭
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* 顶层模式切换：导出 vs 导入 */}
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -385,7 +467,7 @@ export function TeamShareDialog({
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleRequestClose}
                   className="cursor-pointer rounded-full border border-[var(--dex-border)] px-4 py-1.5 text-xs font-semibold text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]"
                 >
                   取消
@@ -517,7 +599,7 @@ export function TeamShareDialog({
               <div className="flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleRequestClose}
                   className="cursor-pointer rounded-full border border-[var(--dex-border)] px-4 py-1.5 text-xs font-semibold text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]"
                 >
                   取消

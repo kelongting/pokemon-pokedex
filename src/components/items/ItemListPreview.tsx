@@ -35,6 +35,7 @@ import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import type { GameVersionInfo } from '@/data/gameVersions'
 import { loadPokedexIndex } from '@/lib/dataLoader'
+import { copyTextSafely } from '@/lib/androidNative'
 import {
   formatPrice,
   getAcquisitionDerivedIndex,
@@ -836,17 +837,13 @@ export function ItemListPreview({
 
   const handleCopyItemName = useCallback(async (item: ItemEntry) => {
     const text = item.nameEn ? `${item.nameZh} (${item.nameEn})` : item.nameZh
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text)
-      } else {
-        throw new Error('Clipboard unavailable')
-      }
+    const copied = await copyTextSafely(text, item.nameZh)
+    if (copied) {
       setCopiedId(item.id)
       if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current)
       copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1600)
       toast.success(`已复制：${text}`)
-    } catch {
+    } else {
       toast.error('复制失败，请手动选中复制')
     }
   }, [])

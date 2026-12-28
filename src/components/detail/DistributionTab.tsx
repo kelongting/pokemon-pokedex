@@ -18,7 +18,7 @@ import {
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
-import { useAudioActivity } from '@/components/AudioControls'
+import { useAudioActivity, useSpeechStatus } from '@/components/AudioControls'
 import {
   GAME_VERSIONS,
   matchesAvailabilityVersion,
@@ -34,7 +34,7 @@ import {
   useGameContext,
   type VersionAvailabilityStatus,
 } from '@/lib/gameContext'
-import { isSpeechSupported, speakDexText, stopSpeaking } from '@/lib/speech'
+import { speakDexText, stopSpeaking } from '@/lib/speech'
 import { GENERATIONS } from '@/lib/typeColors'
 import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
 
@@ -180,7 +180,9 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
   const prevVersionIdRef = useRef<string | null>(selectedVersionId)
 
   const audioActivity = useAudioActivity()
-  const speechAvailable = isSpeechSupported()
+  const speechStatus = useSpeechStatus()
+  const speechAvailable = speechStatus.supported
+  const speechDisabledReason = speechStatus.reason || '当前设备未检测到可用的中文语音引擎'
 
   // 仅当用户启用了全局游玩版本时，懒加载地区图鉴与版本限定对照数据
   useEffect(() => {
@@ -753,10 +755,28 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
             <BookOpen className="size-4 text-[var(--dex-text-muted)]" />
             历代官方图鉴介绍
           </h2>
-          <span className="text-xs text-[var(--dex-text-muted)]">
-            {speechAvailable ? '点击条目右侧可中文朗读' : '当前环境暂不支持语音朗读'}
+          <span
+            className={`text-xs ${
+              speechAvailable
+                ? 'text-[var(--dex-text-muted)]'
+                : 'font-medium text-amber-700 dark:text-amber-300'
+            }`}
+          >
+            {speechAvailable
+              ? '点击条目右侧可中文朗读'
+              : `朗读不可用：${speechDisabledReason}`}
           </span>
         </div>
+
+        {!speechAvailable && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-xl border border-amber-300/75 bg-amber-50/75 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/30 dark:text-amber-200"
+          >
+            <Info className="size-3.5 shrink-0 text-amber-600 dark:text-amber-300" />
+            <span>语音朗读按钮已禁用：{speechDisabledReason}</span>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="选择图鉴介绍世代">
           <button
@@ -821,6 +841,7 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
                         <GlassButton
                           size="sm"
                           disabled={!speechAvailable}
+                          title={!speechAvailable ? speechDisabledReason : undefined}
                           icon={isThisSpeaking ? <Square /> : <Volume2 />}
                           iconPosition="start"
                           className="shrink-0 self-start"
@@ -828,9 +849,11 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
                             void handleSpeakFlavor(key, entry.versions || '图鉴', entry.text)
                           }
                           aria-label={
-                            isThisSpeaking
-                              ? '停止朗读该条图鉴介绍'
-                              : `朗读${entry.versions || '该版本'}图鉴介绍`
+                            !speechAvailable
+                              ? `朗读不可用：${speechDisabledReason}`
+                              : isThisSpeaking
+                                ? '停止朗读该条图鉴介绍'
+                                : `朗读${entry.versions || '该版本'}图鉴介绍`
                           }
                         >
                           {isThisSpeaking ? '停止' : '朗读'}

@@ -44,6 +44,8 @@ import {
   type ResumeDialogState,
 } from '@/lib/encyclopediaBridge'
 import { getProgressSnapshot } from '@/lib/storage'
+import { isAndroidApp } from '@/lib/platform'
+import { stopAllAudio } from '@/lib/speech'
 import { setDetailAmbientColors } from '@/lib/theme'
 import { getTypeStyle } from '@/lib/typeColors'
 import type { PokemonDetail, PokemonFormProfile } from '@/types/pokemon'
@@ -237,6 +239,14 @@ export default function PokemonDetailPage() {
     }
   }, [])
 
+  // 切换宝可梦或离开详情页时立即停止所有叫声与语音朗读，杜绝快速切宠串音
+  useEffect(() => {
+    stopAllAudio()
+    return () => {
+      stopAllAudio()
+    }
+  }, [dexId])
+
   const setActiveTab = (next: DetailTabKey) => {
     const params = new URLSearchParams(searchParams)
     if (next === 'profile') params.delete('tab')
@@ -410,9 +420,13 @@ export default function PokemonDetailPage() {
     })
   }
 
+  const isAndroid = isAndroidApp()
+  const topControlSize = isAndroid ? 'lg' : 'md'
+  const androidGroupItemTouchClass = isAndroid ? 'min-h-12 min-w-12' : ''
+
   return (
     <div className="flex flex-col gap-4">
-      {/* 顶部动作栏：独立按钮间距 gap-2（>= 8px），同行统一 size="md" (40px) */}
+      {/* 顶部动作栏：独立按钮间距 gap-2（>= 8px），同行统一 size="md" (40px)；安卓端确保主要交互热区 >= 48dp */}
       <nav
         aria-label="详情页快捷操作"
         className="flex flex-wrap items-center justify-between gap-2.5"
@@ -420,7 +434,8 @@ export default function PokemonDetailPage() {
         <div className="flex flex-wrap items-center gap-2">
           <GlassButton
             asChild
-            size="md"
+            size={topControlSize}
+            className={isAndroid ? 'min-h-12 min-w-12' : ''}
             icon={<ArrowLeft />}
             iconPosition="start"
           >
@@ -443,7 +458,7 @@ export default function PokemonDetailPage() {
                   openAbilityFromBridge(resumeDialog.name, { clearHistory: true })
                 }
               }}
-              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-sky-400/70 bg-sky-50/90 px-3.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-500/45 dark:bg-sky-950/60 dark:text-sky-100 dark:hover:bg-sky-900/70"
+              className={`inline-flex ${isAndroid ? 'min-h-12' : 'h-10'} cursor-pointer items-center gap-1.5 rounded-full border border-sky-400/70 bg-sky-50/90 px-3.5 text-xs font-semibold text-sky-900 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-500/45 dark:bg-sky-950/60 dark:text-sky-100 dark:hover:bg-sky-900/70`}
             >
               <RotateCcw className="size-3.5 shrink-0" />
               <span className="max-w-[12rem] truncate">
@@ -452,9 +467,10 @@ export default function PokemonDetailPage() {
             </button>
           )}
 
-          <GlassButtonGroup size="md" material="clear" aria-label="连续翻页">
+          <GlassButtonGroup size={topControlSize} material="clear" aria-label="连续翻页">
             <GlassButtonGroupItem
               disabled={prevId === null}
+              className={androidGroupItemTouchClass}
               aria-label={
                 prevId !== null
                   ? `上一只：#${padPokemonId(prevId)} ${neighborMap.get(prevId) ?? ''}`
@@ -478,6 +494,7 @@ export default function PokemonDetailPage() {
 
             <GlassButtonGroupItem
               disabled={nextId === null}
+              className={androidGroupItemTouchClass}
               aria-label={
                 nextId !== null
                   ? `下一只：#${padPokemonId(nextId)} ${neighborMap.get(nextId) ?? ''}`
@@ -498,16 +515,16 @@ export default function PokemonDetailPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <GlassButtonGroup size="md" material="clear" aria-label="训练家进度标记">
+          <GlassButtonGroup size={topControlSize} material="clear" aria-label="训练家进度标记">
             <GlassButtonGroupItem
               aria-pressed={isSeen}
               aria-label={isSeen ? '取消已遇见' : '标记为已遇见'}
               onClick={handleToggleSeen}
-              className={
+              className={`${androidGroupItemTouchClass} ${
                 isSeen
                   ? 'bg-sky-500/15 text-sky-700 dark:bg-sky-400/20 dark:text-sky-200'
                   : ''
-              }
+              }`.trim()}
             >
               <Eye />
               <span className="hidden sm:inline">{isSeen ? '已遇' : '遇见'}</span>
@@ -517,11 +534,11 @@ export default function PokemonDetailPage() {
               aria-pressed={isCaught}
               aria-label={isCaught ? '取消已收服' : '标记为已收服'}
               onClick={handleToggleCaught}
-              className={
+              className={`${androidGroupItemTouchClass} ${
                 isCaught
                   ? 'bg-emerald-500/15 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-200'
                   : ''
-              }
+              }`.trim()}
             >
               <CircleCheck />
               <span className="hidden sm:inline">{isCaught ? '已收' : '收服'}</span>
@@ -531,11 +548,11 @@ export default function PokemonDetailPage() {
               aria-pressed={isFav}
               aria-label={isFav ? '取消收藏' : '加入收藏'}
               onClick={handleToggleFavorite}
-              className={
+              className={`${androidGroupItemTouchClass} ${
                 isFav
                   ? 'bg-rose-500/15 text-rose-700 dark:bg-rose-400/20 dark:text-rose-200'
                   : ''
-              }
+              }`.trim()}
             >
               <Heart className={isFav ? 'fill-current' : ''} />
               <span className="hidden sm:inline">{isFav ? '已藏' : '收藏'}</span>
@@ -543,9 +560,11 @@ export default function PokemonDetailPage() {
           </GlassButtonGroup>
 
           <GlassButton
-            size="md"
+            size={topControlSize}
             material={isCompared ? 'tinted' : 'clear'}
-            className={isCompared ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]' : ''}
+            className={`${isAndroid ? 'min-h-12 min-w-12' : ''} ${
+              isCompared ? 'bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]' : ''
+            }`.trim()}
             icon={<GitCompareArrows />}
             iconPosition="start"
             onClick={handleToggleCompare}

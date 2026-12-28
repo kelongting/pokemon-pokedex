@@ -8,6 +8,7 @@ import {
   resolveMediaFallbackBlobUrl,
   subscribeMediaPackVersion,
 } from '@/lib/mediaCache'
+import { isAndroidApp } from '@/lib/platform'
 import type { ImageVariant } from '@/types/pokemon'
 
 interface MediaImageProps {
@@ -203,6 +204,34 @@ export function MediaImage({
   }, [visible, stage, id, variant, effectiveFallbackVariant, fallbackId, retryKey, packVersion])
 
   const handleError = () => {
+    if (isAndroidApp()) {
+      if (stage === 'proxy') {
+        if (effectiveFallbackVariant && effectiveFallbackVariant !== variant) {
+          setStage('fallback-variant')
+          setSrc(buildMediaUrl('image', id, effectiveFallbackVariant, undefined, packVersion))
+          return
+        }
+        if (fallbackId && fallbackId !== id) {
+          setStage('fallback-id')
+          setSrc(buildMediaUrl('image', fallbackId, 'artwork', undefined, packVersion))
+          return
+        }
+        setStage('error')
+        return
+      }
+      if (stage === 'fallback-variant') {
+        if (fallbackId && fallbackId !== id) {
+          setStage('fallback-id')
+          setSrc(buildMediaUrl('image', fallbackId, 'artwork', undefined, packVersion))
+          return
+        }
+        setStage('error')
+        return
+      }
+      setStage('error')
+      return
+    }
+
     if (stage === 'proxy') {
       if (effectiveFallbackVariant && effectiveFallbackVariant !== variant) {
         setStage('fallback-variant')

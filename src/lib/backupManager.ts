@@ -1,4 +1,6 @@
 import { GAME_VERSION_MAP } from '../data/gameVersions.ts'
+import { saveAndroidTextDocument } from './androidNative.ts'
+import { isAndroidApp } from './platform.ts'
 import {
   GAME_CONTEXT_STORAGE_KEY,
   getGameContextSnapshot,
@@ -53,6 +55,7 @@ import type {
 
 export const BACKUP_FORMAT = 'pokedex-full-backup' as const
 export const BACKUP_VERSION = 1 as const
+export const OPEN_BACKUP_DIALOG_EVENT = 'pokedex:open-backup-dialog'
 
 const MAX_TEAMS = 24
 const ALL_GENERATIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const
@@ -150,6 +153,11 @@ export interface DownloadBackupResult {
   filename: string
   byteLength: number
   snapshot: FullBackupSnapshot
+}
+
+export interface ExportBackupResult extends DownloadBackupResult {
+  canceled?: boolean
+  savedUri?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -861,6 +869,46 @@ export function downloadFullBackupFile(snapshot?: FullBackupSnapshot): DownloadB
     filename,
     byteLength,
     snapshot: target,
+  }
+}
+
+export async function exportFullBackupFile(
+  snapshot?: FullBackupSnapshot,
+): Promise<ExportBackupResult> {
+  if (!isAndroidApp()) {
+    return downloadFullBackupFile(snapshot)
+  }
+
+  const target = snapshot ?? createFullBackupSnapshot()
+  const json = serializeFullBackup(target)
+  const filename = formatBackupFilename(new Date())
+  const byteLength = new TextEncoder().encode(json).byteLength
+
+  const result = await saveAndroidTextDocument({
+    filename,
+    mimeType: 'application/json',
+    content: json,
+  })
+
+  if (result.canceled) {
+    return {
+      filename: result.displayName || filename,
+      byteLength,
+      snapshot: target,
+      canceled: true,
+    }
+  }
+
+  if (!result.saved) {
+    throw new Error(result.error || '未能通过系统文件选择器保存备份文件')
+  }
+
+  return {
+    filename: result.displayName || filename,
+    byteLength: typeof result.byteLength === 'number' ? result.byteLength : byteLength,
+    snapshot: target,
+    canceled: false,
+    savedUri: result.uri,
   }
 }
 

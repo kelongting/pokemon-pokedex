@@ -40,6 +40,8 @@ import {
   type VersionExclusivesDataset,
 } from '@/data/gameVersions'
 import { useTrainerProgress } from '@/hooks/useTrainerProgress'
+import { copyTextSafely, saveAndroidTextDocument } from '@/lib/androidNative'
+import { useBackHandler } from '@/lib/backHandler'
 import { loadPokedexIndex } from '@/lib/dataLoader'
 import {
   buildMissingTradeListText,
@@ -49,6 +51,7 @@ import {
   loadVersionExclusives,
   useGameContext,
 } from '@/lib/gameContext'
+import { isAndroidApp } from '@/lib/platform'
 import { searchPokemonForms } from '@/lib/pokemonSearch'
 import { buildCollectionKey } from '@/lib/storage'
 import type { PokemonIndexItem, PokemonTypeZh } from '@/types/pokemon'
@@ -176,33 +179,6 @@ function resolvePokemonPresentation(
     detailUrl,
     collectionKey,
   }
-}
-
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text)
-      return true
-    } catch {
-      // 回退到 textarea 复制
-    }
-  }
-  if (typeof document !== 'undefined') {
-    try {
-      const textarea = document.createElement('textarea')
-      textarea.value = text
-      textarea.style.position = 'fixed'
-      textarea.style.opacity = '0'
-      document.body.appendChild(textarea)
-      textarea.select()
-      const ok = document.execCommand('copy')
-      document.body.removeChild(textarea)
-      return ok
-    } catch {
-      return false
-    }
-  }
-  return false
 }
 
 function downloadPlainTextFile(filename: string, content: string): void {
@@ -817,22 +793,49 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
 
   const handleCopyTradeList = useCallback(async () => {
     if (!exclusiveComparison) return
-    const ok = await copyTextToClipboard(exclusiveComparison.tradeListText)
+    const ok = await copyTextSafely(exclusiveComparison.tradeListText, '宝可梦换宠清单')
     if (ok) {
       toast.success('换宠清单已复制到剪贴板', {
         description: `共列出 ${exclusiveComparison.missingCounterparts.length} 只缺漏对方限定，可直接粘贴至贴吧或微信群`,
       })
     } else {
       setShowTradeTextPreview(true)
-      toast.warning('浏览器限制了自动复制', {
+      toast.warning('当前环境限制了自动复制', {
         description: '已展开纯文本预览框，可直接全选复制',
       })
     }
   }, [exclusiveComparison])
 
-  const handleDownloadTradeList = useCallback(() => {
+  const handleDownloadTradeList = useCallback(async () => {
     if (!exclusiveComparison || !activePair) return
     const filename = `pokemon-trade-list-${activePair.id}-${exclusiveComparison.myVer.id}.txt`
+    if (isAndroidApp()) {
+      try {
+        const res = await saveAndroidTextDocument({
+          filename,
+          mimeType: 'text/plain',
+          content: exclusiveComparison.tradeListText,
+        })
+        if (res.canceled) {
+          toast.info('已取消保存换宠清单文本')
+          return
+        }
+        if (!res.saved) {
+          toast.error('保存换宠清单失败', {
+            description: res.error || '请稍后重试或改用一键复制',
+          })
+          return
+        }
+        toast.success('已保存换宠清单文本', {
+          description: res.displayName || filename,
+        })
+      } catch (err) {
+        toast.error('保存换宠清单失败', {
+          description: err instanceof Error ? err.message : '请稍后重试或改用一键复制',
+        })
+      }
+      return
+    }
     downloadPlainTextFile(filename, exclusiveComparison.tradeListText)
     toast.success('已开始下载换宠清单文本', { description: filename })
   }, [exclusiveComparison, activePair])
@@ -919,6 +922,15 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
     if (!focusedSlotKey || !currentBox) return null
     return currentBox.slots.find((s) => s.slotKey === focusedSlotKey) ?? null
   }, [focusedSlotKey, currentBox])
+
+  useBackHandler(
+    Boolean(focusedSlot),
+    () => {
+      setFocusedSlotKey(null)
+      return true
+    },
+    { priority: 0, id: 'collection-focused-slot' },
+  )
 
   const handleBoxSlotClick = useCallback(
     (slot: LivingBoxSlot) => {
@@ -1788,9 +1800,9 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                   size="md"
                   icon={<Download />}
                   iconPosition="start"
-                  onClick={handleDownloadTradeList}
+                  onClick={() => void handleDownloadTradeList()}
                 >
-                  下载清单文本
+                  {isAndroidApp() ? '保存清单文本' : '下载清单文本'}
                 </GlassButton>
                 <button
                   type="button"
@@ -2055,10 +2067,10 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
         /* ==================== TAB 3：30 格活体图鉴盒位（6×5） ==================== */
         <section className="flex flex-col gap-4">
           {/* 盒位模式控制栏 */}
-          <div className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-4">
+          <div className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 p-3 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
-                <div className="inline-flex max-w-full rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] p-0.5 text-xs">
+                <div className="inline-flex max-w-full flex-wrap rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] p-0.5 text-xs sm:rounded-full">
                   <button
                     type="button"
                     onClick={() => setBoxScope('national')}
@@ -2185,12 +2197,12 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
             </div>
           </div>
 
-          {/* 游戏电脑盒位主视图（6 列 × 5 行 = 30 格） */}
+          {/* 游戏电脑盒位主视图（桌面 6×5 = 30 格；320px 超窄屏自适应 3 列且零挤压） */}
           {currentBox && (
-            <div className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-4">
+            <div className="flex min-w-0 flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-3 sm:p-4">
               {/* 盒顶标题栏 + 翻盒与本盒批操作 */}
               <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--dex-border)] pb-3">
-                <div className="flex items-center gap-2">
+                <div className="flex min-w-0 items-center gap-2">
                   <button
                     type="button"
                     disabled={safeBoxIndex <= 0}
@@ -2199,12 +2211,12 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                       setFocusedSlotKey(null)
                     }}
                     aria-label="上一盒"
-                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronLeft className="size-4" />
                   </button>
-                  <div>
-                    <div className="flex items-center gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                       <h2 className="text-base font-bold text-[var(--dex-text)]">
                         {currentBox.label}
                       </h2>
@@ -2223,8 +2235,8 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                     </div>
                     <p className="text-[11px] text-[var(--dex-text-muted)]">
                       {boxScope === 'national'
-                        ? '全国图鉴活体盒位（6 列 × 5 行，每盒 30 格）'
-                        : `${activeDex?.name ?? '地区图鉴'} 活体盒位（6 列 × 5 行）`}
+                        ? '全国图鉴活体盒位（每盒 30 格）'
+                        : `${activeDex?.name ?? '地区图鉴'} 活体盒位（每盒 30 格）`}
                       {boxVisualMode === 'shiny' ? ' · 异色闪光立绘模式' : ''}
                     </p>
                   </div>
@@ -2236,7 +2248,7 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                       setFocusedSlotKey(null)
                     }}
                     aria-label="下一盒"
-                    className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text)] hover:border-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronRight className="size-4" />
                   </button>
@@ -2260,9 +2272,9 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                 </div>
               </div>
 
-              {/* 6 × 5 电脑盒位网格 */}
+              {/* 电脑盒位网格：320px 宽自适应 3 列且零挤压，sm 5 列，md+ 完整 6×5 */}
               <div
-                className={`grid grid-cols-3 gap-2 rounded-2xl border p-2.5 sm:grid-cols-5 md:grid-cols-6 ${
+                className={`grid min-w-0 grid-cols-3 gap-1.5 rounded-2xl border p-1.5 sm:grid-cols-5 sm:gap-2 sm:p-2.5 md:grid-cols-6 ${
                   boxVisualMode === 'shiny'
                     ? 'border-amber-300/60 bg-gradient-to-b from-amber-50/40 to-transparent dark:border-amber-500/25 dark:from-amber-950/20'
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/35'
@@ -2275,7 +2287,7 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                       <div
                         key={`empty-${safeBoxIndex}-${slotIdx}`}
                         aria-hidden
-                        className="flex min-h-[104px] items-center justify-center rounded-xl border border-dashed border-[var(--dex-border)]/65 bg-black/[0.015] text-[10px] text-[var(--dex-text-muted)]/45 dark:bg-white/[0.015]"
+                        className="flex min-h-[88px] min-w-0 items-center justify-center rounded-xl border border-dashed border-[var(--dex-border)]/65 bg-black/[0.015] text-[10px] text-[var(--dex-text-muted)]/45 sm:min-h-[104px] dark:bg-white/[0.015]"
                       >
                         空位
                       </div>
@@ -2292,7 +2304,7 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                       key={slot.slotKey}
                       type="button"
                       onClick={() => handleBoxSlotClick(slot)}
-                      className={`group relative flex min-h-[104px] cursor-pointer flex-col items-center justify-between rounded-xl border p-2 text-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 ${
+                      className={`group relative flex min-h-[88px] min-w-0 cursor-pointer flex-col items-center justify-between overflow-hidden rounded-xl border p-1.5 text-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 sm:min-h-[104px] sm:p-2 ${
                         isFocused
                           ? 'border-sky-500 bg-sky-50/85 ring-2 ring-sky-400/45 dark:bg-sky-950/45'
                           : isFilled
@@ -2302,19 +2314,19 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                             : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/55 hover:border-sky-400/70'
                       }`}
                     >
-                      <div className="flex w-full items-center justify-between text-[10px]">
-                        <span className="lg-num font-bold text-[var(--dex-text-muted)]">
+                      <div className="flex w-full min-w-0 items-center justify-between gap-0.5 text-[9.5px] sm:text-[10px]">
+                        <span className="lg-num truncate font-bold text-[var(--dex-text-muted)]">
                           {slot.displayNumber}
                         </span>
-                        <span className="flex items-center gap-0.5">
+                        <span className="flex shrink-0 items-center gap-0.5">
                           {isCaught && boxVisualMode === 'normal' && (
-                            <span className="flex size-3.5 items-center justify-center rounded-full bg-emerald-500 text-white">
-                              <Check className="size-2.5" />
+                            <span className="flex size-3 items-center justify-center rounded-full bg-emerald-500 text-white sm:size-3.5">
+                              <Check className="size-2 sm:size-2.5" />
                             </span>
                           )}
                           {isShiny && (
-                            <span className="flex size-3.5 items-center justify-center rounded-full bg-amber-400 text-slate-950">
-                              <Sparkles className="size-2.5" />
+                            <span className="flex size-3 items-center justify-center rounded-full bg-amber-400 text-slate-950 sm:size-3.5">
+                              <Sparkles className="size-2 sm:size-2.5" />
                             </span>
                           )}
                         </span>
@@ -2326,12 +2338,12 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                         variant={boxVisualMode === 'shiny' ? 'artwork-shiny' : 'artwork'}
                         fallbackVariant="artwork"
                         alt={slot.nameZh}
-                        className={`size-14 transition-all duration-200 group-hover:scale-110 ${
+                        className={`size-11 transition-all duration-200 group-hover:scale-110 sm:size-14 ${
                           isFilled ? 'opacity-100' : 'opacity-45 grayscale-[45%]'
                         }`}
                       />
 
-                      <span className="w-full truncate text-[11px] font-semibold text-[var(--dex-text)]">
+                      <span className="w-full truncate text-[10.5px] font-semibold text-[var(--dex-text)] sm:text-[11px]">
                         {slot.nameZh}
                       </span>
                     </button>

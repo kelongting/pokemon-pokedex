@@ -6,6 +6,7 @@ import type {
   MediaPackStats,
   MediaVariant,
 } from '../types/pokemon.ts'
+import { isAndroidApp } from './platform.ts'
 
 const IMPORTED_CACHE_NAME = 'pokedex-imported-media-v1'
 const IMPORTED_META_STORAGE_KEY = 'pokedex-imported-media-meta-v1'
@@ -106,7 +107,7 @@ function hasValidMagic(kind: MediaKind, bytes: Uint8Array): boolean {
 }
 
 function readStoredMeta(): StoredMeta | null {
-  if (typeof window === 'undefined') return null
+  if (isAndroidApp() || typeof window === 'undefined') return null
   try {
     const raw = window.localStorage.getItem(IMPORTED_META_STORAGE_KEY)
     if (!raw) return null
@@ -126,12 +127,13 @@ function readStoredMeta(): StoredMeta | null {
 }
 
 export function hasBrowserImportedPackSync(): boolean {
+  if (isAndroidApp()) return false
   const meta = readStoredMeta()
   return Boolean(meta && meta.fileCount > 0)
 }
 
 function writeStoredMeta(meta: StoredMeta | null): void {
-  if (typeof window === 'undefined') return
+  if (isAndroidApp() || typeof window === 'undefined') return
   try {
     if (!meta) {
       window.localStorage.removeItem(IMPORTED_META_STORAGE_KEY)
@@ -375,7 +377,7 @@ export async function resolveBrowserImportedBlobUrl(
   id: number | string,
   variant: MediaVariant,
 ): Promise<string | null> {
-  if (typeof window === 'undefined' || !('caches' in window)) return null
+  if (isAndroidApp() || typeof window === 'undefined' || !('caches' in window)) return null
   const numericId = String(Number.parseInt(String(id).replace(/\D+/g, ''), 10) || 1)
   const key = `${kind}:${numericId}:${variant}`
   if (browserBlobCache.has(key)) return browserBlobCache.get(key)!
@@ -397,7 +399,7 @@ export async function resolveBrowserImportedAssetBlobUrl(
   category: 'trainer' | 'badge' | 'item',
   slug: string | null | undefined,
 ): Promise<string | null> {
-  if (typeof window === 'undefined' || !('caches' in window)) return null
+  if (isAndroidApp() || typeof window === 'undefined' || !('caches' in window)) return null
   const cleanSlug = String(slug ?? '').trim().toLowerCase()
   if (!ASSET_SLUG_RE.test(cleanSlug)) return null
   const key = `image:${cleanSlug}:${category}`
@@ -417,6 +419,19 @@ export async function resolveBrowserImportedAssetBlobUrl(
 }
 
 export async function getBrowserImportedPackStats(): Promise<MediaPackStats> {
+  if (isAndroidApp()) {
+    return {
+      fileCount: 0,
+      totalBytes: 0,
+      importedDir: 'media-packs',
+      hasPack: false,
+      packName: null,
+      importedAt: null,
+      variants: {},
+      lastManifest: null,
+      source: 'empty',
+    }
+  }
   const meta = readStoredMeta()
   if (typeof window === 'undefined' || !('caches' in window)) {
     return {
@@ -502,6 +517,19 @@ export async function getBrowserImportedPackStats(): Promise<MediaPackStats> {
 }
 
 export async function clearBrowserImportedPack(): Promise<MediaPackStats> {
+  if (isAndroidApp()) {
+    return {
+      fileCount: 0,
+      totalBytes: 0,
+      importedDir: 'media-packs',
+      hasPack: false,
+      packName: null,
+      importedAt: null,
+      variants: {},
+      lastManifest: null,
+      source: 'empty',
+    }
+  }
   for (const url of browserBlobCache.values()) {
     URL.revokeObjectURL(url)
   }
@@ -527,6 +555,9 @@ export async function importMediaPackToBrowserCache(
   file: File,
   options?: { onProgress?: (progress: MediaPackImportProgress) => void },
 ): Promise<MediaPackImportResult> {
+  if (isAndroidApp()) {
+    throw new Error('安卓端请使用系统文件选择器导入单容器离线图包')
+  }
   if (typeof window === 'undefined' || !('caches' in window)) {
     throw new Error('当前浏览器环境不支持 Cache Storage 离线存储')
   }
