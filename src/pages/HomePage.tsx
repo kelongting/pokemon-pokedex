@@ -1501,7 +1501,7 @@ export function HomePage({ items, meta, loading, error, onReload }: HomePageProp
                     setKeyword(e.target.value)
                     setPage(1)
                   }}
-                  placeholder="搜名称 / 形态 / 特性 / 编号"
+                  placeholder="在列表中筛选宝可梦（名称 / 形态 / 编号）"
                   className="h-11 w-full min-w-0 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] pr-9 pl-9 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
                 />
                 {keyword && (

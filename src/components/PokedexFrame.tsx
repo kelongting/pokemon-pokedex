@@ -44,7 +44,6 @@ import {
   Trash2,
   Trophy,
   Upload,
-  X,
   Zap,
 } from 'lucide-react'
 import {
@@ -81,6 +80,7 @@ import { GlassToast, GlassToaster, toast } from '@/components/liquid-glass/glass
 import { isPokeballToastMeta, PokeballCatchBadge } from '@/components/PokeballCatchBadge'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
 import { AndroidBottomNav } from '@/components/AndroidBottomNav'
+import { AndroidGlobalSearchOverlay } from '@/components/AndroidGlobalSearchOverlay'
 import { useAudioActivity } from '@/components/AudioControls'
 import { BackupRestoreDialog } from '@/components/BackupRestoreDialog'
 import { useItemDialog } from '@/components/ItemDetailDialog'
@@ -90,7 +90,6 @@ import { SkinPokeballBadge } from '@/components/SkinPokeballBadge'
 import { TypeIcon } from '@/components/TypeIcon'
 import { useNatureDialog } from '@/components/NatureMatrixDialog'
 import { isLightweightGlassActive } from '@/lib/androidPrefs'
-import { useBackHandler } from '@/lib/backHandler'
 import { OPEN_BACKUP_DIALOG_EVENT } from '@/lib/backupManager'
 import { isAndroidApp } from '@/lib/platform'
 import { getSkinDefinition, type SkinDefinition } from '@/lib/skins'
@@ -416,16 +415,8 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
 
   useEffect(() => {
     setAndroidSearchOpen(false)
+    setActiveSearchLayer(null)
   }, [location.pathname, location.search])
-
-  useBackHandler(
-    isAndroid && androidSearchOpen,
-    () => {
-      setAndroidSearchOpen(false)
-      return true
-    },
-    { priority: 8, id: 'android-header-search' },
-  )
 
   const isLensActive =
     isLoadingData ||
@@ -498,7 +489,11 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           setBackupOpen(true)
           break
         case 'open-media-cache':
-          setCacheOpen(true)
+          if (isAndroidApp()) {
+            navigate('/settings')
+          } else {
+            setCacheOpen(true)
+          }
           break
         case 'open-skin-gallery':
           setSkinGalleryOpen(true)
@@ -1760,15 +1755,12 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             <div ref={headerRightControlsRef} className="flex shrink-0 items-center gap-0.5">
               <button
                 type="button"
-                aria-label={androidSearchOpen ? '收起全局搜索' : '打开全局搜索'}
+                aria-label="打开全局搜索"
                 aria-expanded={androidSearchOpen}
                 onClick={() => {
                   void ensureMovesLoaded()
-                  setAndroidSearchOpen((prev) => {
-                    const next = !prev
-                    if (next) setSearchSummonTick((tick) => tick + 1)
-                    return next
-                  })
+                  void ensureItemsAndTmLoaded()
+                  setAndroidSearchOpen(true)
                 }}
                 className={`inline-flex size-11 cursor-pointer items-center justify-center rounded-2xl transition-colors active:scale-95 ${
                   isLightHeader
@@ -1776,7 +1768,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                     : 'text-white active:bg-white/15'
                 }`}
               >
-                {androidSearchOpen ? <X className="size-5" /> : <Search className="size-5" />}
+                <Search className="size-5" />
               </button>
 
               <button
@@ -1795,30 +1787,6 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             </div>
           </div>
 
-          {androidSearchOpen && (
-            <div
-              ref={searchContainerRef}
-              className="relative z-40 pb-2.5"
-              onFocusCapture={() => void ensureMovesLoaded()}
-              onKeyDown={handleSearchContainerKeyDown}
-            >
-              <GlassSearch
-                label="全局搜索宝可梦、招式、特性、属性、道具、招式机或功能入口"
-                placeholder="搜精灵 / 招式 / 特性 / 属性 / 道具 / TM / 拼音"
-                layers={searchLayers}
-                summonTrigger={searchSummonTick}
-                onLayerChange={setActiveSearchLayer}
-                empty="没有找到匹配的宝可梦、道具、词条或功能入口"
-                limit={24}
-                material="clear"
-                tint={isDark ? 0.9 : 0.95}
-                optics={searchOptics}
-                className="w-full"
-                onAction={handleGlobalSearchAction}
-              />
-            </div>
-          )}
-
           <span
             aria-hidden
             className="pointer-events-none absolute inset-x-0 bottom-0 h-[2px]"
@@ -1834,6 +1802,21 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         </main>
 
         <AndroidBottomNav />
+        <AndroidGlobalSearchOverlay
+          open={androidSearchOpen}
+          onClose={() => {
+            setAndroidSearchOpen(false)
+            setActiveSearchLayer(null)
+          }}
+          layers={searchLayers}
+          activeLayer={activeSearchLayer}
+          onLayerChange={setActiveSearchLayer}
+          onAction={handleGlobalSearchAction}
+          onWarmup={() => {
+            void ensureMovesLoaded()
+            void ensureItemsAndTmLoaded()
+          }}
+        />
         {renderGlobalOverlays()}
       </div>
     )
