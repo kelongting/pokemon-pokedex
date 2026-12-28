@@ -10,6 +10,15 @@
 
 ## 2026 Q4
 
+### 2026-12-28 — `[修复]` 补齐安卓 11+ 语音服务可见性声明并支持多 TTS 引擎自动回退与重试
+
+- **改动内容**：
+  - 在 `android/app/src/main/AndroidManifest.xml` 新增 `<queries>` 下的 `android.intent.action.TTS_SERVICE` 包可见性声明；
+  - 重构 `NativeTtsController.kt`：使用递增 `attemptId` + `AtomicReference` 消除构造函数同步回调竞态，支持默认引擎失败或不支持中文时按 `PackageManager` 探测结果自动回退尝试设备内其他语音引擎，并增加 3 秒冷却期失败自动重试与更准确的中文故障提示；
+  - 新增 `NativeTtsControllerTest.kt` 覆盖清单声明防回归、回退队列去重与冷却重试逻辑。
+- **原因 / 复盘**：
+  - 项目面向 `targetSdk 35` 构建，Android 11+ 默认屏蔽未在 `<queries>` 声明的外部 TTS 服务包名，导致部分未给自带引擎开白名单的安卓机型报「系统语音引擎初始化失败」；同时原实现存在同步回调时 `tts == null` 竞态及失败一次后永久锁死不再重试的缺陷。
+
 ### 2026-12-28 — `[新增]` 推出安卓专属 6 词库全能全局搜索弹层并清晰区分首页筛选框
 
 - **改动内容**：

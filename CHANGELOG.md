@@ -22,6 +22,7 @@
 - **离线图包移除补齐二次确认并明确安卓整包原子替换语义**：为离线图包管理弹窗及安卓设置页的「移除离线包」操作新增二次确认弹窗并说明断网影响；安卓端图包导入严格采用整包原子替换并将零有效条目判败，Web 与 macOS 端保持原有增量覆盖语义不变。
 
 ### 修复 Bug（Fixed）
+- **修复部分安卓 11+ 设备语音朗读初始化失败**：在 `AndroidManifest.xml` 补齐 `TTS_SERVICE` 包可见性声明，重构 `NativeTtsController.kt` 消除同步回调竞态，并新增多语音引擎自动回退与冷却自动重试机制。
 - **修复恢复备份后头目攻略与猜谜页旧内存态反向覆盖存档**：为 `BossGuidePanel` 与 `QuizPage` 补齐 `window` `storage` 事件同步监听，确保导入备份后继续交互不再以旧内存态写回覆盖新存档。
 - **修复详情画廊超大动图内存占用与切宠/退页音频残留**：`GalleryTab` 改为仅挂载当前页及相邻 1 页并卸载屏外动图以防低内存设备 OOM；`PokemonDetailPage` 切换对象或退出页面时立即停止叫声与朗读，同步修复 `speech.ts` 状态超时与吞错隐患及 `mediaCache.ts` 叫声上游回源与超时兜底。
 - **修复液态玻璃 `webglcontextlost` 无法恢复及 320px 窄屏活体盒位挤压**：在 `src/components/liquid-glass/engine.ts` 中于 `webglcontextlost` 阻止默认销毁并在 `webglcontextrestored` 原地重建 GL 管线恢复全部视图（同步重置 `glass-layer.tsx` 就绪态）；修复 `CollectionHubPage` 活体盒位在 320px 窄屏下的横向挤压与宽表溢出。
