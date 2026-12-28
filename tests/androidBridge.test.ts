@@ -47,9 +47,11 @@ import {
 import {
   getAudioActivitySnapshot,
   getSpeechStatusSnapshot,
+  playPokemonCry,
   refreshSpeechStatus,
   speakDexText,
   stopAllAudio,
+  stopPokemonCry,
   subscribeSpeechStatus,
 } from '../src/lib/speech.ts'
 
@@ -724,6 +726,102 @@ describe('speech.ts 浏览器错误/超时兜底与安卓原生 TTS/AudioFocus �
       }
     } finally {
       stopAllAudio()
+      restoreEnv(snap)
+    }
+  })
+
+  it('安卓端播叫声不申请原生音频焦点，loss/transient 不误杀，background 立即停播', async () => {
+    const snap = captureEnv()
+    const g = globalThis as Record<string, unknown>
+    const hadAudio = 'Audio' in g
+    const audioVal = g.Audio
+    let requestFocusCalls = 0
+    let abandonFocusCalls = 0
+    let pauseCalls = 0
+    let lastAudio: FakeAudio | null = null
+
+    class FakeAudio {
+      src = ''
+      preload = ''
+      volume = 1
+      currentTime = 0
+      private listeners = new Map<string, Set<() => void>>()
+      constructor() {
+        lastAudio = this
+      }
+      addEventListener(name: string, fn: () => void) {
+        let set = this.listeners.get(name)
+        if (!set) {
+          set = new Set()
+          this.listeners.set(name, set)
+        }
+        set.add(fn)
+      }
+      removeEventListener(name: string, fn: () => void) {
+        this.listeners.get(name)?.delete(fn)
+      }
+      play() {
+        return Promise.resolve()
+      }
+      pause() {
+        pauseCalls += 1
+      }
+      emitEnded() {
+        for (const fn of Array.from(this.listeners.get('ended') ?? [])) fn()
+      }
+    }
+
+    try {
+      g.Audio = FakeAudio
+      g.window = {}
+      const { capacitor, emit } = createAndroidMock({
+        requestAudioFocus: async () => {
+          requestFocusCalls += 1
+          return { granted: true }
+        },
+        abandonAudioFocus: async () => {
+          abandonFocusCalls += 1
+          return { abandoned: true }
+        },
+        getTtsStatus: async () => ({
+          ready: true,
+          supported: true,
+          zhAvailable: true,
+          speaking: false,
+          engineName: 'mock-tts',
+          reason: null,
+        }),
+        stopSpeaking: async () => ({ stopped: true }),
+      })
+      g.Capacitor = capacitor
+
+      const playPromise = playPokemonCry(25, 'pikachu')
+      await new Promise((r) => setTimeout(r, 15))
+
+      assert.equal(requestFocusCalls, 0)
+      assert.ok(abandonFocusCalls >= 1)
+      assert.equal(getAudioActivitySnapshot().playingCryId, 25)
+      assert.equal(pauseCalls, 0)
+
+      emit('audioFocusLost', { reason: 'loss' })
+      assert.equal(pauseCalls, 0)
+      assert.equal(getAudioActivitySnapshot().playingCryId, 25)
+
+      emit('audioFocusLost', { reason: 'transient' })
+      assert.equal(pauseCalls, 0)
+      assert.equal(getAudioActivitySnapshot().playingCryId, 25)
+
+      emit('audioFocusLost', { reason: 'background' })
+      await playPromise
+      assert.ok(pauseCalls >= 1)
+      assert.equal(getAudioActivitySnapshot().playingCryId, null)
+
+      stopPokemonCry()
+      assert.ok(lastAudio !== null)
+    } finally {
+      stopAllAudio()
+      if (hadAudio) g.Audio = audioVal
+      else delete g.Audio
       restoreEnv(snap)
     }
   })

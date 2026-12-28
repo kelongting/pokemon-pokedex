@@ -116,9 +116,10 @@ npm run android:release
   - APK：`pokedex-android-1.0.0-debug.apk`
   - 校验文件：`SHA256SUMS.txt`
 - **当前已审计基线**：
-  - 体积：`21.01 MiB`（`22,027,921 B`）
-  - SHA-256：`f520a2b86e77201ae9731c48abc9211cb7c65f481332248d408ce44263399aaf`
-  - `aapt2` 与内部审计：`package=com.pokedex.liquidglass.debug`、`application-label='宝可梦图鉴 Debug'`、`versionCode=1`、`versionName=1.0.0`、`minSdk=26`、`targetSdk=35`、`allowBackup=false`、`configChanges=0x40000ff4`、`MediaPackImportService`（`exported=false`、`dataSync`）、`.DS_Store = 0`、`.zip = 0`、`assets/public/data/*.json` 共 **1,045 个全部 DEFLATE 压缩**（`78,222,915 B → 13,501,856 B`，压缩率 `17.3%`）。
+  - 体积：`21.01 MiB`（`22,027,654 B`）
+  - SHA-256：`42a51d7e20307cd2cc94a6e68bcefa4ec612ebae5d1dd7cdd14600b33f5a51d4`
+  - 已完成真机首轮反馈热修复：移除 WebView `<audio>` 叫声播放前的原生音频焦点争抢（解决 0.1 秒断音）并将默认 Capacitor 图标/启动画面全套替换为项目红白精灵球图标；
+  - `aapt2` 与内部审计：`package=com.pokedex.liquidglass.debug`、`application-label='宝可梦图鉴 Debug'`、`versionCode=1`、`versionName=1.0.0`、`minSdk=26`、`targetSdk=35`、`allowBackup=false`、`configChanges=0x40000ff4`、`MediaPackImportService`（`exported=false`、`dataSync`）、`.DS_Store = 0`、`.zip = 0`、`assets/public/data/*.json` 共 **1,045 个全部 DEFLATE 压缩**（压缩率 `17.3%`）。
 
 ### 2. 1.903 GB 真实全量离线包只读压测实测记录（JVM 端到端）
 - **测试用例与命令**：`MediaPackEngineTest.fullPack1903MbEndToEndBenchmark`（受环境变量 `RUN_FULL_PACK_BENCH=1` 门控，默认日常 `testDebugUnitTest` 自动 `Assume.assumeTrue` 跳过；临时目录在 `finally` 中彻底删除，零残留）

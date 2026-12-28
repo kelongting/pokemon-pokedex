@@ -31,7 +31,7 @@ import { dispatchHardwareBack } from '@/lib/backHandler'
 import { syncAndroidMediaPackVersion } from '@/lib/mediaCache'
 import { isAndroidApp } from '@/lib/platform'
 import type { SkinId } from '@/lib/skins'
-import { stopAllAudio } from '@/lib/speech'
+import { stopAllAudio, stopSpeaking } from '@/lib/speech'
 import { HomePage } from '@/pages/HomePage'
 import { ComparePage } from '@/pages/ComparePage'
 
@@ -155,8 +155,12 @@ function AndroidAppRuntime() {
       syncAndroidMediaPackVersion(evt.packVersion)
     })
 
-    const unsubAudioFocus = subscribeAndroidAudioFocusLost(() => {
-      stopAllAudio()
+    const unsubAudioFocus = subscribeAndroidAudioFocusLost((evt) => {
+      if (evt?.reason === 'background') {
+        stopAllAudio()
+      } else {
+        stopSpeaking()
+      }
     })
 
     return () => {

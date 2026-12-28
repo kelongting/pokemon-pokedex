@@ -1,7 +1,6 @@
 import {
   abandonAndroidAudioFocus,
   getAndroidTtsStatus,
-  requestAndroidAudioFocus,
   speakAndroidText,
   stopAndroidSpeaking,
   subscribeAndroidAudioFocusLost,
@@ -94,7 +93,6 @@ let androidSpeechStatus: SpeechStatusSnapshot = Object.freeze({
 let activeAudio: HTMLAudioElement | null = null
 let cancelActivePlayback: (() => void) | null = null
 let cryToken = 0
-let androidCryFocusHeld = false
 
 let speechToken = 0
 let cancelActiveSpeech: (() => void) | null = null
@@ -186,8 +184,13 @@ function ensureAndroidSpeechBridge(): void {
     }
   })
 
-  unsubAndroidFocus = subscribeAndroidAudioFocusLost(() => {
-    stopAllAudio()
+  unsubAndroidFocus = subscribeAndroidAudioFocusLost((evt) => {
+    if (evt?.reason === 'background') {
+      stopAllAudio()
+    } else {
+      // loss / transient 仅停原生 TTS，严禁误杀由 Chromium WebView 自行管理焦点的 <audio> 叫声
+      stopSpeaking()
+    }
   })
 
   void refreshSpeechStatus()
@@ -208,14 +211,6 @@ export async function refreshSpeechStatus(): Promise<SpeechStatusSnapshot> {
     updateState({ speaking: false })
   }
   return androidSpeechStatus
-}
-
-function releaseAndroidCryFocusIfHeld(): void {
-  if (!androidCryFocusHeld) return
-  androidCryFocusHeld = false
-  if (isAndroidApp()) {
-    void abandonAndroidAudioFocus()
-  }
 }
 
 export function getAudioActivitySnapshot(): AudioActivityState {
@@ -259,7 +254,6 @@ export function stopPokemonCry(): void {
     activeAudio.currentTime = 0
     activeAudio = null
   }
-  releaseAndroidCryFocusIfHeld()
   if (
     state.playingCryId !== null ||
     state.playingCryVariant !== null ||
@@ -396,8 +390,12 @@ export async function playPokemonCry(
 
   ensureAndroidSpeechBridge()
   stopPokemonCry()
-  if (isAndroidApp() && state.speaking) {
-    stopSpeaking()
+  if (isAndroidApp()) {
+    if (state.speaking) {
+      stopSpeaking()
+    } else {
+      void abandonAndroidAudioFocus()
+    }
   }
 
   const token = cryToken
@@ -410,83 +408,68 @@ export async function playPokemonCry(
     playingCryVariant: null,
   })
 
-  if (isAndroidApp()) {
-    const granted = await requestAndroidAudioFocus()
-    if (token !== cryToken) {
-      if (granted) void abandonAndroidAudioFocus()
+  const canTryLegacy = variant !== 'legacy' || id <= LEGACY_CRY_MAX_ID
+  const trigger: CryTrigger = options?.trigger ?? 'manual'
+  const primaryVolume = resolveCryVolume(variant, trigger, options?.volume)
+  if (canTryLegacy) {
+    const proxyUrl = buildMediaUrl('audio', id, mediaVariant, slug, packVersion)
+    try {
+      await tryPlaySrc(proxyUrl, id, variant, token, primaryVolume, options?.onStart)
+      return
+    } catch (err) {
+      if (token !== cryToken) return
+      if (isAutoplayBlockedError(err)) {
+        updateState({ loadingCryId: null, playingCryId: null, playingCryVariant: null })
+        throw err
+      }
+      // 尝试浏览器缓存与 CORS 兜底（安卓端返回 null，不创建 Blob URL）
+      updateState({ loadingCryId: id, playingCryId: null, playingCryVariant: null })
+    }
+
+    const blobUrl = await resolveMediaFallbackBlobUrl('audio', id, mediaVariant, slug)
+    if (token !== cryToken) return
+    if (blobUrl) {
+      await tryPlaySrc(blobUrl, id, variant, token, primaryVolume, options?.onStart)
       return
     }
-    androidCryFocusHeld = granted
   }
 
-  try {
-    const canTryLegacy = variant !== 'legacy' || id <= LEGACY_CRY_MAX_ID
-    const trigger: CryTrigger = options?.trigger ?? 'manual'
-    const primaryVolume = resolveCryVolume(variant, trigger, options?.volume)
-    if (canTryLegacy) {
-      const proxyUrl = buildMediaUrl('audio', id, mediaVariant, slug, packVersion)
-      try {
-        await tryPlaySrc(proxyUrl, id, variant, token, primaryVolume, options?.onStart)
-        return
-      } catch (err) {
-        if (token !== cryToken) return
-        if (isAutoplayBlockedError(err)) {
-          updateState({ loadingCryId: null, playingCryId: null, playingCryVariant: null })
-          throw err
-        }
-        // 尝试浏览器缓存与 CORS 兜底（安卓端返回 null，不创建 Blob URL）
-        updateState({ loadingCryId: id, playingCryId: null, playingCryVariant: null })
-      }
-
-      const blobUrl = await resolveMediaFallbackBlobUrl('audio', id, mediaVariant, slug)
+  // 非严格模式下，怀旧叫声缺失才允许回退到最新叫声；严格模式下绝不静默回退
+  if (variant === 'legacy' && !strictLegacy) {
+    const fallbackVolume = resolveCryVolume('latest', trigger, options?.volume)
+    const latestProxyUrl = buildMediaUrl('audio', id, 'cry-latest', slug, packVersion)
+    try {
+      await tryPlaySrc(latestProxyUrl, id, 'latest', token, fallbackVolume, options?.onStart)
+      return
+    } catch (err) {
       if (token !== cryToken) return
-      if (blobUrl) {
-        await tryPlaySrc(blobUrl, id, variant, token, primaryVolume, options?.onStart)
-        return
+      if (isAutoplayBlockedError(err)) {
+        updateState({ loadingCryId: null, playingCryId: null, playingCryVariant: null })
+        throw err
       }
+      updateState({ loadingCryId: id, playingCryId: null, playingCryVariant: null })
     }
 
-    // 非严格模式下，怀旧叫声缺失才允许回退到最新叫声；严格模式下绝不静默回退
-    if (variant === 'legacy' && !strictLegacy) {
-      const fallbackVolume = resolveCryVolume('latest', trigger, options?.volume)
-      const latestProxyUrl = buildMediaUrl('audio', id, 'cry-latest', slug, packVersion)
-      try {
-        await tryPlaySrc(latestProxyUrl, id, 'latest', token, fallbackVolume, options?.onStart)
-        return
-      } catch (err) {
-        if (token !== cryToken) return
-        if (isAutoplayBlockedError(err)) {
-          updateState({ loadingCryId: null, playingCryId: null, playingCryVariant: null })
-          throw err
-        }
-        updateState({ loadingCryId: id, playingCryId: null, playingCryVariant: null })
-      }
-
-      const latestBlob = await resolveMediaFallbackBlobUrl('audio', id, 'cry-latest', slug)
-      if (token !== cryToken) return
-      if (latestBlob) {
-        await tryPlaySrc(latestBlob, id, 'latest', token, fallbackVolume, options?.onStart)
-        return
-      }
-    }
-
-    if (token === cryToken) {
-      updateState({
-        loadingCryId: null,
-        playingCryId: null,
-        playingCryVariant: null,
-      })
-    }
-
-    if (variant === 'legacy' && strictLegacy) {
-      throw new Error('暂未获取到该宝可梦的经典怀旧叫声')
-    }
-    throw new Error('暂未获取到该宝可梦的叫声音频')
-  } finally {
-    if (token === cryToken) {
-      releaseAndroidCryFocusIfHeld()
+    const latestBlob = await resolveMediaFallbackBlobUrl('audio', id, 'cry-latest', slug)
+    if (token !== cryToken) return
+    if (latestBlob) {
+      await tryPlaySrc(latestBlob, id, 'latest', token, fallbackVolume, options?.onStart)
+      return
     }
   }
+
+  if (token === cryToken) {
+    updateState({
+      loadingCryId: null,
+      playingCryId: null,
+      playingCryVariant: null,
+    })
+  }
+
+  if (variant === 'legacy' && strictLegacy) {
+    throw new Error('暂未获取到该宝可梦的经典怀旧叫声')
+  }
+  throw new Error('暂未获取到该宝可梦的叫声音频')
 }
 
 function isBrowserSpeechSupported(): boolean {

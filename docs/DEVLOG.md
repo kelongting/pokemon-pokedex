@@ -10,6 +10,14 @@
 
 ## 2026 Q4
 
+### 2026-12-28 — `[修复]` 修复安卓真机叫声音频焦点自抢断音，并将默认应用图标与启动画面替换为精灵球
+
+- **改动内容**：
+  - **修复叫声播放不足 0.1 秒中断缺陷（`[修复]`）**：在 `src/lib/speech.ts` 中移除 `playPokemonCry()` 播放前主动调用 `requestAndroidAudioFocus()` 的争抢逻辑（改为仅停止残留朗读或释放残留原生焦点，将焦点完整交给 Chromium WebView 自行管理），并将 `speech.ts` 与 `src/App.tsx` 的 `audioFocusLost` 监听收紧为仅在 `reason === 'background'` 时 `stopAllAudio()`、`loss / transient` 仅停原生 TTS 不误杀 `<audio>` 叫声；在 `tests/androidBridge.test.ts` 新增防回归单测（验证零 `requestAudioFocus` 调用、`loss/transient` 不暂停叫声、`background` 立即停播）。
+  - **替换安卓默认应用图标与启动画面（`[修改]` / `[修复]`）**：基于项目 `build/icon.png` 精确裁出中心立体红白精灵球本体，重绘全套 5 密度 Adaptive Icon 前景（64% 安全区）、传统方形/圆形图标（82%）及 11 张竖/横屏启动画面（`#F8FAFC` 柔和白底 + 居中 30% 精灵球），移除未被引用的 Capacitor 默认矢量图标资源；重编归档 Debug APK（`21.01 MiB` / `22,027,654 B`），验证全部 57 组 193 项前端单测、14 项原生单测及类型检查全绿。
+- **原因 / 复盘**：
+  - 真机实测点击叫声时刚响起不到 0.1 秒即被截断，根因是同进程内原生 `AudioFocusController` 先申请了音频焦点，随后 WebView 播 `<audio>` 时 Chromium 再次向 `AudioManager` 申请焦点，导致 `AudioFocusController` 立刻收到 `AUDIOFOCUS_LOSS` 并广播 `audioFocusLost` 把刚刚启动的 `<audio>` 强行停播。
+
 ### 2026-12-28 — `[新增]` 安卓端 Capacitor 7 架构落地、原生媒体拦截与单容器离线图包引擎，及 `[修复]` 全端存档同步、画廊懒挂载与 WebGL 恢复
 
 - **改动内容**：
