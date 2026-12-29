@@ -13,6 +13,7 @@ import {
   loadMoveLearnsets,
   loadMovesMap,
 } from '@/lib/dataLoader'
+import { centerHorizontalTabInContainer } from '@/lib/androidScroll'
 import { isAndroidApp } from '@/lib/platform'
 import { normalizeTypeZh } from '@/lib/typeColors'
 import type { BattleRosterEntry, BossBattlesDataset } from '@/types/battle'
@@ -53,6 +54,7 @@ function parseTypesFromParams(params: URLSearchParams): PokemonTypeZh[] {
 export function BattleWorkshopPage() {
   const isAndroid = isAndroidApp()
   const [searchParams, setSearchParams] = useSearchParams()
+  const androidTabListRef = useRef<HTMLElement | null>(null)
   const androidTabRefs = useRef<Partial<Record<BattleWorkshopTab, HTMLButtonElement | null>>>({})
 
   const [tab, setTab] = useState<BattleWorkshopTab>(() => parseTab(searchParams.get('tab')))
@@ -327,12 +329,10 @@ export function BattleWorkshopPage() {
     return qs ? `/battle?${qs}` : '/battle'
   }, [searchParams])
 
-  // 安卓端切换子 Tab 时自动将选中胶囊平滑居中
+  // 安卓端切换子 Tab 时仅操作横向标签条自身水平居中，避免 scrollIntoView 拉动整页纵向位置
   useEffect(() => {
     if (!isAndroid) return
-    const el = androidTabRefs.current[tab]
-    if (!el || typeof el.scrollIntoView !== 'function') return
-    el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    centerHorizontalTabInContainer(androidTabListRef.current, androidTabRefs.current[tab])
   }, [isAndroid, tab])
 
   return (
@@ -340,6 +340,7 @@ export function BattleWorkshopPage() {
       {/* 顶部标题与四板块切换栏（P03 门控：安卓端隐藏重复大头介绍卡，改为单行横向平滑滚动胶囊条） */}
       {isAndroid ? (
         <nav
+          ref={androidTabListRef}
           aria-label="对战工坊视图切换"
           className="android-no-scrollbar -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 py-0.5"
         >

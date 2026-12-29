@@ -10,6 +10,15 @@
 
 ## 2026 Q4
 
+### 2026-12-29 — `[修复]` 修复安卓端进入宝可梦详情页停在页面中部的问题并改用纯横向标签居中滚动
+
+- **改动内容**：
+  - **新建 `src/lib/androidScroll.ts`（`[新增]`）**：封装安卓专属纯横向容器居中滚动 `centerHorizontalTabInContainer()` 与页面垂直滚动归零 `resetAndroidPageScrollTop()`（均以 `isAndroidApp()` 门控，Web 与桌面端零副作用）。
+  - **详情页与对战工坊安卓分支改造（`[修复]`）**：在 `src/pages/PokemonDetailPage.tsx` 与 `src/pages/BattleWorkshopPage.tsx` 中移除安卓横向标签栏原有的 `Element.scrollIntoView()` 调用，改用仅操作标签条容器 `scrollLeft` 的纯横向居中滚动；并在详情页 `useEffect`（仅依赖 `dexId`）中于进入页面或切换宝可梦时默认将垂直滚动位置归零，避免切宠或进页停在中部，同时不干扰返回首页恢复滚动位置及同宠切标签/切形态的阅读位置。
+  - **防回归单测（`[新增]`）**：在 `tests/androidBridge.test.ts` 补充几何计算、平台隔离、纯横向约束与源码防回归断言。
+- **原因 / 复盘**：
+  - 安卓端横向标签栏原先调用 `Element.scrollIntoView({ inline: 'center', block: 'nearest' })`，在标签栏位于首屏下方或内容高度变化时会连带拉动整页纵向滚动；同时跨路由进入详情页或切换宝可梦未重置页面垂直滚动位置，导致默认停在页面中部。
+
 ### 2026-12-28 — `[修复]` 补齐安卓 11+ 语音服务可见性声明并支持多 TTS 引擎自动回退与重试
 
 - **改动内容**：

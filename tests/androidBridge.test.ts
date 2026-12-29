@@ -1,5 +1,13 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import path from 'node:path'
+
+import {
+  centerHorizontalTabInContainer,
+  computeCenteredScrollLeft,
+  resetAndroidPageScrollTop,
+} from '../src/lib/androidScroll.ts'
 
 import {
   getPlatformKind,
@@ -824,5 +832,192 @@ describe('speech.ts 浏览器错误/超时兜底与安卓原生 TTS/AudioFocus �
       else delete g.Audio
       restoreEnv(snap)
     }
+  })
+})
+
+describe('安卓横向标签居中与详情页置顶滚动隔离', () => {
+  it('computeCenteredScrollLeft 正确处理靠左、中间偏移、靠右及未溢出边界', () => {
+    // 1. 靠左项钳制到 0
+    assert.equal(
+      computeCenteredScrollLeft(
+        {
+          scrollLeft: 0,
+          clientWidth: 320,
+          scrollWidth: 640,
+          getBoundingClientRect: () => ({ left: 16, width: 320 }),
+        },
+        {
+          getBoundingClientRect: () => ({ left: 24, width: 64 }),
+        },
+      ),
+      0,
+    )
+
+    // 2. 中间项在存在容器水平偏移和既有 scrollLeft 时准确居中
+    // delta = (256 - 16) - (320 - 80) / 2 = 240 - 120 = 120; rawTarget = 40 + 120 = 160
+    assert.equal(
+      computeCenteredScrollLeft(
+        {
+          scrollLeft: 40,
+          clientWidth: 320,
+          scrollWidth: 640,
+          getBoundingClientRect: () => ({ left: 16, width: 320 }),
+        },
+        {
+          getBoundingClientRect: () => ({ left: 256, width: 80 }),
+        },
+      ),
+      160,
+    )
+
+    // 3. 靠右项钳制到 scrollWidth - clientWidth (320)
+    assert.equal(
+      computeCenteredScrollLeft(
+        {
+          scrollLeft: 200,
+          clientWidth: 320,
+          scrollWidth: 640,
+          getBoundingClientRect: () => ({ left: 16, width: 320 }),
+        },
+        {
+          getBoundingClientRect: () => ({ left: 400, width: 90 }),
+        },
+      ),
+      320,
+    )
+
+    // 4. 未溢出时返回 0
+    assert.equal(
+      computeCenteredScrollLeft(
+        {
+          scrollLeft: 12,
+          clientWidth: 400,
+          scrollWidth: 360,
+          getBoundingClientRect: () => ({ left: 0, width: 400 }),
+        },
+        {
+          getBoundingClientRect: () => ({ left: 220, width: 80 }),
+        },
+      ),
+      0,
+    )
+  })
+
+  it('centerHorizontalTabInContainer 在非安卓端零副作用，在安卓端仅做纯横向滚动', () => {
+    const snap = captureEnv()
+    const g = globalThis as Record<string, unknown>
+
+    try {
+      let windowScrollCalls = 0
+      let containerScrollCalls: ScrollToOptions[] = []
+      const container = {
+        scrollLeft: 40,
+        clientWidth: 320,
+        scrollWidth: 640,
+        getBoundingClientRect: () => ({ left: 16, width: 320 }),
+        scrollTo: (opts: ScrollToOptions) => {
+          containerScrollCalls.push(opts)
+        },
+      }
+      const item = {
+        getBoundingClientRect: () => ({ left: 256, width: 80 }),
+      }
+
+      // 非安卓端（Web/桌面）
+      g.window = {
+        scrollTo: () => {
+          windowScrollCalls += 1
+        },
+      }
+      delete g.Capacitor
+      assert.equal(centerHorizontalTabInContainer(container, item), false)
+      assert.equal(containerScrollCalls.length, 0)
+      assert.equal(windowScrollCalls, 0)
+      assert.equal(container.scrollLeft, 40)
+
+      // 安卓端：只调用容器 scrollTo({ left, behavior })，不含 top，也不触发 window.scrollTo
+      const { capacitor } = createAndroidMock()
+      g.Capacitor = capacitor
+      assert.equal(centerHorizontalTabInContainer(container, item), true)
+      assert.equal(containerScrollCalls.length, 1)
+      assert.equal(containerScrollCalls[0]?.left, 160)
+      assert.equal(containerScrollCalls[0]?.behavior, 'smooth')
+      assert.equal('top' in containerScrollCalls[0], false)
+      assert.equal(windowScrollCalls, 0)
+
+      // 目标位置与当前 scrollLeft 差值 < 1 时跳过滚动
+      containerScrollCalls = []
+      container.scrollLeft = 160
+      const centeredItem = {
+        getBoundingClientRect: () => ({ left: 136, width: 80 }),
+      }
+      assert.equal(centerHorizontalTabInContainer(container, centeredItem), false)
+      assert.equal(containerScrollCalls.length, 0)
+
+      // 容器缺少 scrollTo 时降级直接写入 scrollLeft
+      const fallbackContainer = {
+        scrollLeft: 40,
+        clientWidth: 320,
+        scrollWidth: 640,
+        getBoundingClientRect: () => ({ left: 16, width: 320 }),
+      }
+      assert.equal(centerHorizontalTabInContainer(fallbackContainer, item), true)
+      assert.equal(fallbackContainer.scrollLeft, 160)
+      assert.equal(windowScrollCalls, 0)
+    } finally {
+      restoreEnv(snap)
+    }
+  })
+
+  it('resetAndroidPageScrollTop 在非安卓端无副作用，在安卓端归零 window 与 document 垂直滚动', () => {
+    const snap = captureEnv()
+    const g = globalThis as Record<string, unknown>
+
+    try {
+      const windowScrollCalls: ScrollToOptions[] = []
+      const docElement = { scrollTop: 420 }
+      const docBody = { scrollTop: 180 }
+
+      g.window = {
+        scrollTo: (opts: ScrollToOptions) => {
+          windowScrollCalls.push(opts)
+        },
+      }
+      g.document = {
+        documentElement: docElement,
+        body: docBody,
+      }
+
+      // 非安卓端（Web/桌面）
+      delete g.Capacitor
+      assert.equal(resetAndroidPageScrollTop(), false)
+      assert.equal(windowScrollCalls.length, 0)
+      assert.equal(docElement.scrollTop, 420)
+      assert.equal(docBody.scrollTop, 180)
+
+      // 安卓端
+      const { capacitor } = createAndroidMock()
+      g.Capacitor = capacitor
+      assert.equal(resetAndroidPageScrollTop(), true)
+      assert.equal(windowScrollCalls.length, 1)
+      assert.deepEqual(windowScrollCalls[0], { top: 0, left: 0, behavior: 'auto' })
+      assert.equal(docElement.scrollTop, 0)
+      assert.equal(docBody.scrollTop, 0)
+    } finally {
+      restoreEnv(snap)
+    }
+  })
+
+  it('防回归：详情页与对战工坊均移除 scrollIntoView 并接入安卓专属滚动辅助函数', () => {
+    const rootDir = path.resolve(import.meta.dirname, '..')
+    const detailSrc = fs.readFileSync(path.join(rootDir, 'src/pages/PokemonDetailPage.tsx'), 'utf8')
+    const battleSrc = fs.readFileSync(path.join(rootDir, 'src/pages/BattleWorkshopPage.tsx'), 'utf8')
+
+    assert.equal(detailSrc.includes('.scrollIntoView('), false)
+    assert.equal(detailSrc.includes('centerHorizontalTabInContainer('), true)
+    assert.equal(detailSrc.includes('resetAndroidPageScrollTop('), true)
+
+    assert.equal(battleSrc.includes('.scrollIntoView('), false)
+    assert.equal(battleSrc.includes('centerHorizontalTabInContainer('), true)
   })
 })

@@ -1,6 +1,6 @@
 # 系统架构与数据流说明（ARCHITECTURE）
 
-本文档说明「宝可梦液态玻璃图鉴」的整体分层、Web / Electron 桌面端 / Android（Capacitor 7）三端运行机制、离线数据管道、媒体缓存与单容器离线图包加载链路，以及三端平台隔离边界（已同步至 `v1.3.0` 与安卓 `feat/android-capacitor` 架构落地）。
+本文档说明「宝可梦液态玻璃图鉴」的整体分层、Web / Electron 桌面端 / Android（Capacitor 7）三端运行机制、离线数据管道、媒体缓存与单容器离线图包加载链路，以及三端平台隔离边界（已同步至 `v1.4.0` 三端正式版）。
 
 ---
 
@@ -10,7 +10,7 @@
 flowchart TB
     subgraph UI["前端界面层（React 19 + TypeScript + Tailwind CSS 4）"]
         Frame["全局壳层 PokedexFrame（Web/macOS 3 块固定玻璃顶栏、14 项探索宫格、6 层 ⌘K / / 搜索；Android 紧凑手机顶栏 + 底部 4 Tab）"]
-        AndroidShell["安卓专属视图（isAndroidApp 门控：AndroidBottomNav / /tools 工具聚合页 / /settings 设置与离线包管理页）"]
+        AndroidShell["安卓专属视图（isAndroidApp 门控：AndroidBottomNav / AndroidGlobalSearchOverlay / AndroidFilterSheet / /tools 工具聚合页 / /settings 设置与离线包管理页）"]
         Dialogs["四方互斥全局弹窗（特性 / 招式 / 道具 / 5×5 性格薄荷矩阵）+ 外观皮肤工坊 + 备份恢复弹窗（统一接入 LIFO 返回栈）"]
         CorePages["核心浏览页（HomePage 状态持久化与奇遇收服 / PokemonDetailPage 分版本招式与画廊懒挂载 / ComparePage）"]
         WikiPages["全量百科页（ItemsPage 获取途径与双栏预览 / AbilitiesPage / EvolutionsPage）"]
@@ -23,7 +23,7 @@ flowchart TB
         DataLoader["按需懒加载与缓存（dataLoader / itemsLoader / itemAcquisitions / natures / breedingEngine / gameContext）"]
         Engines["核心业务引擎（moveTableModel / natureRecommender / scanEncounter / pokemonSearch / moveLookup / battleEngine / teamBuilderEngine / catchRateEngine / showdownCodec / itemListHelpers）"]
         Storage["本地持久化、外观与备份（skins / theme / storage 含异色形态 / teamStorage / quizStorage / gameContext / backupManager + storage 跨组件同步）"]
-        PlatformBridge["三端桥接与返回栈（platform / androidNative 20 方法 6 事件 / androidPrefs / backHandler LIFO）"]
+        PlatformBridge["三端桥接与返回栈（platform / androidNative 20 方法 6 事件 / androidPrefs / androidScroll / backHandler LIFO）"]
         MediaClient["三端媒体与语音（mediaCache / zipBrowserImporter / MediaImage / AssetImage / ItemIcon / TypeIcon / SkinPokeballBadge / speech）"]
     end
 
@@ -69,17 +69,17 @@ flowchart TB
 | `src/config/` | 声明式全站导航与命令直达注册表（`navigation.ts`，统一驱动探索宫格 14 项入口、皮肤工坊入口、含 `/tools` 与 `/settings` 的路由短名与搜索命令层） |
 | `src/data/` | 结构化静态元数据：社区俗称与旧译词典（`pokemonAliases.ts`）、39 款游玩版本真理源（`gameVersions.ts`）、冠军配队模板与对战道具映射 |
 | `src/styles/` | 多皮肤纯 CSS/SVG 光学微肌理层（`skins.css`），与 `src/lib/skins.ts`、`src/index.css`（含 `[data-android-app="true"]` 安全区与 `[data-glass-mode="lightweight"]` 轻量材质覆写）协同实现明暗极性与外观层解耦 |
-| `src/components/` | 全局壳层（`PokedexFrame`、`AndroidBottomNav`）、四方互斥弹窗（`AbilityDetailDialog`、`MoveDetailDialog`、`ItemDetailDialog`、`NatureMatrixDialog`）、皮肤工坊（`SkinGalleryDialog`）与备份弹窗（`BackupRestoreDialog`）、道具获取途径与双栏列表预览（`items/ItemAcquisitionPanel`、`items/ItemListPreview`、`GameVersionPillSelect`）、统一图标与动效组件（`MediaImage`、`battle/AssetImage`、`ItemIcon`、`TypeIcon`、`SkinPokeballBadge`、`PokeballCatchBadge`、`QuickPageScrubber`、`AudioControls`、`TypeBadge`）及液态玻璃组件库（含 `opening="grow"` 生长扩展、零尺寸画布收口、`webglcontextlost`/`webglcontextrestored` 原地重建及轻量模式回退） |
+| `src/components/` | 全局壳层（`PokedexFrame`、`AndroidBottomNav`、`AndroidGlobalSearchOverlay` 6 词库全局搜索弹层、`AndroidFilterSheet` 通用底部筛选抽屉全站 13 处接入）、四方互斥弹窗（`AbilityDetailDialog`、`MoveDetailDialog`、`ItemDetailDialog`、`NatureMatrixDialog`）、皮肤工坊（`SkinGalleryDialog`）与备份弹窗（`BackupRestoreDialog`）、道具获取途径与双栏列表预览（`items/ItemAcquisitionPanel`、`items/ItemListPreview`、`GameVersionPillSelect`）、统一图标与动效组件（`MediaImage`、`battle/AssetImage`、`ItemIcon`、`TypeIcon`、`SkinPokeballBadge`、`PokeballCatchBadge`、`QuickPageScrubber`、`AudioControls`、`TypeBadge`）及液态玻璃组件库（含 `opening="grow"` 生长扩展、零尺寸画布收口、`webglcontextlost`/`webglcontextrestored` 原地重建及轻量模式回退） |
 | `src/components/detail/` | 详情页模块：`HeroViewport`、`ProfileTab`、`BattleTab`（含三层推荐性格控件）、`MovesTab`（Gen 7–9 分版本隔离与去重对照）、`EvolutionTab`、`DistributionTab`（地区图鉴正序直达收集中心）、`LoreTab`、`GalleryTab`（按当前页 ±1 懒挂载卸载屏外动图） |
 | `src/components/battle/` | 对战工坊四板块组件：克制打手、Boss 攻坚抽屉（含 `storage` 备份同步监听）、打击面体检与 `team/` 冠军配队全链路（含 Showdown 分享导入导出与未保存草稿返回确认） |
 | `src/hooks/` | 业务 Hooks：图鉴数据加载（`usePokedexData`）、双轴明暗主题与皮肤（`useTheme`）、训练家收藏/收服/异色/形态进度（`useTrainerProgress`） |
-| `src/lib/` | 引擎与底层服务：三端平台判定与安卓原生桥接（`platform`、`androidNative`、`androidPrefs`、`backHandler`）、皮肤与主题（`skins`、`theme`）、招式分版本视图模型（`moveTableModel`）、三层推荐性格引擎（`natureRecommender`）、野外奇遇文案引擎（`scanEncounter`）、道具获取途径水合与筛选引擎（`itemAcquisitions`）、离线拼音与多形态检索（`pinyinMatch`、`pokemonSearch`、`battleRosterSearch`）、招式反查与 2–3 步跨蛋群遗传链（`moveLookup`）、对战与配队引擎（`battleEngine`、`teamBuilderEngine`、`showdownCodec`）、捕获率/培育/性格/列表预览引擎（`catchRateEngine`、`breedingEngine`、`natures`、`itemListHelpers`）、游玩版本上下文与全站备份（`gameContext`、`backupManager`）、媒体缓存/浏览器 ZIP 导入与语音控制（`mediaCache`、`zipBrowserImporter`、`speech`） |
+| `src/lib/` | 引擎与底层服务：三端平台判定与安卓原生桥接（`platform`、`androidNative`、`androidPrefs`、`androidScroll` 纯横向标签居中与进页/切宠归零、`backHandler`）、皮肤与主题（`skins`、`theme`）、招式分版本视图模型（`moveTableModel`）、三层推荐性格引擎（`natureRecommender`）、野外奇遇文案引擎（`scanEncounter`）、道具获取途径水合与筛选引擎（`itemAcquisitions`）、离线拼音与多形态检索（`pinyinMatch`、`pokemonSearch`、`battleRosterSearch`）、招式反查与 2–3 步跨蛋群遗传链（`moveLookup`）、对战与配队引擎（`battleEngine`、`teamBuilderEngine`、`showdownCodec`）、捕获率/培育/性格/列表预览引擎（`catchRateEngine`、`breedingEngine`、`natures`、`itemListHelpers`）、游玩版本上下文与全站备份（`gameContext`、`backupManager`）、媒体缓存/浏览器 ZIP 导入与语音控制（`mediaCache`、`zipBrowserImporter`、`speech`） |
 | `electron/` | Electron 桌面端入口（`main.mjs`，含外观与底色持久化防冷启动黑闪）、预加载桥接（`preload.mjs`）与内置固定端口本地 HTTP 媒体服务（`mediaServer.mjs`，挂载 `battle-media-manifest.json` 与 `item-media-manifest.json`）；严格受 P02 保护不因安卓改动 |
-| `android/` & `capacitor.config.ts` | Capacitor 7 安卓原生工程（永久锁死 `https://localhost` 与 `dist-android/`），包含 15 个 Kotlin 原生模块：`MainActivity`、`WebViewVersionGuard`、`PokedexNativePlugin`、`PokedexAppRuntime`、`PokedexMediaInterceptor`、`MediaRequestHandler`、`MediaSpec`、`AssetManifestRepository`、`MediaPackStore`、`MediaPackImporter`、`MediaPackImportManager`、`MediaPackImportService`、`OnlineMediaCache`、`AudioFocusController`、`NativeTtsController` 以及 5 组 JVM 单元测试 |
+| `android/` & `capacitor.config.ts` | Capacitor 7 安卓原生工程（永久锁死 `https://localhost` 与 `dist-android/`），包含 15 个 Kotlin 原生模块：`MainActivity`、`WebViewVersionGuard`、`PokedexNativePlugin`、`PokedexAppRuntime`、`PokedexMediaInterceptor`、`MediaRequestHandler`、`MediaSpec`、`AssetManifestRepository`、`MediaPackStore`、`MediaPackImporter`、`MediaPackImportManager`、`MediaPackImportService`、`OnlineMediaCache`、`AudioFocusController`、`NativeTtsController`（含 Android 11+ `<queries>` TTS 包可见性声明、多引擎自动回退与 3 秒冷却重试）以及 5 组 Kotlin 业务测试（含 `NativeTtsControllerTest.kt`）+ 1 项基线单测 |
 | `shared/` | Web/Node/Electron 共用的媒体索引规范（`mediaRegistry.mjs`，含 `trainer`/`badge`/`item` 三类资产）、ZIP 图包导入逻辑（`mediaPackImporter.mjs`）与受控白名单资产代理（`assetMedia.mjs`） |
 | `public/data/` | 全量离线文本资料与媒体清单：总索引 `pokedex-index.json`（严格 24 键规范地区图鉴）、1,025 份详情 `pokemon/`（含分版本 `game` 归属招式表）、特性/招式/习得倒排/蛋亲本、性格薄荷（`natures.json`）、道具（`items.json`，771 项）、获取途径（`item-acquisitions.json`，771 项 / 934.2 KB）、招式机（`tm-catalog.json`）、24 份官方地区图鉴（`regional-dexes.json`）、20 组双版本限定（`version-exclusives.json`）、进化与 EV 索引（`evolution-index.json`、`ev-yields.json`）、对战典藏库、小游戏题库及双资产清单（`battle-media-manifest.json`、`item-media-manifest.json` 767 项） |
 | `scripts/` | 离线数据提取、源数据修复与校验门禁（`extract_52poke.py`、`sync_regional_dex_fields.py`、`build_item_acquisitions.py`、`patch_exp_and_held_items.py`、`build_*.py`、`verify_data.py`、`verify_battle_data.py`）、图包构建/校验（`build-image-pack.mjs`、`verify_pack.mjs`）、macOS 图标生成及安卓独立同步/构建脚本（`android-build.mjs`） |
-| `tests/` | **57 套 / 192 项**前端与共享模块自动化单元测试（含新增 `androidBridge.test.ts` 10 项），另配 `android/app/src/test/` Kotlin JVM 单元测试覆盖单容器图包引擎、安全异常包、400 MiB LRU、媒体路由/HTTP 206 及 WebView 版本守卫 |
+| `tests/` | **58 套 / 197 项**前端与共享模块自动化单元测试（含 `androidBridge.test.ts` 安卓桥接与滚动隔离回归），另配 `android/app/src/test/` **5 组 Kotlin 业务测试（17 项，含 1 项 1.903 GB 全量包门控压测）+ 1 项基线单测**，覆盖单容器图包引擎、安全异常包、400 MiB LRU、媒体路由/HTTP 206、TTS 多引擎回退与包可见性及 WebView 版本守卫 |
 
 ---
 

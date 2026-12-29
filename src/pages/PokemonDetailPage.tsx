@@ -44,6 +44,7 @@ import {
   type ResumeDialogState,
 } from '@/lib/encyclopediaBridge'
 import { getProgressSnapshot } from '@/lib/storage'
+import { centerHorizontalTabInContainer, resetAndroidPageScrollTop } from '@/lib/androidScroll'
 import { isAndroidApp } from '@/lib/platform'
 import { stopAllAudio } from '@/lib/speech'
 import { setDetailAmbientColors } from '@/lib/theme'
@@ -220,16 +221,23 @@ export default function PokemonDetailPage() {
 
   const activeTab = resolveTabParam(searchParams.get('tab'))
   const formParam = searchParams.get('form')
+  const androidTabListRef = useRef<HTMLDivElement | null>(null)
   const androidTabRefs = useRef<Partial<Record<DetailTabKey, HTMLButtonElement | null>>>({})
 
-  // 安卓端切换 7 个横向详情标签时，平滑居中滚入可视区域
+  // 安卓端进入详情页或切换宝可梦时，默认将页面垂直滚动位置归零，确保每次都从最顶部开始看
   useEffect(() => {
     if (!isAndroidApp()) return
-    const btn = androidTabRefs.current[activeTab]
-    if (btn && typeof btn.scrollIntoView === 'function') {
-      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+    resetAndroidPageScrollTop()
+    if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') {
+      return
     }
-  }, [activeTab])
+    const rafId = window.requestAnimationFrame(() => {
+      resetAndroidPageScrollTop()
+    })
+    return () => {
+      window.cancelAnimationFrame(rafId)
+    }
+  }, [dexId])
 
   const forms = useMemo(() => resolveForms(detail), [detail])
   const activeForm = useMemo<PokemonFormProfile | null>(() => {
@@ -240,6 +248,17 @@ export default function PokemonDetailPage() {
     }
     return forms[0]
   }, [forms, formParam])
+
+  const hasDetailTabs = !loading && !error && Boolean(detail && activeForm)
+
+  // 安卓端载入或切换 7 个横向详情标签时，仅操作标签条自身的水平居中滚动，不拉动整页纵向位置
+  useEffect(() => {
+    if (!isAndroidApp() || !hasDetailTabs) return
+    centerHorizontalTabInContainer(
+      androidTabListRef.current,
+      androidTabRefs.current[activeTab],
+    )
+  }, [activeTab, hasDetailTabs, detail?.id])
 
   // 详情页主副属性氛围联动：进入/切换形态时注入柔和边角光场，离开页面自动清理
   useEffect(() => {
@@ -803,6 +822,7 @@ export default function PokemonDetailPage() {
             {isAndroid ? (
               /* 安卓专属：7 个详情标签改为单行横向平滑滚动胶囊条，绝不折两行 */
               <div
+                ref={androidTabListRef}
                 role="tablist"
                 aria-label="详情资料标签"
                 className="android-no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto py-0.5"

@@ -1,10 +1,10 @@
 # 宝可梦液态玻璃图鉴（Pokemon Pokedex Desktop）
 
-> **当前版本**：`v1.3.0`（正式版）  
+> **当前版本**：`v1.4.0`（正式版）  
 > **覆盖范围**：全国图鉴 第 1–9 世代，全量 **1,025** 只宝可梦 / **1,317** 个形态离线资料  
-> **运行形态**：Web 网页端 + Electron 桌面端（已配置 macOS DMG / ZIP 打包）
+> **运行形态**：Web 网页端 + Electron 桌面端（macOS DMG / ZIP）+ Android 移动端（Capacitor 7 + Kotlin 原生媒体与单容器离线图包）
 
-一套融合 **Apple 风格液态玻璃交互（WebGL2 折射与弹簧物理）** 与 **全量离线图鉴资料库** 的宝可梦图鉴应用。内置 6 款高定液态玻璃皮肤工坊与全站 18 属性内联矢量图标，支持全世代俗称/旧译/拼音与多形态秒搜、四大百科（招式/特性/道具获取途径与招式机/性格薄荷）互斥弹窗互通、分游戏版本隔离招式表、三层离线推荐性格引擎、野外奇遇精灵球收服动效、对战工坊与冠军配队（含 Showdown 互通）、全世代捕获率模拟、培育与努力值/个体值工作台、特殊进化反查、24 份官方地区图鉴与 30 格活体盒位追踪、「我是谁？」小游戏中心、全站存档备份恢复以及双端离线高清图包管理。
+一套融合 **Apple 风格液态玻璃交互（WebGL2 折射与弹簧物理）** 与 **全量离线图鉴资料库** 的三端宝可梦图鉴应用。内置 6 款高定液态玻璃皮肤工坊与全站 18 属性内联矢量图标，支持全世代俗称/旧译/拼音与多形态秒搜、四大百科（招式/特性/道具获取途径与招式机/性格薄荷）互斥弹窗互通、分游戏版本隔离招式表、三层离线推荐性格引擎、野外奇遇精灵球收服动效、对战工坊与冠军配队（含 Showdown 互通）、全世代捕获率模拟、培育与努力值/个体值工作台、特殊进化反查、24 份官方地区图鉴与 30 格活体盒位追踪、「我是谁？」小游戏中心、全站存档备份恢复，以及覆盖 Web 浏览器直导、桌面散文件与安卓 `PKIX` 单容器的三端离线高清图包管理。
 
 ---
 
@@ -31,8 +31,12 @@
   - 收集中心覆盖 24 份官方地区图鉴分卷追踪、20 组双版本限定对照与一键导出中文缺漏换宠清单、6×5 30 格常规/异色活体图鉴盒位。
   - 捕获率模拟器覆盖 Gen 1–9 官方捕获公式、暴击捕获与 23 种主流精灵球耗球测算；培育工作台集成刷 EV 地点、饮料/羽毛/护具/洗点果预算、个体值实数逆推与孵蛋规则速查；小游戏中心支持剪影、听声辨宠与文案冷知识猜谜。
 - **全站存档备份恢复与离线高清图包**
-  - 支持将收藏、遇见、收服、异色/形态、对比、全部 24 支自定义队伍、猜谜战绩、明暗主题/高定皮肤/属性氛围联动与当前游玩版本导出为 JSON 并支持智能合并/完整覆盖与异常回滚。
-  - 既有基础离线图包（`packs/pokemon-all-images-gen1-9.zip`，13,155 张图，约 1.81GB，含 1–9 世代立绘/像素/动图、277 形态官图、175 训练家立绘、122 官方徽章与 719 张道具图标）外置分发；本版新增的 48 项重要物品图标联网可由本地媒体服务自动受控回源缓存，执行 `npm run pack:images` 可增量补齐至 **13,203 张**。
+  - 支持将收藏、遇见、收服、异色/形态、对比、全部 24 支自定义队伍、头目战绩、猜谜战绩与偏好、明暗主题/高定皮肤/属性氛围联动及当前游玩版本导出为 JSON 并支持智能合并/完整覆盖与异常回滚（安卓端接入系统 SAF 原生落盘）。
+  - 现行全量离线图包（`packs/pokemon-all-images-gen1-9.zip`，**13,203 张有效图片 / 1.903 GB**，100% STORE 无压缩，含 12,139 张 1–9 世代立绘/像素/动图与形态官图、175 训练家立绘、122 官方徽章及 767 张道具图标）外置分发，支持 Web 浏览器直导、桌面端散文件与安卓端 `PKIX` 单容器三端复用。
+- **Android 移动端三端正式支持（Capacitor 7 + 单容器离线图包 + 手机端专属紧凑交互）**
+  - 独立 `android/` 工程与严格三端硬隔离（`@capacitor/*` 全部置于 `devDependencies`，专属布局严格经 `isAndroidApp()` / `:root[data-android-app='true']` 门控，Web 与桌面端零变动）；支持 Android 8.0+ / System WebView ≥ Chromium 111 原生冷启动拦截校验。
+  - 内置 15 个 Kotlin 原生模块：`/api/media/*` 三级原生拦截（支持 HTTP 206 Range 叫声播放与真实魔数识别）、SAF + 前台服务流式导入 `PKIX` 单容器离线图包（`fsync` 原子切包与实际字节硬熔断）、400 MiB 分桶 LRU 在线缓存、离线中文 TTS 多引擎自动回退与音频焦点管理。
+  - 提供底部 4 Tab 导航、`/tools` 与 `/settings` 页面、默认轻量光学材质（附「高清液态玻璃（实验性）」开关）、全局 LIFO 硬件返回栈、全站 14 页首屏紧凑化与 13 处 `AndroidFilterSheet` 底部筛选抽屉、安卓专属 6 词库全能全局搜索弹层（常驻 7 枚中文分类胶囊）及全套红白精灵球图标与启动画面。
 
 ---
 
@@ -40,7 +44,7 @@
 
 ### 环境要求
 
-- Node.js 20+（推荐 LTS）与 npm
+- Node.js 22 LTS（推荐；安卓同步与构建须使用 Node.js 22 LTS + JDK 21 + Android SDK，详见 [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md)）与 npm
 - Python 3.10+（仅在重新运行百科提取或数据校验脚本时需要）
 
 ### 安装依赖
@@ -62,7 +66,7 @@ npm run dev
 npm run electron:dev
 ```
 
-### 构建与桌面端打包
+### 构建、桌面端与安卓端命令
 
 ```bash
 # 类型检查
@@ -76,6 +80,11 @@ npm run electron:start
 
 # 打包 macOS 安装包（DMG + ZIP，输出到 release/）
 npm run dist:mac
+
+# 安卓端同步与构建（须在纯 ASCII 路径下使用 Node 22 LTS + JDK 21，详见 docs/ANDROID_BUILD.md）
+npm run android:sync
+npm run android:debug
+npm run android:release
 ```
 
 ---
@@ -101,13 +110,15 @@ npm run dist:mac
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | 项目协作规范、季度分级记录门槛与发版联动流程 |
 | [CHANGELOG.md](CHANGELOG.md) | 遵循 Keep a Changelog 规范的版本变更总记录 |
+| [docs/RELEASE_NOTES_v1.4.0.md](docs/RELEASE_NOTES_v1.4.0.md) | 正式版本 v1.4.0 发布说明与验收清单 |
 | [docs/RELEASE_NOTES_v1.3.0.md](docs/RELEASE_NOTES_v1.3.0.md) | 正式版本 v1.3.0 发布说明与验收清单 |
 | [docs/RELEASE_NOTES_v1.2.0.md](docs/RELEASE_NOTES_v1.2.0.md) | 正式版本 v1.2.0 发布说明与验收清单 |
 | [docs/RELEASE_NOTES_v1.1.0.md](docs/RELEASE_NOTES_v1.1.0.md) | 正式版本 v1.1.0 发布说明与验收清单 |
 | [docs/RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md) | 正式版本 v1.0.0 发布说明与验收清单 |
 | [docs/DEVLOG.md](docs/DEVLOG.md) | 研发历程与关键问题复盘日志 |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 系统架构、双端运行机制与数据流说明 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | v1.4+ 及中长期版本迭代规划 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 系统架构、三端运行机制与数据流说明 |
+| [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md) | 安卓端可复现构建、签名与真机 T01–T10 验收手册 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | v1.5+ 及中长期版本迭代规划 |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | 第三方开源组件许可声明 |
 
 ---

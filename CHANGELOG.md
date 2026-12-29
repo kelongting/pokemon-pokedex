@@ -11,18 +11,42 @@
 > 待发布更新池：日常达标改动先沉淀在此，正式发版时直接转为新版本号并同步生成对应版本的发布说明。
 
 ### 新增功能（Added）
-- **安卓端 Capacitor 7 应用架构与可复现构建工具链**：新增独立 `android/` 工程、`capacitor.config.ts`（永久锁死 `https://localhost` 与独立 `dist-android/` 输出）、`scripts/android-build.mjs` 及 `android:sync` / `android:debug` / `android:release` 构建脚本（`@capacitor/*` 全部置于 `devDependencies`，保持与 Web / macOS 桌面端严格隔离）；冷启动最早阶段由原生层校验 Android System WebView ≥ Chromium 111 并提供更新指引。
-- **安卓原生媒体拦截器、PKIX 单容器离线图包与 400 MiB LRU 缓存**：原生统一拦截 `/api/media/*`（支持 HTTP 206 Range 叫声播放、按真实魔数放行伪装 PNG `.gif` 与 MP3 `.ogg`、仅对 `*.52poke.com` 注入 `Referer` 与并发去重）；支持通过系统文件选择器（SAF）与前台服务（Foreground Service）流式导入现有 1.903 GB / 13,203 张全量离线图包为 `PKIX` 单容器（`pack.bin` + `pack.idx` + `fsync` 原子切包、实际字节硬熔断与取消保留旧包），配套 400 MiB 分桶 LRU 在线缓存与原生离线中文 TTS / `AudioFocus` 音频焦点管理。
-- **安卓手机端专属外壳、轻量光学材质、全局返回栈与 SAF 文件导出**：严格经 `isAndroidApp()` 门控新增底部 4 Tab 导航、聚合工具页（`/tools`）与设置管理页（`/settings`）；安卓默认启用轻量 CSS 光学材质并提供「高清液态玻璃（实验性）」开关；建立全局 LIFO 硬件返回栈覆盖全仓 3 套浮层机制与 5 类未保存草稿二次确认；全站备份 JSON 与换宠清单 TXT 接入安卓 SAF 原生落盘，外部百科链接改由 Custom Tabs / 系统浏览器打开。
+- （暂无）
 
 ### 优化功能（Changed / Improved）
+- （暂无）
+
+### 修改功能（Modified）
+- （暂无）
+
+### 修复 Bug（Fixed）
+- （暂无）
+
+---
+
+## [1.4.0] - 2026-12-29
+
+第四个大型里程碑版本（v1.4.0），正式完成 **Web 网页端 + macOS 桌面端 + Android 移动端** 三端体系成型：落地严格三端隔离的 Capacitor 7 架构与 Kotlin 原生媒体拦截 / `PKIX` 单容器离线图包引擎，完成全站 14 页安卓专属首屏紧凑化重构、`AndroidFilterSheet` 底部筛选抽屉与 6 词库全能全局搜索弹层，替换红白精灵球应用图标与启动画面，并集中修复安卓详情页滚动、Android 11+ 多引擎语音回退、叫声音频焦点自抢、招式排序窄屏溢出以及全端备份同步、画廊大动图内存与 `webglcontextrestored` 恢复等关键缺陷。
+
+### 新增功能（Added）
+- **安卓端 Capacitor 7 应用架构与可复现构建工具链**：新增独立 `android/` 工程、`capacitor.config.ts`（永久锁死 `https://localhost` 与独立 `dist-android/` 输出）、`scripts/android-build.mjs` 及 `android:sync` / `android:debug` / `android:release` 构建脚本（`@capacitor/*` 全部置于 `devDependencies`，保持与 Web / macOS 桌面端严格隔离）；冷启动最早阶段由原生层校验 Android System WebView ≥ Chromium 111 并提供更新指引；同步在 `AGENTS.md` 固化三端硬隔离协作铁律。
+- **安卓原生媒体拦截器、PKIX 单容器离线图包与 400 MiB LRU 缓存**：落地 15 个 Kotlin 原生核心模块（20 个插件方法 / 6 类原生事件），原生统一拦截 `/api/media/*`（支持 HTTP 206 Range 叫声播放、按真实魔数放行伪装 PNG `.gif` 与 MP3 `.ogg`、仅对 `*.52poke.com` 注入 `Referer` 与并发去重）；支持通过系统文件选择器（SAF）与前台服务（Foreground Service）流式导入现有 1.903 GB / 13,203 张全量离线图包为 `PKIX` 单容器（`pack.bin` + `pack.idx` + `fsync` 原子切包、实际字节硬熔断与取消保留旧包），配套 400 MiB 分桶 LRU 在线缓存与原生离线中文 TTS / `AudioFocus` 音频焦点管理。
+- **安卓手机端专属外壳、轻量光学材质、全局返回栈与 SAF 文件导出**：严格经 `isAndroidApp()` 门控新增底部 4 Tab 导航、聚合工具页（`/tools`）与设置管理页（`/settings`）；安卓默认启用轻量 CSS 光学材质并提供「高清液态玻璃（实验性）」开关；建立全局 LIFO 硬件返回栈覆盖全仓 3 套浮层机制与 5 类未保存草稿二次确认；全站备份 JSON 与换宠清单 TXT 接入安卓 SAF 原生落盘，外部百科链接改由 Custom Tabs / 系统浏览器打开。
+- **安卓专属 6 词库全能全局搜索弹层（`AndroidGlobalSearchOverlay`）并清晰区分首页筛选框**：安卓顶栏点击放大镜即刻弹出全屏安全区适配搜索面板、预热招式与道具/TM 词库并自动聚焦弹出软键盘；顶部常驻 **7 枚中文分类横滑胶囊**（全部 / 宝可梦 / 招式 / 特性 / 道具·TM / 属性 / 功能直达）与实时命中数角标，支持 6 大离线词库并行分组直出、单类聚焦与硬件返回键一键收起；同步修复安卓端 `open-media-cache` 误弹旧版桌面缓存窗的问题（改跳 `/settings`），并将首页吸顶列表过滤框占位文案明确为「在列表中筛选宝可梦（名称 / 形态 / 编号）」。
+
+### 优化功能（Changed / Improved）
+- **全站 14 页安卓专属首屏紧凑化重构与通用底部筛选抽屉（`AndroidFilterSheet`）**：新增接入 `useBackHandler` 全局返回栈的通用底部筛选抽屉 `AndroidFilterSheet`（Portal 渲染、`max-h-[84dvh]`、安全区与软键盘避让）；严格门控在 `isAndroidApp()` / `:root[data-android-app='true']` 下重构全国图鉴首页、收集中心、详情页、工具/设置页、招式/特性/道具/进化/对比 5 大百科页及对战/培育/捕获/猜谜 4 大工坊的首屏紧凑布局、吸顶摘要控制条与横滑胶囊，全站 13 处筛选入口统一收拢进底部抽屉且 Web / 桌面端零变动。
 - **应用级核心索引兜底、首页状态持久化与手机端触控体验适配**：将核心索引加载态与失败重试/备份引导提升至应用级（`src/App.tsx`）；完整持久化首页筛选条件、排序、页码与滚动位置确保进出详情不丢位；安卓紧凑屏默认双列卡片、主要交互热区 ≥ 48 dp、点按替代 hover 提示并适配 `EdgeToEdge` 安全区；补全存档恢复预览中的头目战绩、猜谜偏好、详情氛围及未覆盖项说明，并新增 `docs/ANDROID_BUILD.md` 构建与真机验收手册、同步更新 `docs/ARCHITECTURE.md`。
 
 ### 修改功能（Modified）
+- **替换安卓默认应用图标与启动画面为项目红白精灵球视觉**：基于 `build/icon.png` 精确裁出中心立体红白精灵球本体，重绘 5 密度 Adaptive Icon 前景图（占比 `0.51`）、传统方形/圆形图标（占比 `0.72`）及 11 张竖/横屏启动画面，移除未引用的默认模板矢量图标资源。
 - **离线图包移除补齐二次确认并明确安卓整包原子替换语义**：为离线图包管理弹窗及安卓设置页的「移除离线包」操作新增二次确认弹窗并说明断网影响；安卓端图包导入严格采用整包原子替换并将零有效条目判败，Web 与 macOS 端保持原有增量覆盖语义不变。
 
 ### 修复 Bug（Fixed）
-- **修复部分安卓 11+ 设备语音朗读初始化失败**：在 `AndroidManifest.xml` 补齐 `TTS_SERVICE` 包可见性声明，重构 `NativeTtsController.kt` 消除同步回调竞态，并新增多语音引擎自动回退与冷却自动重试机制。
+- **修复安卓端进入宝可梦详情页停在页面中部及标签自动滚动拉动整页问题**：新增安卓专属滚动辅助模块 `src/lib/androidScroll.ts`，将宝可梦详情页与对战工坊的安卓横向标签栏从 `scrollIntoView` 改为仅操作标签条容器自身的水平居中滚动，并在进入详情页或切换宝可梦时默认将垂直滚动位置归零（不影响 Web / 桌面端及返回首页滚动记忆）。
+- **修复部分安卓 11+ 设备语音朗读初始化失败**：在 `AndroidManifest.xml` 补齐 `TTS_SERVICE` 包可见性声明，重构 `NativeTtsController.kt` 消除同步回调竞态，并新增多语音引擎自动回退与 3 秒冷却自动重试机制。
+- **修复安卓真机叫声音频焦点自抢断音**：移除 `playPokemonCry()` 播放前主动申请原生音频焦点的争抢逻辑（交由 Chromium WebView 自行管理），并收紧 `audioFocusLost` 监听仅在 `reason === 'background'` 时停止全部音频、`loss / transient` 仅停原生 TTS 不误杀叫声。
+- **根治安卓详情页招式表排序溢出、瘦身详情页按键并补齐全站窄屏横向溢出安全网**：重构 `MovesTab` 安卓分支为单行横滑世代/版本胶囊 + 搜索 + 筛选抽屉 + 紧凑排序胶囊条，瘦身 `PokemonDetailPage` / `AudioControls` / `BattleTab` / `DistributionTab` 控件，为 `GalleryTab` 轮播条与 `QuizStatsDialog` 页签补齐横向滚动容器并在 `:root[data-android-app='true']` 增补 `.dex-android-main-pad` 横向裁切安全网。
 - **修复恢复备份后头目攻略与猜谜页旧内存态反向覆盖存档**：为 `BossGuidePanel` 与 `QuizPage` 补齐 `window` `storage` 事件同步监听，确保导入备份后继续交互不再以旧内存态写回覆盖新存档。
 - **修复详情画廊超大动图内存占用与切宠/退页音频残留**：`GalleryTab` 改为仅挂载当前页及相邻 1 页并卸载屏外动图以防低内存设备 OOM；`PokemonDetailPage` 切换对象或退出页面时立即停止叫声与朗读，同步修复 `speech.ts` 状态超时与吞错隐患及 `mediaCache.ts` 叫声上游回源与超时兜底。
 - **修复液态玻璃 `webglcontextlost` 无法恢复及 320px 窄屏活体盒位挤压**：在 `src/components/liquid-glass/engine.ts` 中于 `webglcontextlost` 阻止默认销毁并在 `webglcontextrestored` 原地重建 GL 管线恢复全部视图（同步重置 `glass-layer.tsx` 就绪态）；修复 `CollectionHubPage` 活体盒位在 320px 窄屏下的横向挤压与宽表溢出。

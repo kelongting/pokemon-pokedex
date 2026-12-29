@@ -97,8 +97,14 @@ class MediaRoutingAndHandlerTest {
         val store = MediaPackStore(tempFolder.newFolder("tier-pack"), delayedCleanupMs = 0L)
         val cache = OnlineMediaCache(tempFolder.newFolder("tier-cache"), maxBytes = 10_000_000L, flushDelayMs = 0L)
 
-        // 加载真实的 APK assets 清单验证资产查表
-        val assetsDataDir = File("/Users/mac/work/pokedex-android/android/app/src/main/assets/public/data")
+        // 加载真实的 APK assets 清单（未同步时回退主仓 public/data）验证资产查表
+        val assetsDataDir = listOf(
+            File("src/main/assets/public/data"),
+            File("../../public/data"),
+            File("public/data"),
+            File("/Users/mac/work/pokedex-android/android/app/src/main/assets/public/data"),
+        ).firstOrNull { File(it, "battle-media-manifest.json").isFile }
+            ?: error("找不到媒体清单目录，当前工作目录: ${File(".").absolutePath}")
         val manifestRepo = AssetManifestRepository.fromFiles(
             File(assetsDataDir, "battle-media-manifest.json"),
             File(assetsDataDir, "item-media-manifest.json"),

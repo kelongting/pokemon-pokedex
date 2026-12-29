@@ -12,7 +12,7 @@
 | WebView 最低版本红线 | **Android System WebView ≥ Chromium 111**（推荐 ≥ 113）；冷启动最早阶段原生拦截，低于 111 阻止启动主界面并弹出更新指引 |
 | 站点来源（Origin） | `capacitor.config.ts` 永久锁死 `https://localhost`，发布后严禁变更以保障 `localStorage` 升级不丢档 |
 | 应用标识与名称 | 调试包 `com.pokedex.liquidglass.debug`（`宝可梦图鉴 Debug`）；正式包 `com.pokedex.liquidglass`（`宝可梦图鉴`） |
-| 版本号单一事实源 | `android/app/build.gradle`（当前 `versionName "1.0.0"`、`versionCode 1`）；**不改动**主项目 `package.json` 版本号 |
+| 版本号单一事实源 | `android/app/build.gradle`（当前 `versionName "1.0.0"`、`versionCode 1`，与主项目 `package.json` 版本号独立演进） |
 | 工作路径红线（P01） | 必须在**纯 ASCII 无空格路径**独立 worktree 执行构建（如 `/Users/mac/work/pokedex-android`），避开主仓中文路径导致的 Gradle/AAPT2 异常 |
 | 权限与隐私 | 仅申请 `INTERNET`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`、`WAKE_LOCK`（**无任何存储权限**）；`android:allowBackup="false"` 阻止系统云备份扫描私有图包 |
 
