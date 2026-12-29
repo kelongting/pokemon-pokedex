@@ -37,8 +37,9 @@ describe('地点主库与底图契约（locations-index + region-*）', () => {
     assert.ok(indexData.locationCount >= 1100 && indexData.locationCount <= 1400, `地点数超出预期范围: ${indexData.locationCount}`)
     assert.equal(indexData.regions.length, 14)
 
+    // Wave 1 注入轻量媒体标记（无 URL），上限由 750 KB 放宽至 850 KB
     const rawBytes = fs.statSync(path.join(DATA_DIR, 'locations-index.json')).size
-    assert.ok(rawBytes <= 750 * 1024, `locations-index.json 超过 750 KB: ${(rawBytes / 1024).toFixed(1)} KB`)
+    assert.ok(rawBytes <= 850 * 1024, `locations-index.json 超过 850 KB: ${(rawBytes / 1024).toFixed(1)} KB`)
 
     const seenIds = new Set<string>()
     for (const loc of indexData.locations) {
@@ -199,5 +200,126 @@ describe('地点主库与底图契约（locations-index + region-*）', () => {
       }
     }
     assert.ok(tmLinked >= 800, `TM 侧有效地点锚点过少: ${tmLinked}`)
+  })
+
+  it('地点媒体清单 location-media-manifest.json 契约、双向一致性、保动画与 exact_point 边界', () => {
+    const mediaManifestPath = path.join(DATA_DIR, 'location-media-manifest.json')
+    assert.ok(fs.existsSync(mediaManifestPath), '缺少 public/data/location-media-manifest.json')
+    const rawBytes = fs.statSync(mediaManifestPath).size
+    assert.ok(rawBytes <= 1.5 * 1024 * 1024, `location-media-manifest.json 超过 1.5 MiB: ${(rawBytes / 1024 / 1024).toFixed(2)} MiB`)
+
+    interface LocationMapEntry {
+      urls: string[]
+      ext: 'png' | 'gif' | 'webp' | 'jpg'
+      animated: boolean
+      format: 'apng' | 'gif' | 'static'
+      sourceFile: string
+    }
+    interface LocationSceneEntry {
+      urls: string[]
+      ext: 'png' | 'gif' | 'webp' | 'jpg'
+      sourceFile: string
+    }
+    interface LocationMediaManifest {
+      version: number
+      source: string
+      archiveDate: string
+      allowedHosts: string[]
+      'location-map': Record<string, LocationMapEntry>
+      'location-scene': Record<string, LocationSceneEntry>
+    }
+    type LocWithMedia = (typeof indexData.locations)[number] & {
+      hasOriginalMap?: boolean
+      originalMapAnimated?: boolean
+      originalMapSourceFile?: string
+      hasSceneImage?: boolean
+      sceneSourceFile?: string
+    }
+
+    const mm = readJson<LocationMediaManifest>(mediaManifestPath)
+    assert.equal(mm.version, 1)
+    assert.equal(mm.source, '52poke')
+    assert.equal(mm.archiveDate, '2026-09-27')
+    assert.deepEqual(mm.allowedHosts, ['media.52poke.com'])
+
+    const maps = mm['location-map']
+    const scenes = mm['location-scene']
+    assert.ok(Object.keys(maps).length >= 700, `location-map 数量偏少: ${Object.keys(maps).length}`)
+    assert.ok(Object.keys(scenes).length >= 1100, `location-scene 数量偏少: ${Object.keys(scenes).length}`)
+
+    for (const [slug, ent] of Object.entries(maps)) {
+      assert.match(slug, SLUG_RE, `location-map 非法 slug: ${slug}`)
+      assert.ok(locById.has(slug), `location-map 未命中 locations-index: ${slug}`)
+      assert.ok(ent.urls.length >= 1, `location-map.${slug} urls 为空`)
+      assert.ok(['png', 'gif', 'webp', 'jpg'].includes(ent.ext), `location-map.${slug} ext 异常: ${ent.ext}`)
+      assert.equal(typeof ent.animated, 'boolean')
+      assert.ok(['apng', 'gif', 'static'].includes(ent.format), `location-map.${slug} format 异常: ${ent.format}`)
+      assert.ok(ent.sourceFile.length > 0, `location-map.${slug} 缺 sourceFile`)
+      for (const u of ent.urls) {
+        assert.ok(u.startsWith('https://media.52poke.com/wiki/'), `location-map.${slug} 非法 URL: ${u}`)
+        assert.ok(!u.includes('/thumb/'), `location-map.${slug} 严禁 /thumb/: ${u}`)
+      }
+    }
+
+    for (const [slug, ent] of Object.entries(scenes)) {
+      assert.match(slug, SLUG_RE, `location-scene 非法 slug: ${slug}`)
+      assert.ok(locById.has(slug), `location-scene 未命中 locations-index: ${slug}`)
+      assert.ok(ent.urls.length >= 1, `location-scene.${slug} urls 为空`)
+      assert.ok(['png', 'gif', 'webp', 'jpg'].includes(ent.ext), `location-scene.${slug} ext 异常: ${ent.ext}`)
+      assert.ok(ent.sourceFile.length > 0, `location-scene.${slug} 缺 sourceFile`)
+      for (const u of ent.urls) {
+        assert.ok(u.startsWith('https://media.52poke.com/wiki/'), `location-scene.${slug} 非法 URL: ${u}`)
+      }
+    }
+
+    // 双向一致性 + 禁止 URL 渗入索引 + exact_point 边界检查
+    for (const rawLoc of indexData.locations) {
+      const loc = rawLoc as LocWithMedia
+      const jsonStr = JSON.stringify(loc)
+      assert.ok(!jsonStr.includes('https://') && !jsonStr.includes('http://'), `locations-index 严禁混入 URL: ${loc.id}`)
+      const m = maps[loc.id]
+      const s = scenes[loc.id]
+      assert.equal(Boolean(loc.hasOriginalMap), Boolean(m), `hasOriginalMap 不一致: ${loc.id}`)
+      if (m) {
+        assert.equal(Boolean(loc.originalMapAnimated), m.animated, `originalMapAnimated 不一致: ${loc.id}`)
+      }
+      assert.equal(Boolean(loc.hasSceneImage), Boolean(s), `hasSceneImage 不一致: ${loc.id}`)
+
+      if (loc.coordinateType === 'exact_point') {
+        const cm = manifest.canvases[loc.mapCanvasId]
+        assert.ok(cm, `exact_point 缺少画布: ${loc.id} -> ${loc.mapCanvasId}`)
+        assert.ok(Array.isArray(loc.shapes) && loc.shapes.length > 0, `exact_point 缺 shapes: ${loc.id}`)
+        for (const sh of loc.shapes) {
+          if (sh.type === 'rect') {
+            const [x1, y1, x2, y2] = sh.coords
+            assert.ok(0 <= x1 && x1 < x2 && x2 <= cm.coordWidth, `exact_point ${loc.id} x 越界`)
+            assert.ok(0 <= y1 && y1 < y2 && y2 <= cm.coordHeight, `exact_point ${loc.id} y 越界`)
+          }
+        }
+        if (loc.center) {
+          assert.ok(0 <= loc.center[0] && loc.center[0] <= cm.coordWidth, `exact_point ${loc.id} center.x 越界`)
+          assert.ok(0 <= loc.center[1] && loc.center[1] <= cm.coordHeight, `exact_point ${loc.id} center.y 越界`)
+        }
+      }
+    }
+
+    // 黄金样本
+    const r221 = locById.get('sinnoh-route-221') as LocWithMedia | undefined
+    assert.ok(r221)
+    assert.equal(r221.hasOriginalMap, true)
+    assert.equal(r221.originalMapAnimated, true)
+    assert.equal(r221.hasSceneImage, true)
+    assert.equal(maps['sinnoh-route-221'].format, 'apng')
+    assert.equal(maps['sinnoh-route-221'].sourceFile, '神奥 ２２１号道路 Map.png')
+    assert.equal(scenes['sinnoh-route-221'].sourceFile, '神奥 ２２１号道路 Pt.png')
+
+    const park = locById.get('johto-national-park') as LocWithMedia | undefined
+    assert.ok(park)
+    assert.equal(park.hasOriginalMap, true)
+    assert.equal(park.originalMapAnimated, true)
+    assert.equal(park.hasSceneImage, true)
+    assert.equal(maps['johto-national-park'].format, 'gif')
+    assert.equal(maps['johto-national-park'].sourceFile, '城都 自然公园 Map.gif')
+    assert.equal(scenes['johto-national-park'].sourceFile, '自然公园 白天 HGSS.png')
   })
 })

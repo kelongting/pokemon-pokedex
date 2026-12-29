@@ -80,6 +80,11 @@ export interface LocationIndexItem {
   itemCount: number
   tmCount: number
   connectionCount: number
+  hasOriginalMap?: boolean
+  originalMapAnimated?: boolean
+  originalMapSourceFile?: string
+  hasSceneImage?: boolean
+  sceneSourceFile?: string
 }
 
 export interface LocationsIndexDataset {

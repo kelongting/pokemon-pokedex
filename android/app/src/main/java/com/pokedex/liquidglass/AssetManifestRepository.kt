@@ -17,17 +17,15 @@ data class ResolvedAssetEntry(
 )
 
 /**
- * 懒加载并缓存 APK 内置的 battle-media-manifest.json 与 item-media-manifest.json，
- * 用于资产媒体（trainer/badge/item）三级回源时的受控查表。
+ * 懒加载并缓存 APK 内置的 battle-media-manifest.json、item-media-manifest.json 与 location-media-manifest.json，
+ * 用于资产媒体（trainer/badge/item/location-map/location-scene）三级回源时的受控查表。
  */
 class AssetManifestRepository(
     private val manifestOpeners: List<() -> InputStream?>,
 ) {
     private data class ParsedManifest(
         val allowedHosts: Set<String>,
-        val trainer: Map<String, AssetManifestEntry>,
-        val badge: Map<String, AssetManifestEntry>,
-        val item: Map<String, AssetManifestEntry>,
+        val categories: Map<String, Map<String, AssetManifestEntry>>,
     )
 
     private val lock = Any()
@@ -40,13 +38,7 @@ class AssetManifestRepository(
         val manifests = ensureLoaded()
         var matched: ResolvedAssetEntry? = null
         for (manifest in manifests) {
-            val map = when (category) {
-                "trainer" -> manifest.trainer
-                "badge" -> manifest.badge
-                "item" -> manifest.item
-                else -> emptyMap()
-            }
-            val entry = map[slug]
+            val entry = manifest.categories[category]?.get(slug)
             if (entry != null) {
                 matched = ResolvedAssetEntry(entry = entry, allowedHosts = manifest.allowedHosts)
             }
@@ -104,11 +96,13 @@ class AssetManifestRepository(
                     }
                 }
             }
+            val categories = LinkedHashMap<String, Map<String, AssetManifestEntry>>(MediaSpec.ASSET_CATEGORIES.size)
+            for (category in MediaSpec.ASSET_CATEGORIES) {
+                categories[category] = parseCategoryMap(root.optJSONObject(category))
+            }
             return ParsedManifest(
                 allowedHosts = allowedHosts,
-                trainer = parseCategoryMap(root.optJSONObject("trainer")),
-                badge = parseCategoryMap(root.optJSONObject("badge")),
-                item = parseCategoryMap(root.optJSONObject("item")),
+                categories = categories,
             )
         }
 

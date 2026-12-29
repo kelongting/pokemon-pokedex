@@ -110,7 +110,7 @@ function normalizeNumericId(id: number | string): string {
   return Number.isFinite(num) && num > 0 ? String(num) : '1'
 }
 
-export type AssetMediaCategory = 'trainer' | 'badge' | 'item'
+export type AssetMediaCategory = 'trainer' | 'badge' | 'item' | 'location-map' | 'location-scene'
 
 const ASSET_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
 

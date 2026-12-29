@@ -49,6 +49,13 @@ class PokedexAppRuntime private constructor(private val appContext: Context) {
                     null
                 }
             },
+            {
+                try {
+                    appContext.assets.open("public/data/location-media-manifest.json")
+                } catch (_: Exception) {
+                    null
+                }
+            },
         ),
     )
 

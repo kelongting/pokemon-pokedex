@@ -8,7 +8,7 @@ import {
   isAcceptableUpstreamContentType,
 } from './mediaRegistry.mjs'
 
-export const ASSET_MEDIA_PATH_RE = /^\/api\/media\/(trainer|badge|item)\/([a-z0-9][a-z0-9-]{0,63})$/
+export const ASSET_MEDIA_PATH_RE = /^\/api\/media\/(trainer|badge|item|location-map|location-scene)\/([a-z0-9][a-z0-9-]{0,63})$/
 export const ASSET_MEDIA_MAX_BYTES = 5 * 1024 * 1024
 const ASSET_FETCH_TIMEOUT_MS = 12000
 const ASSET_MIN_BYTES = 32
@@ -24,10 +24,7 @@ const ALLOWED_CATEGORIES = new Set(ASSET_IMAGE_CATEGORIES)
  *   mtimeMs: number,
  *   size: number,
  *   allowedHosts: Set<string>,
- *   trainer: Record<string, AssetManifestEntry>,
- *   badge: Record<string, AssetManifestEntry>,
- *   item: Record<string, AssetManifestEntry>,
- * }} CachedManifest
+ * } & Record<string, Record<string, AssetManifestEntry>>} CachedManifest
  */
 
 /** @type {Map<string, CachedManifest>} */
@@ -55,8 +52,8 @@ function defaultSendJson(res, status, payload, headOnly = false) {
 }
 
 /**
- * 判断请求路径是否归属训练家立绘、徽章或道具图标媒体路由命名空间。
- * 只要落在 trainer / badge / item 前缀下即由此模块接管，畸形路径统一返回 400。
+ * 判断请求路径是否归属训练家立绘、徽章、道具图标或地区地图/场景媒体路由命名空间。
+ * 只要落在受控资产前缀下即由此模块接管，畸形路径统一返回 400。
  */
 export function isAssetMediaPath(pathname) {
   if (typeof pathname !== 'string') return false
@@ -89,14 +86,16 @@ function normalizeCategoryMap(rawMap) {
 }
 
 function buildEmptyManifest(mtimeMs = -1, size = -1) {
-  return {
+  /** @type {CachedManifest} */
+  const empty = {
     mtimeMs,
     size,
     allowedHosts: new Set([DEFAULT_ALLOWED_HOST]),
-    trainer: Object.create(null),
-    badge: Object.create(null),
-    item: Object.create(null),
   }
+  for (const category of ASSET_IMAGE_CATEGORIES) {
+    empty[category] = Object.create(null)
+  }
+  return empty
 }
 
 async function loadManifest(manifestPath) {
@@ -135,13 +134,14 @@ async function loadManifest(manifestPath) {
       }
     }
 
+    /** @type {CachedManifest} */
     const next = {
       mtimeMs: stat.mtimeMs,
       size: stat.size,
       allowedHosts,
-      trainer: normalizeCategoryMap(parsed.trainer),
-      badge: normalizeCategoryMap(parsed.badge),
-      item: normalizeCategoryMap(parsed.item),
+    }
+    for (const category of ASSET_IMAGE_CATEGORIES) {
+      next[category] = normalizeCategoryMap(parsed[category])
     }
     manifestCache.set(resolved, next)
     return next
@@ -341,7 +341,7 @@ async function fetchAndCacheAsset(category, slug, entry, allowedHosts, cacheDir,
 }
 
 /**
- * 处理 /api/media/(trainer|badge|item)/:slug 的 3 级查询、并发去重与原子缓存落盘。
+ * 处理 /api/media/(trainer|badge|item|location-map|location-scene)/:slug 的 3 级查询、并发去重与原子缓存落盘。
  * 严格依赖服务端本地 manifest 查表（支持单份 manifestPath 或多份 manifestPaths/itemManifestPath），绝不开放任意 URL 代理。
  */
 export async function handleAssetMediaRequest({
@@ -385,7 +385,7 @@ export async function handleAssetMediaRequest({
   const resolvedCacheDir = path.resolve(cacheDir)
 
   try {
-    // 第 1 级：离线图包（image/trainer、image/badge、image/item）
+    // 第 1 级：离线图包（image/trainer、image/badge、image/item、image/location-map、image/location-scene）
     const packed = await findAssetInDir(resolvedImportedDir, category, slug)
     if (packed) {
       const buf = await fsp.readFile(packed)

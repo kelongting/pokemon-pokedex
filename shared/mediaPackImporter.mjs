@@ -32,7 +32,7 @@ const VALID_ASSET_IMAGE_EXTS = Object.freeze(['png', 'webp', 'gif', 'jpg', 'jpeg
 const VALID_ASSET_IMAGE_EXT_SET = new Set(VALID_ASSET_IMAGE_EXTS)
 const MEDIA_ENTRY_RE = /^(image|audio)\/([a-z0-9-]+)\/([1-9]\d{0,5})\.([a-z0-9]+)$/
 const ASSET_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
-const ASSET_ENTRY_RE = /^image\/(trainer|badge|item)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
+const ASSET_ENTRY_RE = /^image\/(trainer|badge|item|location-map|location-scene)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
 
 function isSafeChild(base, target) {
   const resolvedBase = path.resolve(base)

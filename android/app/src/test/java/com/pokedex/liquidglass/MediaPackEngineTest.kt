@@ -176,6 +176,120 @@ class MediaPackEngineTest {
     }
 
     @Test
+    fun locationAssetsImportMagicAndSliceVerification() {
+        val fakeGif = ByteArray(96) { 0x47 }.apply {
+            "GIF89a".toByteArray(StandardCharsets.US_ASCII).copyInto(this, 0)
+        }
+        // APNG 文件使用标准 PNG 魔数头，并携带 acTL chunk
+        val fakeApng = ByteArray(96) { 0x11 }.apply {
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).copyInto(this, 0)
+            byteArrayOf(0x00, 0x00, 0x00, 0x08).copyInto(this, 8)
+            "acTL".toByteArray(StandardCharsets.US_ASCII).copyInto(this, 12)
+        }
+        val fakeWebp = ByteArray(96) { 0x57 }.apply {
+            "RIFF".toByteArray(StandardCharsets.US_ASCII).copyInto(this, 0)
+            "WEBP".toByteArray(StandardCharsets.US_ASCII).copyInto(this, 8)
+        }
+        val fakePng = ByteArray(96) { 0x22 }.apply {
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).copyInto(this, 0)
+        }
+        val manifestJson = """
+            {"format":"pokedex-image-pack","version":1,"packName":"地区测试包","includesLocationAssets":true,"locationMapAssetCount":2,"locationSceneAssetCount":2}
+        """.trimIndent().toByteArray(StandardCharsets.UTF_8)
+
+        val locationZip = File(tempFolder.root, "location-assets-pack.zip")
+        ZipOutputStream(FileOutputStream(locationZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("manifest.json"))
+            zos.write(manifestJson)
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/location-map/kanto-gen1.gif"))
+            zos.write(fakeGif)
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/location-map/paldea-animated.png"))
+            zos.write(fakeApng)
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/location-scene/vermilion-city.webp"))
+            zos.write(fakeWebp)
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/location-scene/pallet-town.png"))
+            zos.write(fakePng)
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/location-map/InvalidSlug.gif"))
+            zos.write(fakeGif)
+            zos.closeEntry()
+        }
+
+        val packBaseDir = tempFolder.newFolder("location-media-packs")
+        val store = MediaPackStore(packBaseDir, delayedCleanupMs = 0L)
+
+        FileChannel.open(locationZip.toPath(), StandardOpenOption.READ).use { ch ->
+            val inspect = MediaPackImporter.inspectZipChannel(ch, availableBytes = 1024L * 1024 * 1024)
+            assertTrue(inspect.seekable)
+            assertEquals(4, inspect.validEntryCount)
+            assertTrue(inspect.hasSpace)
+        }
+
+        val outcome = FileChannel.open(locationZip.toPath(), StandardOpenOption.READ).use { ch ->
+            MediaPackImporter.importFromChannel(ch, locationZip.name, null, store)
+        }
+        assertTrue(outcome.ok)
+        assertEquals(4, outcome.importedFiles)
+        assertEquals(1, outcome.skippedFiles)
+        assertEquals(2, outcome.snapshot.meta.variants["location-map"])
+        assertEquals(2, outcome.snapshot.meta.variants["location-scene"])
+
+        val gifMap = store.lookup("image/location-map/kanto-gen1")
+        assertNotNull(gifMap)
+        assertEquals(MediaSpec.MIME_GIF, gifMap!!.mimeCode)
+        assertEquals("image/gif", MediaSpec.mimeCodeToContentType(gifMap.mimeCode))
+        assertArrayEquals(
+            fakeGif,
+            FileChannelSliceInputStream(gifMap.packBinFile, gifMap.offset, gifMap.length.toLong()).use { it.readBytes() },
+        )
+
+        val apngMap = store.lookup("image/location-map/paldea-animated")
+        assertNotNull(apngMap)
+        assertEquals(MediaSpec.MIME_PNG, apngMap!!.mimeCode)
+        assertEquals("image/png", MediaSpec.mimeCodeToContentType(apngMap.mimeCode))
+        assertArrayEquals(
+            fakeApng,
+            FileChannelSliceInputStream(apngMap.packBinFile, apngMap.offset, apngMap.length.toLong()).use { it.readBytes() },
+        )
+
+        val webpScene = store.lookup("image/location-scene/vermilion-city")
+        assertNotNull(webpScene)
+        assertEquals(MediaSpec.MIME_WEBP, webpScene!!.mimeCode)
+        assertEquals("image/webp", MediaSpec.mimeCodeToContentType(webpScene.mimeCode))
+        assertArrayEquals(
+            fakeWebp,
+            FileChannelSliceInputStream(webpScene.packBinFile, webpScene.offset, webpScene.length.toLong()).use { it.readBytes() },
+        )
+
+        val pngScene = store.lookup("image/location-scene/pallet-town")
+        assertNotNull(pngScene)
+        assertEquals(MediaSpec.MIME_PNG, pngScene!!.mimeCode)
+        assertEquals("image/png", MediaSpec.mimeCodeToContentType(pngScene.mimeCode))
+
+        // 空包提示文案应同步为 20 类图片
+        val emptyZip = File(tempFolder.root, "empty-location.zip")
+        ZipOutputStream(FileOutputStream(emptyZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("image/unknown/foo.png"))
+            zos.write(fakePng)
+            zos.closeEntry()
+        }
+        FileChannel.open(emptyZip.toPath(), StandardOpenOption.READ).use { ch ->
+            val inspect = MediaPackImporter.inspectZipChannel(ch, availableBytes = 1024L * 1024 * 1024)
+            assertEquals("NO_VALID_ENTRIES", inspect.errorCode)
+            assertTrue(inspect.error?.contains("20 类图片") == true)
+        }
+    }
+
+    @Test
     fun allSixBadPacksAreSafelyBlockedOrDeduplicatedWithoutHarmingExistingPack() {
         val miniZip = File(testPacksDir, "pokedex-mini-test-pack.zip")
         val badCorrupt = File(testPacksDir, "bad-corrupt.zip")

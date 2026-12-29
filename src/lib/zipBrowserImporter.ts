@@ -41,14 +41,47 @@ const VALID_IMAGE_VARIANTS = new Set<string>([
   'sprite-gen8',
 ])
 const VALID_AUDIO_VARIANTS = new Set<string>(['cry-latest', 'cry-legacy'])
-const VALID_ASSET_CATEGORIES = new Set<string>(['trainer', 'badge', 'item'])
+const VALID_ASSET_CATEGORIES = new Set<string>([
+  'trainer',
+  'badge',
+  'item',
+  'location-map',
+  'location-scene',
+])
 const VALID_EXTS = new Set<string>(['png', 'gif', 'webp', 'jpg', 'jpeg', 'ogg', 'mp3'])
 const VALID_ASSET_IMAGE_EXTS = new Set<string>(['png', 'gif', 'webp', 'jpg', 'jpeg'])
 const MEDIA_ENTRY_RE = /^(image|audio)\/([a-z0-9-]+)\/([1-9]\d{0,5})\.([a-z0-9]+)$/
-const ASSET_ENTRY_RE = /^image\/(trainer|badge|item)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
+const ASSET_ENTRY_RE = /^image\/(trainer|badge|item|location-map|location-scene)\/([a-z0-9][a-z0-9-]{0,63})\.([a-z0-9]+)$/
 const ASSET_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/
+const MAX_LOCATION_BLOB_URLS = 48
 
 const browserBlobCache = new Map<string, string>()
+const locationBlobLruKeys: string[] = []
+
+function isLocationAssetCategory(category: string): boolean {
+  return category === 'location-map' || category === 'location-scene'
+}
+
+function removeLocationBlobKey(key: string): void {
+  const idx = locationBlobLruKeys.indexOf(key)
+  if (idx !== -1) {
+    locationBlobLruKeys.splice(idx, 1)
+  }
+}
+
+function touchLocationBlobKey(key: string): void {
+  removeLocationBlobKey(key)
+  locationBlobLruKeys.push(key)
+  while (locationBlobLruKeys.length > MAX_LOCATION_BLOB_URLS) {
+    const oldestKey = locationBlobLruKeys.shift()
+    if (!oldestKey) break
+    const oldestUrl = browserBlobCache.get(oldestKey)
+    if (oldestUrl && typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(oldestUrl)
+    }
+    browserBlobCache.delete(oldestKey)
+  }
+}
 
 interface ZipEntryRecord {
   rawName: string
@@ -396,14 +429,18 @@ export async function resolveBrowserImportedBlobUrl(
 }
 
 export async function resolveBrowserImportedAssetBlobUrl(
-  category: 'trainer' | 'badge' | 'item',
+  category: 'trainer' | 'badge' | 'item' | 'location-map' | 'location-scene',
   slug: string | null | undefined,
 ): Promise<string | null> {
   if (isAndroidApp() || typeof window === 'undefined' || !('caches' in window)) return null
   const cleanSlug = String(slug ?? '').trim().toLowerCase()
   if (!ASSET_SLUG_RE.test(cleanSlug)) return null
   const key = `image:${cleanSlug}:${category}`
-  if (browserBlobCache.has(key)) return browserBlobCache.get(key)!
+  const isLocation = isLocationAssetCategory(category)
+  if (browserBlobCache.has(key)) {
+    if (isLocation) touchLocationBlobKey(key)
+    return browserBlobCache.get(key)!
+  }
 
   try {
     const cache = await window.caches.open(IMPORTED_CACHE_NAME)
@@ -412,6 +449,7 @@ export async function resolveBrowserImportedAssetBlobUrl(
     const blob = await match.blob()
     const blobUrl = URL.createObjectURL(blob)
     browserBlobCache.set(key, blobUrl)
+    if (isLocation) touchLocationBlobKey(key)
     return blobUrl
   } catch {
     return null
@@ -534,6 +572,7 @@ export async function clearBrowserImportedPack(): Promise<MediaPackStats> {
     URL.revokeObjectURL(url)
   }
   browserBlobCache.clear()
+  locationBlobLruKeys.length = 0
   writeStoredMeta(null)
   if (typeof window !== 'undefined' && 'caches' in window) {
     await window.caches.delete(IMPORTED_CACHE_NAME).catch(() => undefined)
@@ -714,6 +753,7 @@ export async function importMediaPackToBrowserCache(
           if (oldUrl) {
             URL.revokeObjectURL(oldUrl)
             browserBlobCache.delete(cacheKey)
+            removeLocationBlobKey(cacheKey)
           }
 
           imported += 1

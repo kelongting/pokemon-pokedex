@@ -9,7 +9,13 @@ const CRIES_RAW_MASTER = 'https://raw.githubusercontent.com/PokeAPI/cries/master
 
 export const ALL_MEDIA_EXTS = Object.freeze(['png', 'gif', 'webp', 'jpg', 'jpeg', 'ogg', 'mp3'])
 
-export const ASSET_IMAGE_CATEGORIES = Object.freeze(['trainer', 'badge', 'item'])
+export const ASSET_IMAGE_CATEGORIES = Object.freeze([
+  'trainer',
+  'badge',
+  'item',
+  'location-map',
+  'location-scene',
+])
 
 export const IMAGE_VARIANTS = {
   artwork: {

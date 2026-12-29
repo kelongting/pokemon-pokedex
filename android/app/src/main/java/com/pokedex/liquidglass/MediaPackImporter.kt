@@ -100,7 +100,7 @@ object MediaPackImporter {
     private const val SIG_LFH = 0x04034b50
 
     private val DRIVE_LETTER_RE = Regex("^[a-zA-Z]:")
-    private val ASSET_ENTRY_RE = Regex("^image/(trainer|badge|item)/([a-z0-9][a-z0-9-]{0,63})\\.([a-z0-9]+)$")
+    private val ASSET_ENTRY_RE = Regex("^image/(trainer|badge|item|location-map|location-scene)/([a-z0-9][a-z0-9-]{0,63})\\.([a-z0-9]+)$")
     private val MEDIA_ENTRY_RE = Regex("^(image|audio)/([a-z0-9-]+)/([1-9]\\d{0,5})\\.([a-z0-9]+)$")
 
     /**
@@ -275,7 +275,7 @@ object MediaPackImporter {
                 requiredBytes = SPACE_BUFFER_BYTES,
                 availableBytes = availableBytes,
                 hasSpace = hasSpace,
-                error = "未在 ZIP 中检测到可识别的宝可梦离线媒体文件（支持 18 类图片与 2 类叫声）",
+                error = "未在 ZIP 中检测到可识别的宝可梦离线媒体文件（支持 20 类图片与 2 类叫声）",
                 errorCode = "NO_VALID_ENTRIES",
             )
         }

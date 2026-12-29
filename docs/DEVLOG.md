@@ -10,6 +10,17 @@
 
 ## 2026 Q4
 
+### 2026-12-29 — `[新增]` 上线「地区地图」第二期：原版定位闪烁动图/实景图三态舞台、三端 5 类受控路由与全量主图包增量合入
+
+- **改动内容**：
+  - **地点原版定位动图与实景图清单及像素差分坐标补录（`[新增]`）**：新建 `scripts/build_location_media_manifest.py` 与 `scripts/extract_pixel_diff_coords.py`，产出 `public/data/location-media-manifest.json`（raw **588.8 KB** / gzip **73.1 KB**）：`location-map` 收录 **792/795** 条（`apng` **281** / `gif` **271** / `static` **240**，100% 原图直链、零 `/thumb/` URL），`location-scene` 收录 **1,232/1,235** 条（800px WebP 主链 + 原图回退），实测 **0 次 429/503** 限流（仅剔除 3 个七之岛 HTTP 403 受限条目：`sevii-tanoby-chambers`、`sevii-tanoby-key`、`sevii-tanoby-ruins`）。像素差分补录高置信新增 **`exact_point`: 3 处**（`sinnoh-seven-stars-restaurant`、`sinnoh-trophy-garden`、`unova-aspertia-city`，背景相似度 ≥ 99.89%、零越界），其余 **41 处**未达标保持 `region_only`（自动拦下 2 张 BW/B2W2 异版底图，零假钉）。重建 `public/data/locations-index.json`（**787.3 KB**，仅注入 5 个轻量标记字段、零 URL 渗入）与 14 份地区分片（总计 **6.58 MB**）；最终 `coordinateType` 分布：`exact_polygon` **585** / `parent_inherited` **238** / `region_only` **457** / `exact_point` **3**。
+  - **地图舞台三态视角切换、溯源底栏与双端图包面板同步（`[新增]` / `[优化]`）**：扩展 `src/types/location.ts` 并升级 `src/components/maps/LocationMapStage.tsx` 为「**互动总图 / 原版闪烁动图或原版定位图 / 游戏实景图**」三态切换舞台；通过 `useLocationMediaSrc` 订阅图包版本热刷新，浏览器端优先异步解析离线 Blob URL 并回退受控代理；严守单视口最多挂载 **1 张**原版动图/实景图（灯箱打开时主舞台让位占位，切视角/切点立即卸载旧图，零列表动图、零 `backdrop-blur` 或 WebGL 嵌套）；支持 `onError` / 空地址零裂图平滑回退互动总图与温和提示、小尺寸定位图克制放大倍率（舞台 2x / 灯箱 3x）与低分像素锐化（≤ 280px 启用 `pixelated`）、以及切点顺滑记忆视角。同步在 `WorldMapPage.tsx` 底部核准溯源栏按需追加原版定位图（含 APNG/GIF 标记）与实景图来源文件，并在 `PokedexFrame.tsx` 与 `AndroidSettingsPage.tsx` 补齐 `location-map` / `location-scene` 变体标签、高亮徽章与数量统计（旧图包零影响）。
+  - **三端受控媒体路由扩充至 5 类与内存保护（`[新增]` / `[优化]`）**：统一将 `shared/`（`mediaRegistry.mjs` / `assetMedia.mjs` / `mediaPackImporter.mjs`）、`electron/mediaServer.mjs`、`vite.config.ts`、`src/lib/mediaCache.ts`、`src/lib/zipBrowserImporter.ts` 及 Android 原生 4 文件（`MediaSpec.kt` / `AssetManifestRepository.kt` / `MediaPackImporter.kt` / `PokedexAppRuntime.kt`）扩充为 5 类受控资产（新增 `location-map` / `location-scene`，manifest 改动态分类表，空包提示更新为 `20 类图片`）；浏览器端为地点类 Blob URL 增加 **48 条 LRU 自动淘汰与回收**，防止长时巡览内存累积。
+  - **打包/校验脚本升级与本地主图包安全增量合入（`[新增]` / `[优化]`）**：升级 `scripts/build-image-pack.mjs`（新增 `--no-location-assets`、地点并发上限 ≤ 5、同 URL 组单次下载原字节复用省去 129 次重复请求）与 `scripts/verify_pack.mjs`（覆盖率 ≥ 95%、manifest 一致性、4 项动图/实景魔数硬断言及 Android 容量余量校验）。安全增量合入 `packs/pokemon-all-images-gen1-9.zip`：无损复用老图 **13,203 张**，新增地点图 **2,024 张**（`location-map` **792 张 / 82.20 MB** + `location-scene` **1,232 张 / 76.60 MB** = **158.80 MB**），最终总图片 **15,227 张**、总条目 **15,249 / 30,000**、ZIP 体积 **1,974.37 MB（1.928 GiB / 2,070,277,768 B，Android 4.00 GiB 余量 2,121.63 MB，100% Stored 无压缩）**；全量动图复核零异常（281 APNG 全含 `acTL`、271 GIF 全为 `GIF8`、240 静态图），4 项必抽断言（`sinnoh-route-221` 与 `johto-national-park` 动图/实景）4/4 PASS。
+  - **全量校验门禁与红线审计**：`python3 scripts/verify_data.py` 门禁 A–E 全 PASS（门禁 C 例外率 0.21%，22/22 黄金样本）；`npm run typecheck` 0 错误；`node --test tests/*.test.ts` **219/219 PASS**（68 suites，4,469.60 ms，含新增 `tests/locationMediaPipeline.test.ts`）；Android Kotlin 单测 **19/19 通过**（共 20 tests，1 项 1.9 GB 全包压测按环境变量默认跳过）；`npm run build` **3.05 s** 成功（`dist/data/location-media-manifest.json` 字节一致、首屏主包零地点数据泄漏，`WorldMapPage` 71.79 kB / gzip 16.24 kB）；`node scripts/verify_pack.mjs packs/pokemon-all-images-gen1-9.zip` PASS。
+- **原因 / 复盘**：
+  - 延续「离线优先、零裂图、轻量化」原则，索引文件仅注入 5 个轻量布尔/文件名标记，大体积动图与实景图全部收敛进独立清单与受控代理/离线单容器 ZIP，并严格限制单视口最多挂载 1 张动图与 48 条浏览器 Blob LRU 回收，兼顾原版地图氛围与三端流畅度。
+
 ### 2026-12-29 — `[新增]` 打通精灵/道具/招式机地点超链接，上线「地区地图」第一期（MVP）并 `[修复]` 获得方式隐藏占位格漏行缺陷
 
 - **改动内容**：

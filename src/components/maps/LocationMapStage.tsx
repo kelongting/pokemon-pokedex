@@ -1,20 +1,86 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import {
+  Camera,
   Info,
   Layers,
+  Map as MapIcon,
   Maximize2,
   Pause,
   Play,
+  Radar,
   X,
 } from 'lucide-react'
 import { useBackHandler } from '@/lib/backHandler'
 import { getShapeCenter } from '@/lib/locationResolver'
+import {
+  type AssetMediaCategory,
+  buildAssetMediaUrl,
+  getMediaPackVersion,
+  hasBrowserImportedPackSync,
+  resolveBrowserImportedAssetBlobUrl,
+  subscribeMediaPackVersion,
+} from '@/lib/mediaCache'
 import type {
   LocationIndexItem,
   MapShape,
   RegionCanvasMeta,
 } from '@/types/location'
+
+type StageViewMode = 'interactive' | 'original-map' | 'scene'
+
+interface MediaNaturalSize {
+  key: string
+  w: number
+  h: number
+}
+
+interface MediaStatusState {
+  key: string
+  loaded: boolean
+}
+
+function useLocationMediaSrc(
+  category: AssetMediaCategory | null,
+  slug: string | null | undefined,
+  packVersion: number,
+): { src: string; proxyUrl: string; resolving: boolean; mediaKey: string } {
+  const mediaKey = category && slug ? `${category}:${slug}:${packVersion}` : ''
+  const proxyUrl = category && slug ? buildAssetMediaUrl(category, slug, packVersion) : ''
+  const useBrowserPack = Boolean(category && proxyUrl) && hasBrowserImportedPackSync()
+  const [resolved, setResolved] = useState<{ key: string; url: string }>({ key: '', url: '' })
+
+  useEffect(() => {
+    if (!useBrowserPack || !category || !slug) return
+    let cancelled = false
+    void resolveBrowserImportedAssetBlobUrl(category, slug).then((blobUrl) => {
+      if (cancelled) return
+      setResolved({ key: mediaKey, url: blobUrl || proxyUrl })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [useBrowserPack, category, slug, proxyUrl, mediaKey])
+
+  if (!category || !proxyUrl) {
+    return { src: '', proxyUrl: '', resolving: false, mediaKey }
+  }
+  if (!useBrowserPack) {
+    return { src: proxyUrl, proxyUrl, resolving: false, mediaKey }
+  }
+  if (resolved.key !== mediaKey) {
+    return { src: '', proxyUrl, resolving: true, mediaKey }
+  }
+  return { src: resolved.url, proxyUrl, resolving: false, mediaKey }
+}
+
+function getOriginalMapFormatLabel(
+  animated: boolean | undefined,
+  sourceFile: string | undefined,
+): string {
+  if (!animated) return '静态定位图'
+  return sourceFile?.toLowerCase().endsWith('.gif') ? 'GIF 动图' : 'APNG 动图'
+}
 
 export interface LocationMapStageProps {
   canvas: RegionCanvasMeta
@@ -72,8 +138,8 @@ function renderSvgShape(
 }
 
 /**
- * 地区地图舞台：锁定真实坐标 viewBox，像素图保持 pixelated 锐利渲染，
- * 叠加双色高对比脉冲定位层、子岛/总览切换、可点击热区与全屏灯箱。
+ * 地区地图舞台：支持「互动总图 / 原版定位图（含闪烁动图）/ 游戏实景图」三态切换，
+ * 锁定真实坐标 viewBox，严格单视口最多挂载 1 张原版动图/实景图，并在加载失败时平滑降级回互动总图。
  */
 export function LocationMapStage({
   canvas,
@@ -88,12 +154,110 @@ export function LocationMapStage({
   const [motionPaused, setMotionPaused] = useState(false)
   const [hoveredLoc, setHoveredLoc] = useState<LocationIndexItem | null>(null)
   const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [viewMode, setViewMode] = useState<StageViewMode>('interactive')
+  const [mediaNotice, setMediaNotice] = useState<string | null>(null)
+  const [mediaNaturalSize, setMediaNaturalSize] = useState<MediaNaturalSize | null>(null)
+  const [mediaStatus, setMediaStatus] = useState<MediaStatusState>({ key: '', loaded: false })
+  const mediaImgRef = useRef<HTMLImageElement>(null)
 
-  // 切换地点或默认画布时自动回到目标地点所在画布
+  const packVersion = useSyncExternalStore(subscribeMediaPackVersion, getMediaPackVersion, () => 0)
+
+  const hasOriginalMap = Boolean(activeLocation.hasOriginalMap)
+  const hasSceneImage = Boolean(activeLocation.hasSceneImage)
+  const hasAnyMediaView = hasOriginalMap || hasSceneImage
+  const originalMapLabel = activeLocation.originalMapAnimated ? '原版闪烁动图' : '原版定位图'
+  const originalMapFormatLabel = getOriginalMapFormatLabel(
+    activeLocation.originalMapAnimated,
+    activeLocation.originalMapSourceFile,
+  )
+
+  // 即时收敛有效视角：切点到无对应图片的地点时零闪烁、零多余请求
+  const effectiveViewMode: StageViewMode =
+    viewMode === 'original-map' && hasOriginalMap
+      ? 'original-map'
+      : viewMode === 'scene' && hasSceneImage
+        ? 'scene'
+        : 'interactive'
+
+  const activeMediaCategory: AssetMediaCategory | null =
+    effectiveViewMode === 'original-map'
+      ? 'location-map'
+      : effectiveViewMode === 'scene'
+        ? 'location-scene'
+        : null
+
+  const activeMediaLabel =
+    effectiveViewMode === 'original-map'
+      ? originalMapLabel
+      : effectiveViewMode === 'scene'
+        ? '游戏实景图'
+        : ''
+
+  const { src: mediaSrc, proxyUrl: mediaProxyUrl, resolving: mediaResolving, mediaKey: activeMediaKey } =
+    useLocationMediaSrc(activeMediaCategory, activeLocation.id, packVersion)
+
+  const activeMediaKeyRef = useRef(activeMediaKey)
+  activeMediaKeyRef.current = activeMediaKey
+
+  // 切换地点或默认画布时：回到目标地点所在画布、清空失败提示，并按新地点能力顺滑记忆/回落视角
   useEffect(() => {
     setViewCanvasId(canvas.id)
     setHoveredLoc(null)
-  }, [activeLocation.id, canvas.id])
+    setMediaNotice(null)
+    setMediaNaturalSize(null)
+    setMediaStatus({ key: '', loaded: false })
+    setViewMode((prev) => {
+      if (prev === 'original-map' && !hasOriginalMap) return 'interactive'
+      if (prev === 'scene' && !hasSceneImage) return 'interactive'
+      return prev
+    })
+  }, [activeLocation.id, canvas.id, hasOriginalMap, hasSceneImage])
+
+  // 切换图包版本时清理已加载态，确保热刷新平滑衔接
+  useEffect(() => {
+    setMediaNotice(null)
+    setMediaNaturalSize(null)
+    setMediaStatus({ key: '', loaded: false })
+  }, [packVersion])
+
+  const handleFallbackToInteractive = useCallback(
+    (targetKey: string, label: string) => {
+      if (targetKey && activeMediaKeyRef.current !== targetKey) return
+      setViewMode('interactive')
+      setMediaNaturalSize(null)
+      setMediaStatus({ key: '', loaded: false })
+      setMediaNotice(`${label}需联网或导入新版离线图包，已自动显示离线互动地图`)
+    },
+    [],
+  )
+
+  // slug 不合法导致无法构造受控地址时立即优雅降级，绝不展示空 src 破图
+  useEffect(() => {
+    if (effectiveViewMode === 'interactive' || mediaResolving) return
+    if (!mediaProxyUrl || !mediaSrc) {
+      handleFallbackToInteractive(activeMediaKey, activeMediaLabel)
+    }
+  }, [effectiveViewMode, mediaResolving, mediaProxyUrl, mediaSrc, activeMediaKey, activeMediaLabel, handleFallbackToInteractive])
+
+  // 浏览器缓存命中时可能跳过 onLoad，主动检测 complete 状态
+  useEffect(() => {
+    if (effectiveViewMode === 'interactive' || !mediaSrc) return
+    const img = mediaImgRef.current
+    if (img && img.complete) {
+      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+        setMediaNaturalSize({ key: activeMediaKey, w: img.naturalWidth, h: img.naturalHeight })
+        setMediaStatus({ key: activeMediaKey, loaded: true })
+      } else {
+        handleFallbackToInteractive(activeMediaKey, activeMediaLabel)
+      }
+    }
+  }, [effectiveViewMode, mediaSrc, activeMediaKey, activeMediaLabel, lightboxOpen, handleFallbackToInteractive])
+
+  const handleSelectViewMode = useCallback((nextMode: StageViewMode) => {
+    setMediaNotice(null)
+    setHoveredLoc(null)
+    setViewMode(nextMode)
+  }, [])
 
   const displayCanvas = allCanvases[viewCanvasId] ?? canvas
   const isShowingPrimaryCanvas = displayCanvas.id === canvas.id
@@ -107,7 +271,9 @@ export function LocationMapStage({
     return Object.values(allCanvases).filter((c) => c.parentCanvasId === rootId)
   }, [allCanvases, canvas.id, canvas.parentCanvasId])
 
-  const hasSubViewToggle = Boolean(parentCanvas) || siblingOrChildCanvases.length > 0
+  const hasSubViewToggle =
+    effectiveViewMode === 'interactive' &&
+    (Boolean(parentCanvas) || siblingOrChildCanvases.length > 0)
 
   useBackHandler(
     lightboxOpen,
@@ -159,6 +325,145 @@ export function LocationMapStage({
         loc.shapes.length > 0,
     )
   }, [onSelectLocation, isShowingPrimaryCanvas, canvasLocations, activeLocation.id])
+
+  const currentNaturalSize =
+    mediaNaturalSize && mediaNaturalSize.key === activeMediaKey ? mediaNaturalSize : null
+  const isCurrentMediaLoaded = mediaStatus.key === activeMediaKey && mediaStatus.loaded
+  // 早期低分像素定位图（最大边 <= 280，如 212×145 GIF）保持 pixelated 边缘清晰；其余 APNG 与实景图保持 auto
+  const usePixelatedOriginalMap =
+    effectiveViewMode === 'original-map' &&
+    Boolean(currentNaturalSize) &&
+    Math.max(currentNaturalSize!.w, currentNaturalSize!.h) <= 280
+
+  const renderMediaViewport = (inLightbox: boolean) => {
+    const isDeferredToLightbox = !inLightbox && lightboxOpen
+    const baseMaxH = inLightbox ? '78dvh' : compact ? '256px' : '456px'
+    const isOriginalMap = effectiveViewMode === 'original-map'
+    const upscaleCap = inLightbox ? 3 : 2
+    const mediaImgStyle = currentNaturalSize
+      ? isOriginalMap
+        ? {
+            width: `min(100%, ${currentNaturalSize.w * upscaleCap}px, calc(${baseMaxH} * ${currentNaturalSize.w / currentNaturalSize.h}))`,
+            height: 'auto',
+            imageRendering: usePixelatedOriginalMap ? ('pixelated' as const) : ('auto' as const),
+          }
+        : {
+            width: `min(100%, calc(${baseMaxH} * ${currentNaturalSize.w / currentNaturalSize.h}))`,
+            height: 'auto',
+            imageRendering: 'auto' as const,
+          }
+      : {
+          maxHeight: baseMaxH,
+          maxWidth: '100%',
+          imageRendering: 'auto' as const,
+        }
+
+    const mediaImgClass = `mx-auto block select-none rounded-lg object-contain transition-opacity duration-200 ${
+      currentNaturalSize ? '' : 'size-auto'
+    } ${isCurrentMediaLoaded ? 'opacity-100' : 'opacity-0'}`
+
+    return (
+      <div
+        className={`relative flex w-full items-center justify-center overflow-hidden rounded-xl border border-[var(--dex-border)] bg-[var(--dex-stage-bg)] ${
+          inLightbox
+            ? 'min-h-[260px] max-h-[78dvh] max-w-[min(92vw,1080px)] p-3'
+            : compact
+              ? 'max-h-[260px] min-h-[168px] p-2'
+              : 'max-h-[460px] min-h-[220px] p-3'
+        }`}
+      >
+        {isDeferredToLightbox ? (
+          <span className="text-xs font-medium text-[var(--dex-text-muted)]">
+            正在全屏灯箱中预览{activeMediaLabel}…
+          </span>
+        ) : (
+          <>
+            {!isCurrentMediaLoaded && (
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-xs font-medium text-[var(--dex-text-muted)]">
+                正在加载{activeMediaLabel}…
+              </span>
+            )}
+
+            {mediaSrc &&
+              (inLightbox ? (
+                <img
+                  key={`${activeMediaKey}-lb`}
+                  ref={mediaImgRef}
+                  src={mediaSrc}
+                  alt={`${activeLocation.fullNameZh} ${activeMediaLabel}`}
+                  draggable={false}
+                  decoding="async"
+                  onLoad={(e) => {
+                    const img = e.currentTarget
+                    if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                      setMediaNaturalSize({
+                        key: activeMediaKey,
+                        w: img.naturalWidth,
+                        h: img.naturalHeight,
+                      })
+                      setMediaStatus({ key: activeMediaKey, loaded: true })
+                    } else {
+                      handleFallbackToInteractive(activeMediaKey, activeMediaLabel)
+                    }
+                  }}
+                  onError={() => handleFallbackToInteractive(activeMediaKey, activeMediaLabel)}
+                  className={mediaImgClass}
+                  style={mediaImgStyle}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(true)}
+                  aria-label={`放大查看${activeLocation.fullNameZh}${activeMediaLabel}`}
+                  title={`点击放大查看${activeMediaLabel}`}
+                  className="flex size-full cursor-zoom-in items-center justify-center rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--dex-accent)]"
+                >
+                  <img
+                    key={`${activeMediaKey}-stage`}
+                    ref={mediaImgRef}
+                    src={mediaSrc}
+                    alt={`${activeLocation.fullNameZh} ${activeMediaLabel}`}
+                    draggable={false}
+                    decoding="async"
+                    onLoad={(e) => {
+                      const img = e.currentTarget
+                      if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                        setMediaNaturalSize({
+                          key: activeMediaKey,
+                          w: img.naturalWidth,
+                          h: img.naturalHeight,
+                        })
+                        setMediaStatus({ key: activeMediaKey, loaded: true })
+                      } else {
+                        handleFallbackToInteractive(activeMediaKey, activeMediaLabel)
+                      }
+                    }}
+                    onError={() => handleFallbackToInteractive(activeMediaKey, activeMediaLabel)}
+                    className={mediaImgClass}
+                    style={mediaImgStyle}
+                  />
+                </button>
+              ))}
+          </>
+        )}
+
+        {/* 右上角放大按钮 */}
+        {!inLightbox && (
+          <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setLightboxOpen(true)}
+              title={`放大查看${activeMediaLabel}`}
+              aria-label={`放大查看${activeMediaLabel}`}
+              className="inline-flex size-7 cursor-pointer items-center justify-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/95 text-[var(--dex-text)] shadow-xs transition-colors hover:border-[var(--dex-accent)] hover:text-[var(--dex-accent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--dex-accent)]"
+            >
+              <Maximize2 className="size-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   const renderMapViewport = (inLightbox: boolean) => (
     <div
@@ -370,8 +675,76 @@ export function LocationMapStage({
     </div>
   )
 
+  const stageSubtitle =
+    effectiveViewMode === 'original-map'
+      ? `${originalMapLabel}${
+          activeLocation.originalMapSourceFile
+            ? ` · 源自 ${activeLocation.originalMapSourceFile}`
+            : ''
+        }`
+      : effectiveViewMode === 'scene'
+        ? `游戏实景图${
+            activeLocation.sceneSourceFile ? ` · 源自 ${activeLocation.sceneSourceFile}` : ''
+          }`
+        : `${displayCanvas.labelZh} · 源自 ${displayCanvas.sourceFile}`
+
   return (
     <div className={`flex flex-col gap-2 ${className}`}>
+      {/* 三态视角切换胶囊组：仅当当前地点存在原版定位图或实景图时展示 */}
+      {hasAnyMediaView && (
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="切换地图视角"
+        >
+          <button
+            type="button"
+            aria-pressed={effectiveViewMode === 'interactive'}
+            onClick={() => handleSelectViewMode('interactive')}
+            className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--dex-accent)] ${
+              effectiveViewMode === 'interactive'
+                ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+            }`}
+          >
+            <MapIcon className="size-3 shrink-0" aria-hidden="true" />
+            <span>互动总图</span>
+          </button>
+
+          {hasOriginalMap && (
+            <button
+              type="button"
+              aria-pressed={effectiveViewMode === 'original-map'}
+              onClick={() => handleSelectViewMode('original-map')}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--dex-accent)] ${
+                effectiveViewMode === 'original-map'
+                  ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                  : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+              }`}
+            >
+              <Radar className="size-3 shrink-0" aria-hidden="true" />
+              <span>{originalMapLabel}</span>
+            </button>
+          )}
+
+          {hasSceneImage && (
+            <button
+              type="button"
+              aria-pressed={effectiveViewMode === 'scene'}
+              onClick={() => handleSelectViewMode('scene')}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--dex-accent)] ${
+                effectiveViewMode === 'scene'
+                  ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                  : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+              }`}
+            >
+              <Camera className="size-3 shrink-0" aria-hidden="true" />
+              <span>游戏实景图</span>
+            </button>
+          )}
+        </div>
+      )}
+
       {/* 阿罗拉等存在总览图/子岛详图层级时提供快捷切换胶囊 */}
       {hasSubViewToggle && (
         <div
@@ -440,14 +813,33 @@ export function LocationMapStage({
         </div>
       )}
 
-      {renderMapViewport(false)}
+      {effectiveViewMode === 'interactive'
+        ? renderMapViewport(false)
+        : renderMediaViewport(false)}
 
       {/* 图幅说明行 */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5 text-[11px] text-[var(--dex-text-muted)]">
-        <span className="truncate">{displayCanvas.labelZh}</span>
+        {mediaNotice ? (
+          <span
+            role="status"
+            className="inline-flex min-w-0 items-center gap-1 text-amber-700 dark:text-amber-300"
+          >
+            <Info className="size-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{mediaNotice}</span>
+          </span>
+        ) : effectiveViewMode === 'original-map' ? (
+          <span className="truncate">{originalMapLabel}</span>
+        ) : effectiveViewMode === 'scene' ? (
+          <span className="truncate">游戏实景图</span>
+        ) : (
+          <span className="truncate">{displayCanvas.labelZh}</span>
+        )}
         <span className="lg-num shrink-0 opacity-80">
-          {displayCanvas.coordWidth}×{displayCanvas.coordHeight}
-          {displayCanvas.renderMode === 'pixelated' ? ' · 像素原图' : ''}
+          {effectiveViewMode === 'original-map'
+            ? `${currentNaturalSize ? `${currentNaturalSize.w}×${currentNaturalSize.h} · ` : ''}${originalMapFormatLabel}${usePixelatedOriginalMap ? ' · 像素锐化' : ''}`
+            : effectiveViewMode === 'scene'
+              ? `${currentNaturalSize ? `${currentNaturalSize.w}×${currentNaturalSize.h} · ` : ''}游戏实景`
+              : `${displayCanvas.coordWidth}×${displayCanvas.coordHeight}${displayCanvas.renderMode === 'pixelated' ? ' · 像素原图' : ''}`}
         </span>
       </div>
 
@@ -472,7 +864,7 @@ export function LocationMapStage({
                     {activeLocation.fullNameZh}
                   </p>
                   <p className="truncate text-xs text-[var(--dex-text-muted)]">
-                    {displayCanvas.labelZh} · 源自 {displayCanvas.sourceFile}
+                    {stageSubtitle}
                   </p>
                 </div>
                 <button
@@ -484,7 +876,9 @@ export function LocationMapStage({
                   <X className="size-4" />
                 </button>
               </div>
-              {renderMapViewport(true)}
+              {effectiveViewMode === 'interactive'
+                ? renderMapViewport(true)
+                : renderMediaViewport(true)}
             </div>
           </div>,
           document.body,

@@ -16,6 +16,7 @@ import {
   ASSET_IMAGE_CATEGORIES,
   IMAGE_VARIANTS,
   IMAGE_VARIANT_NAMES,
+  detectImageMagicExt,
   hasValidMediaMagic,
 } from '../shared/mediaRegistry.mjs'
 
@@ -25,10 +26,40 @@ const DEFAULT_ZIP = path.join(ROOT_DIR, 'packs', 'pokemon-all-images-gen1-9.zip'
 const FORMS_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'forms-media-ids.json')
 const BATTLE_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'battle-media-manifest.json')
 const ITEM_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'item-media-manifest.json')
+const LOCATION_MEDIA_PATH = path.join(ROOT_DIR, 'public', 'data', 'location-media-manifest.json')
 const BATTLE_ASSET_CATEGORIES = Object.freeze(['trainer', 'badge'])
+const LOCATION_ASSET_CATEGORIES = Object.freeze(['location-map', 'location-scene'])
 const SPOT_FORM_IDS = [10242, 10034, 10035, 10196, 10103, 10001, 10008, 10273, 10276]
 const SPOT_BATTLE_ASSETS = ['trainer/red', 'trainer/cynthia', 'trainer/leon', 'badge/galar-fire', 'badge/galar-water']
 const SPOT_ITEM_ASSETS = ['item/master-ball', 'item/life-orb', 'item/sitrus-berry', 'item/leftovers', 'item/fire-stone']
+const LOCATION_MIN_COVERAGE = 0.95
+const MAX_TOTAL_ENTRIES = 30000
+const MAX_TOTAL_SIZE_BYTES = 4 * 1024 * 1024 * 1024
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+
+function isAnimatedPng(buf) {
+  if (!buf || buf.length < 24 || !buf.subarray(0, 8).equals(PNG_SIG)) return false
+  let offset = 8
+  while (offset + 12 <= buf.length) {
+    const chunkLen = buf.readUInt32BE(offset)
+    const chunkType = buf.subarray(offset + 4, offset + 8).toString('ascii')
+    if (chunkType === 'acTL') return true
+    if (chunkType === 'IDAT' || chunkType === 'IEND') break
+    offset += 12 + chunkLen
+  }
+  return false
+}
+
+function isGif8(buf) {
+  return (
+    Boolean(buf) &&
+    buf.length >= 6 &&
+    buf[0] === 0x47 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x38
+  )
+}
 const BASE_REQUIRED_VARIANTS = [
   'artwork', 'artwork-shiny', 'home', 'home-shiny',
   'sprite-gen1', 'sprite-gen2', 'sprite-gen3', 'sprite-gen4',
@@ -203,21 +234,29 @@ async function main() {
     const baseVariantCounts = {}
     const formVariantCounts = {}
     const assetSlugsByCategory = Object.fromEntries(ASSET_IMAGE_CATEGORIES.map((cat) => [cat, new Set()]))
+    const categoryRawBytes = Object.fromEntries(ASSET_IMAGE_CATEGORIES.map((cat) => [cat, 0]))
     const artworkIds = new Set()
     const entryByKey = new Map()
     let totalRawBytes = 0
     let formFilesTotal = 0
     let battleAssetFilesTotal = 0
     let itemAssetFilesTotal = 0
+    let locationMapAssetFilesTotal = 0
+    let locationSceneAssetFilesTotal = 0
     for (const e of entries) {
       if (e.name === 'manifest.json' || e.name.endsWith('/')) continue
-      const assetMatch = e.name.match(/^image\/(trainer|badge|item)\/([a-z0-9][a-z0-9-]{0,63})\.(png|gif|webp|jpg|jpeg)$/)
+      const assetMatch = e.name.match(
+        /^image\/(trainer|badge|item|location-map|location-scene)\/([a-z0-9][a-z0-9-]{0,63})\.(png|gif|webp|jpg|jpeg)$/,
+      )
       if (assetMatch) {
         const [, category, slug] = assetMatch
         variantCounts[category] = (variantCounts[category] || 0) + 1
         assetSlugsByCategory[category].add(slug)
+        categoryRawBytes[category] += e.uncompSize
         entryByKey.set(`${category}/${slug}`, e)
         if (category === 'item') itemAssetFilesTotal += 1
+        else if (category === 'location-map') locationMapAssetFilesTotal += 1
+        else if (category === 'location-scene') locationSceneAssetFilesTotal += 1
         else battleAssetFilesTotal += 1
         totalRawBytes += e.uncompSize
         mediaEntries.push(e)
@@ -245,7 +284,7 @@ async function main() {
 
     console.log('-'.repeat(68))
     console.log(
-      `变体统计（总图片=${mediaEntries.length}，其中多形态=${formFilesTotal}，对战原图=${battleAssetFilesTotal}，道具图标=${itemAssetFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`,
+      `变体统计（总图片=${mediaEntries.length}，其中多形态=${formFilesTotal}，对战原图=${battleAssetFilesTotal}，道具图标=${itemAssetFilesTotal}，地点定位图=${locationMapAssetFilesTotal}，地点实景图=${locationSceneAssetFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`,
     )
     for (const v of IMAGE_VARIANT_NAMES) {
       const baseCnt = baseVariantCounts[v] || 0
@@ -256,8 +295,15 @@ async function main() {
     }
     for (const cat of ASSET_IMAGE_CATEGORIES) {
       const cnt = variantCounts[cat] || 0
-      const label = cat === 'item' ? '道具图标' : '对战原图'
-      console.log(`  ${cat.padEnd(16)} ${label} ${String(cnt).padStart(4)} 张`)
+      const label =
+        cat === 'item'
+          ? '道具图标'
+          : cat === 'location-map'
+            ? '地点定位图'
+            : cat === 'location-scene'
+              ? '地点实景图'
+              : '对战原图'
+      console.log(`  ${cat.padEnd(16)} ${label} ${String(cnt).padStart(4)} 张 (${formatBytes(categoryRawBytes[cat] || 0)})`)
     }
 
     const errors = []
@@ -384,6 +430,111 @@ async function main() {
       console.log(
         `重点道具图标魔数抽检: ${itemSpotOk}/${SPOT_ITEM_ASSETS.length} -> ${itemSpotDetails.join(', ')}`,
       )
+    }
+
+    // 校验地点增强媒体覆盖率与 4 项动图/实景必抽硬断言
+    if (fs.existsSync(LOCATION_MEDIA_PATH)) {
+      const lm = JSON.parse(await fsp.readFile(LOCATION_MEDIA_PATH, 'utf8'))
+      console.log('-'.repeat(68))
+      for (const cat of LOCATION_ASSET_CATEGORIES) {
+        const expectedSlugs = Object.keys(lm?.[cat] || {})
+        const present = expectedSlugs.filter((s) => assetSlugsByCategory[cat].has(s))
+        const missing = expectedSlugs.filter((s) => !assetSlugsByCategory[cat].has(s))
+        const ratio = present.length / Math.max(1, expectedSlugs.length)
+        console.log(
+          `地点增强 ${cat.padEnd(14)} 覆盖: ${present.length}/${expectedSlugs.length} (${(ratio * 100).toFixed(2)}%)，原始体积=${formatBytes(categoryRawBytes[cat] || 0)}` +
+            (missing.length ? ` | 缺失(${missing.length}): ${missing.slice(0, 15).join(', ')}` : ''),
+        )
+        if (ratio < LOCATION_MIN_COVERAGE) {
+          errors.push(
+            `地点增强 ${cat} 覆盖率不足 95%: ${present.length}/${expectedSlugs.length} (${(ratio * 100).toFixed(2)}%)`,
+          )
+        }
+      }
+      if (manifest.includesLocationAssets !== true) {
+        errors.push('manifest.includesLocationAssets 未设为 true')
+      }
+      if (
+        typeof manifest.locationMapAssetCount === 'number' &&
+        manifest.locationMapAssetCount !== locationMapAssetFilesTotal
+      ) {
+        errors.push(
+          `manifest.locationMapAssetCount (${manifest.locationMapAssetCount}) 与实际地点定位图数 (${locationMapAssetFilesTotal}) 不一致`,
+        )
+      }
+      if (
+        typeof manifest.locationSceneAssetCount === 'number' &&
+        manifest.locationSceneAssetCount !== locationSceneAssetFilesTotal
+      ) {
+        errors.push(
+          `manifest.locationSceneAssetCount (${manifest.locationSceneAssetCount}) 与实际地点实景图数 (${locationSceneAssetFilesTotal}) 不一致`,
+        )
+      }
+
+      const locationSpotChecks = [
+        { key: 'location-map/sinnoh-route-221', mode: 'apng' },
+        { key: 'location-map/johto-national-park', mode: 'gif8' },
+        { key: 'location-scene/sinnoh-route-221', mode: 'image' },
+        { key: 'location-scene/johto-national-park', mode: 'image' },
+      ]
+      let locSpotOk = 0
+      const locSpotDetails = []
+      for (const check of locationSpotChecks) {
+        const ent = entryByKey.get(check.key)
+        if (!ent) {
+          errors.push(`必抽地点资产缺失: ${check.key}`)
+          continue
+        }
+        const buf = await readEntryBuffer(fh, ent)
+        const magicExt = detectImageMagicExt(buf)
+        if (check.mode === 'apng') {
+          if (buf.length >= 32 && magicExt === 'png' && isAnimatedPng(buf)) {
+            locSpotOk += 1
+            locSpotDetails.push(`${check.key}[APNG+acTL](${formatBytes(buf.length)})`)
+          } else {
+            errors.push(
+              `必抽地点动图断言失败: ${check.key} (ext=${magicExt || 'unknown'}, acTL=${isAnimatedPng(buf)}, ${buf.length}B)`,
+            )
+          }
+        } else if (check.mode === 'gif8') {
+          if (buf.length >= 32 && isGif8(buf)) {
+            const gifHeader = buf.subarray(0, 6).toString('ascii')
+            locSpotOk += 1
+            locSpotDetails.push(`${check.key}[${gifHeader}](${formatBytes(buf.length)})`)
+          } else {
+            errors.push(
+              `必抽地点 GIF8 断言失败: ${check.key} (ext=${magicExt || 'unknown'}, ${buf.length}B)`,
+            )
+          }
+        } else if (buf.length >= 32 && hasValidMediaMagic('image', buf)) {
+          locSpotOk += 1
+          locSpotDetails.push(`${check.key}[${magicExt}](${formatBytes(buf.length)})`)
+        } else {
+          errors.push(`必抽地点实景图魔数失败: ${check.key} (${buf.length}B)`)
+        }
+      }
+      console.log(
+        `重点地点增强动图/实景硬断言: ${locSpotOk}/${locationSpotChecks.length} -> ${locSpotDetails.join(', ')}`,
+      )
+    }
+
+    // Android 硬上限余量检查
+    const totalEntries = entries.length
+    const entryHeadroom = MAX_TOTAL_ENTRIES - totalEntries
+    const sizeHeadroom = MAX_TOTAL_SIZE_BYTES - stat.size
+    const rawSizeHeadroom = MAX_TOTAL_SIZE_BYTES - totalRawBytes
+    console.log('-'.repeat(68))
+    console.log(
+      `容量边界 (Android 上限): 条目 ${totalEntries}/${MAX_TOTAL_ENTRIES} (余量 ${entryHeadroom}) | ZIP ${formatBytes(stat.size)}/4.00 GiB (余量 ${formatBytes(sizeHeadroom)}) | 原始 ${formatBytes(totalRawBytes)}/4.00 GiB (余量 ${formatBytes(rawSizeHeadroom)})`,
+    )
+    if (totalEntries > MAX_TOTAL_ENTRIES) {
+      errors.push(`ZIP 总条目超限: ${totalEntries} > ${MAX_TOTAL_ENTRIES}`)
+    }
+    if (stat.size > MAX_TOTAL_SIZE_BYTES) {
+      errors.push(`ZIP 总大小超限: ${stat.size} > ${MAX_TOTAL_SIZE_BYTES}`)
+    }
+    if (totalRawBytes > MAX_TOTAL_SIZE_BYTES) {
+      errors.push(`原始总大小超限: ${totalRawBytes} > ${MAX_TOTAL_SIZE_BYTES}`)
     }
 
     // 3. 随机抽检 20 张图片魔数有效且 >= 32B

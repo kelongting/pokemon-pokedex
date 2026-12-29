@@ -221,6 +221,8 @@ const MEDIA_PACK_VARIANT_LABELS: Readonly<
   trainer: { label: '训练家立绘', unit: '张' },
   badge: { label: '道馆徽章', unit: '张' },
   item: { label: '道具图标', unit: '张' },
+  'location-map': { label: '地点原版定位图', unit: '张' },
+  'location-scene': { label: '地点游戏实景图', unit: '张' },
 }
 
 const MEDIA_PACK_VARIANT_ORDER: readonly string[] = [
@@ -234,6 +236,8 @@ const MEDIA_PACK_VARIANT_ORDER: readonly string[] = [
   'item',
   'trainer',
   'badge',
+  'location-map',
+  'location-scene',
   'cry-latest',
   'cry-legacy',
   'sprite-gen8',
@@ -1365,7 +1369,12 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         unit: meta?.unit ?? '张',
         count,
         isItem: key === 'item',
-        isSpecialAsset: key === 'item' || key === 'trainer' || key === 'badge',
+        isSpecialAsset:
+          key === 'item' ||
+          key === 'trainer' ||
+          key === 'badge' ||
+          key === 'location-map' ||
+          key === 'location-scene',
       }
     })
   }, [packStats])
@@ -1381,6 +1390,31 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
   const hasPackItemAssets = Boolean(
     packStats?.hasPack &&
       (packStats.lastManifest?.includesItemAssets || packItemAssetCount > 0),
+  )
+
+  const packLocationAssetCounts = useMemo(() => {
+    const fromVarMap = packStats?.variants?.['location-map']
+    const fromVarScene = packStats?.variants?.['location-scene']
+    const mapCount =
+      typeof fromVarMap === 'number' && fromVarMap > 0
+        ? fromVarMap
+        : typeof packStats?.lastManifest?.locationMapAssetCount === 'number' &&
+            packStats.lastManifest.locationMapAssetCount > 0
+          ? packStats.lastManifest.locationMapAssetCount
+          : 0
+    const sceneCount =
+      typeof fromVarScene === 'number' && fromVarScene > 0
+        ? fromVarScene
+        : typeof packStats?.lastManifest?.locationSceneAssetCount === 'number' &&
+            packStats.lastManifest.locationSceneAssetCount > 0
+          ? packStats.lastManifest.locationSceneAssetCount
+          : 0
+    return { mapCount, sceneCount, total: mapCount + sceneCount }
+  }, [packStats])
+
+  const hasPackLocationAssets = Boolean(
+    packStats?.hasPack &&
+      (packStats.lastManifest?.includesLocationAssets || packLocationAssetCounts.total > 0),
   )
 
   const variantCountSummary = useMemo(() => {
@@ -1452,7 +1486,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             离线图片包与本地缓存
           </GlassDialogTitle>
           <GlassDialogDescription className="text-neutral-600 dark:text-slate-300">
-            命中本地图包零延迟离线加载宝可梦立绘、训练家、徽章与道具图标，缺失项自动走在线加载，互不影响。
+            命中本地图包零延迟离线加载宝可梦立绘、训练家、徽章、道具图标与地点图集，缺失项自动走在线加载，互不影响。
           </GlassDialogDescription>
 
           <input
@@ -1482,6 +1516,11 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   {hasPackItemAssets && (
                     <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-500/20 dark:text-amber-200">
                       已含道具图标
+                    </span>
+                  )}
+                  {hasPackLocationAssets && (
+                    <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[11px] font-medium text-teal-900 dark:bg-teal-500/20 dark:text-teal-200">
+                      已含地点图集
                     </span>
                   )}
                   <span
@@ -1528,6 +1567,15 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                       </span>
                     </div>
                   )}
+                  {hasPackLocationAssets && packLocationAssetCounts.total > 0 && (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-neutral-600 dark:text-slate-300">地点图集</span>
+                      <span className="lg-num font-medium text-teal-800 dark:text-teal-300">
+                        原版定位图 {packLocationAssetCounts.mapCount} 张 · 实景图{' '}
+                        {packLocationAssetCounts.sceneCount} 张
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-neutral-600 dark:text-slate-300">占用空间</span>
                     <span className="lg-num font-semibold">
@@ -1566,7 +1614,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 </div>
               ) : (
                 <p className="text-xs leading-relaxed text-neutral-600 dark:text-slate-300">
-                  导入全世代 .zip 离线包后，图鉴立绘、多形态、对战训练家与徽章以及全量道具图标都将直接读取本地资源，无需反复联网。
+                  导入全世代 .zip 离线包后，图鉴立绘、多形态、对战训练家与徽章、全量道具图标以及地点原版图集都将直接读取本地资源，无需反复联网。
                 </p>
               )}
 
@@ -1717,7 +1765,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             <span>确认移除离线图片包？</span>
           </GlassDialogTitle>
           <GlassDialogDescription className="text-[var(--dex-dialog-text-muted)]">
-            移除后将释放 {formatBytes(packStats?.totalBytes ?? 0)} 存储空间，但在断网状态下将无法离线加载图包内的宝可梦立绘、道具图标与叫声（已保存的在线按需缓存不受影响）。
+            移除后将释放 {formatBytes(packStats?.totalBytes ?? 0)} 存储空间，但在断网状态下将无法离线加载图包内的宝可梦立绘、道具图标、地点图集与叫声（已保存的在线按需缓存不受影响）。
           </GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose disabled={removingPack}>取消</GlassDialogClose>

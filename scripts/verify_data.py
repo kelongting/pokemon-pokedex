@@ -1905,8 +1905,8 @@ def main() -> int:
         gate_a_errs.append("缺少 locations-index.json 或 public/maps/regions/manifest.json")
     else:
         loc_idx_kb = loc_idx_path.stat().st_size / 1024.0
-        if loc_idx_kb > 750.0:
-            gate_a_errs.append(f"locations-index.json 体积超标: {loc_idx_kb:.1f} KB > 750 KB")
+        if loc_idx_kb > 850.0:
+            gate_a_errs.append(f"locations-index.json 体积超标: {loc_idx_kb:.1f} KB > 850 KB")
         loc_index = json.loads(loc_idx_path.read_text(encoding="utf-8"))
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         canvases = manifest.get("canvases") or {}
@@ -2141,6 +2141,141 @@ def main() -> int:
     if den_cnt < 276:
         golden_d_errs.append(f"巢穴映射不足 276: {den_cnt}")
     _assert(len(golden_d_errs) == 0, f"门禁 D 22 项高危黄金样本全通过, 异常={golden_d_errs[:6]}")
+
+    # --- 门禁 E：location-media-manifest.json + 双向一致性 + 保动画 + exact_point 边界 ---
+    gate_e_errs: list[str] = []
+    loc_media_path = DATA_DIR / "location-media-manifest.json"
+    if not loc_media_path.exists():
+        gate_e_errs.append("缺少 public/data/location-media-manifest.json")
+    else:
+        lm_bytes = loc_media_path.stat().st_size
+        if lm_bytes > 1.5 * 1024 * 1024:
+            gate_e_errs.append(f"location-media-manifest.json 超过 1.5 MiB: {lm_bytes / 1024 / 1024:.2f} MiB")
+        lm = json.loads(loc_media_path.read_text(encoding="utf-8"))
+        if lm.get("version") != 1:
+            gate_e_errs.append(f"location-media-manifest.json version={lm.get('version')} != 1")
+        if lm.get("allowedHosts") != ["media.52poke.com"]:
+            gate_e_errs.append(f"allowedHosts 异常: {lm.get('allowedHosts')}")
+
+        lm_maps = lm.get("location-map") or {}
+        lm_scenes = lm.get("location-scene") or {}
+        valid_exts = {"png", "gif", "webp", "jpg"}
+        valid_fmts = {"apng", "gif", "static"}
+
+        def _check_media_url(u: str, label: str, forbid_thumb: bool) -> None:
+            if not isinstance(u, str) or not u.startswith("https://media.52poke.com/wiki/"):
+                if len(gate_e_errs) < 12:
+                    gate_e_errs.append(f"{label} 非法 URL: {u!r}")
+                return
+            pu = urlparse(u)
+            if pu.scheme != "https" or (pu.hostname or "").lower() != "media.52poke.com":
+                if len(gate_e_errs) < 12:
+                    gate_e_errs.append(f"{label} 非法域名/协议: {u!r}")
+            if forbid_thumb and "/thumb/" in pu.path:
+                if len(gate_e_errs) < 12:
+                    gate_e_errs.append(f"{label} 严禁使用 /thumb/ URL（会拍平动画）: {u!r}")
+
+        for slug, ent in lm_maps.items():
+            if not slug_re.match(slug) or slug not in loc_by_id:
+                gate_e_errs.append(f"location-map 非法或未命中 slug: {slug}")
+            urls = ent.get("urls") or []
+            if not urls:
+                gate_e_errs.append(f"location-map.{slug} urls 为空")
+            for u in urls:
+                _check_media_url(u, f"location-map.{slug}", forbid_thumb=True)
+            if ent.get("ext") not in valid_exts:
+                gate_e_errs.append(f"location-map.{slug} ext 异常: {ent.get('ext')}")
+            if not isinstance(ent.get("animated"), bool):
+                gate_e_errs.append(f"location-map.{slug} animated 非 bool")
+            if ent.get("format") not in valid_fmts:
+                gate_e_errs.append(f"location-map.{slug} format 异常: {ent.get('format')}")
+            if not ent.get("sourceFile"):
+                gate_e_errs.append(f"location-map.{slug} 缺 sourceFile")
+
+        for slug, ent in lm_scenes.items():
+            if not slug_re.match(slug) or slug not in loc_by_id:
+                gate_e_errs.append(f"location-scene 非法或未命中 slug: {slug}")
+            urls = ent.get("urls") or []
+            if not urls:
+                gate_e_errs.append(f"location-scene.{slug} urls 为空")
+            for u in urls:
+                _check_media_url(u, f"location-scene.{slug}", forbid_thumb=False)
+            if ent.get("ext") not in valid_exts:
+                gate_e_errs.append(f"location-scene.{slug} ext 异常: {ent.get('ext')}")
+            if not ent.get("sourceFile"):
+                gate_e_errs.append(f"location-scene.{slug} 缺 sourceFile")
+
+        # 双向一致性 + 禁止 URL 渗入 locations-index.json
+        for lid, lobj in loc_by_id.items():
+            raw_str = json.dumps(lobj, ensure_ascii=False)
+            if "https://" in raw_str or "http://" in raw_str:
+                if len(gate_e_errs) < 12:
+                    gate_e_errs.append(f"locations-index.{lid} 混入 URL")
+            in_map = lid in lm_maps
+            in_scene = lid in lm_scenes
+            if bool(lobj.get("hasOriginalMap")) != in_map:
+                if len(gate_e_errs) < 12:
+                    gate_e_errs.append(f"hasOriginalMap 双向不一致: {lid} idx={lobj.get('hasOriginalMap')} manifest={in_map}")
+            if in_map and bool(lobj.get("originalMapAnimated")) != bool(lm_maps[lid].get("animated")):
+                if len(gate_e_errs) < 12:
+                    gate_e_errs.append(f"originalMapAnimated 不一致: {lid}")
+            if bool(lobj.get("hasSceneImage")) != in_scene:
+                if len(gate_e_errs) < 12:
+                    gate_e_errs.append(f"hasSceneImage 双向不一致: {lid} idx={lobj.get('hasSceneImage')} manifest={in_scene}")
+
+        # 黄金样本检查
+        r221_idx = loc_by_id.get("sinnoh-route-221") or {}
+        r221_map = lm_maps.get("sinnoh-route-221") or {}
+        if not (
+            r221_idx.get("hasOriginalMap") is True
+            and r221_idx.get("originalMapAnimated") is True
+            and r221_map.get("format") == "apng"
+            and r221_idx.get("hasSceneImage") is True
+        ):
+            gate_e_errs.append(f"sinnoh-route-221 黄金样本异常: idx={r221_idx.get('hasOriginalMap')}/{r221_idx.get('originalMapAnimated')}/{r221_idx.get('hasSceneImage')} map={r221_map}")
+
+        np_idx = loc_by_id.get("johto-national-park") or {}
+        np_map = lm_maps.get("johto-national-park") or {}
+        if not (
+            np_idx.get("hasOriginalMap") is True
+            and np_idx.get("originalMapAnimated") is True
+            and np_map.get("format") == "gif"
+            and np_idx.get("hasSceneImage") is True
+        ):
+            gate_e_errs.append(f"johto-national-park 黄金样本异常: idx={np_idx.get('hasOriginalMap')}/{np_idx.get('originalMapAnimated')}/{np_idx.get('hasSceneImage')} map={np_map}")
+
+        # 全部 exact_point 坐标均严格落在对应画布边界内
+        exact_point_cnt = 0
+        manifest_obj = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
+        canvases_e = manifest_obj.get("canvases") or {}
+        for lid, lobj in loc_by_id.items():
+            if lobj.get("coordinateType") != "exact_point":
+                continue
+            exact_point_cnt += 1
+            cm = canvases_e.get(lobj.get("mapCanvasId"))
+            if not cm:
+                gate_e_errs.append(f"exact_point {lid} 缺画布 {lobj.get('mapCanvasId')}")
+                continue
+            cw, ch = int(cm["coordWidth"]), int(cm["coordHeight"])
+            for sh in lobj.get("shapes") or []:
+                cs = sh.get("coords") or []
+                if sh.get("type") == "rect" and len(cs) == 4:
+                    x1, y1, x2, y2 = cs
+                    if not (0 <= x1 < x2 <= cw and 0 <= y1 < y2 <= ch):
+                        gate_e_errs.append(f"exact_point {lid} rect 越界: {cs} vs {cw}x{ch}")
+            ctr = lobj.get("center") or []
+            if len(ctr) == 2 and not (0 <= ctr[0] <= cw and 0 <= ctr[1] <= ch):
+                gate_e_errs.append(f"exact_point {lid} center 越界: {ctr} vs {cw}x{ch}")
+
+        fmt_dist: dict[str, int] = {}
+        for ent in lm_maps.values():
+            f = str(ent.get("format"))
+            fmt_dist[f] = fmt_dist.get(f, 0) + 1
+        print(
+            f"  [E] location-media-manifest={lm_bytes / 1024:.1f} KB, map={len(lm_maps)} ({fmt_dist}), "
+            f"scene={len(lm_scenes)}, exact_point={exact_point_cnt}"
+        )
+    _assert(len(gate_e_errs) == 0, f"门禁 E 地点媒体清单与像素差分坐标边界通过, 异常={gate_e_errs[:6]}")
 
     print("=" * 68)
     if errors:

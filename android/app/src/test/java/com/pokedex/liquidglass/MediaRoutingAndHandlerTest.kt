@@ -47,13 +47,22 @@ class MediaRoutingAndHandlerTest {
         assertTrue(MediaRouteParser.parse("/api/media/image/100001/artwork") is MediaRouteResult.BadRequest)
         assertTrue(MediaRouteParser.parse("/api/media/image/25/unknown-variant") is MediaRouteResult.BadRequest)
 
-        // 资产路由（trainer/badge/item）
+        // 资产路由（trainer/badge/item/location-map/location-scene）
         val assetOk = MediaRouteParser.parse("/api/media/trainer/cynthia")
         assertTrue(assetOk is MediaRouteResult.AssetMedia)
         assertEquals("image/trainer/cynthia", (assetOk as MediaRouteResult.AssetMedia).cacheKey)
+        val mapOk = MediaRouteParser.parse("/api/media/location-map/kanto-gen1-map")
+        assertTrue(mapOk is MediaRouteResult.AssetMedia)
+        assertEquals("image/location-map/kanto-gen1-map", (mapOk as MediaRouteResult.AssetMedia).cacheKey)
+        val sceneOk = MediaRouteParser.parse("/api/media/location-scene/vermilion-city-scene")
+        assertTrue(sceneOk is MediaRouteResult.AssetMedia)
+        assertEquals("image/location-scene/vermilion-city-scene", (sceneOk as MediaRouteResult.AssetMedia).cacheKey)
         assertTrue(MediaRouteParser.parse("/api/media/trainer") is MediaRouteResult.BadRequest)
         assertTrue(MediaRouteParser.parse("/api/media/trainer/BadUpper") is MediaRouteResult.BadRequest)
         assertTrue(MediaRouteParser.parse("/api/media/item/a/b") is MediaRouteResult.BadRequest)
+        assertTrue(MediaRouteParser.parse("/api/media/location-map") is MediaRouteResult.BadRequest)
+        assertTrue(MediaRouteParser.parse("/api/media/location-map/BadUpper") is MediaRouteResult.BadRequest)
+        assertTrue(MediaRouteParser.parse("/api/media/location-scene/a/b") is MediaRouteResult.BadRequest)
 
         // 管理接口短路 -> ShortCircuit404（防 Capacitor html5mode 误返 200 index.html）
         assertTrue(MediaRouteParser.parse("/api/cache/stats") is MediaRouteResult.ShortCircuit404)
@@ -225,5 +234,109 @@ class MediaRoutingAndHandlerTest {
         assertEquals("no-cache", packResp.headers["Cache-Control"])
         assertEquals("audio/mpeg", packResp.headers["Content-Type"])
         assertEquals(128, packResp.bodyStream.readBytes().size)
+    }
+
+    @Test
+    fun locationManifestLookup52PokeRefererAndMagicMimeHandling() {
+        val store = MediaPackStore(tempFolder.newFolder("loc-pack"), delayedCleanupMs = 0L)
+        val cache = OnlineMediaCache(tempFolder.newFolder("loc-cache"), maxBytes = 10_000_000L, flushDelayMs = 0L)
+
+        val locManifestFile = tempFolder.newFile("location-media-manifest.json")
+        locManifestFile.writeText(
+            """
+            {
+              "version": 1,
+              "allowedHosts": ["media.52poke.com"],
+              "location-map": {
+                "kanto-gen1": {
+                  "urls": ["https://media.52poke.com/wiki/kanto-gen1.gif"],
+                  "ext": "gif"
+                },
+                "paldea-apng": {
+                  "urls": ["https://media.52poke.com/wiki/paldea-apng.png"],
+                  "ext": "png"
+                }
+              },
+              "location-scene": {
+                "vermilion-city": {
+                  "urls": ["https://media.52poke.com/wiki/vermilion-city.png"],
+                  "ext": "webp"
+                }
+              }
+            }
+            """.trimIndent(),
+        )
+        val missingManifestFile = File(tempFolder.root, "not-exists-manifest.json")
+        val manifestRepo = AssetManifestRepository.fromFiles(missingManifestFile, locManifestFile)
+
+        assertNotNull(manifestRepo.resolve("location-map", "kanto-gen1"))
+        assertNotNull(manifestRepo.resolve("location-map", "paldea-apng"))
+        assertNotNull(manifestRepo.resolve("location-scene", "vermilion-city"))
+        assertNull(manifestRepo.resolve("location-scene", "missing-scene"))
+
+        val fakeGif = ByteArray(128) { 0x47 }.apply {
+            "GIF89a".toByteArray().copyInto(this, 0)
+        }
+        val fakeApng = ByteArray(128) { 0x10 }.apply {
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).copyInto(this, 0)
+            byteArrayOf(0x00, 0x00, 0x00, 0x08).copyInto(this, 8)
+            "acTL".toByteArray().copyInto(this, 12)
+        }
+        val fakeWebp = ByteArray(128) { 0x57 }.apply {
+            "RIFF".toByteArray().copyInto(this, 0)
+            "WEBP".toByteArray().copyInto(this, 8)
+        }
+
+        val recordedReferers = mutableListOf<String?>()
+        val handler = MediaRequestHandler(
+            mediaPackStore = store,
+            onlineMediaCache = cache,
+            assetManifestRepository = manifestRepo,
+            upstreamClient = UpstreamHttpClient { uri, headers, _, _ ->
+                recordedReferers.add(headers["Referer"])
+                when {
+                    uri.path.endsWith("kanto-gen1.gif") ->
+                        UpstreamFetchResponse(200, "image/gif", fakeGif)
+                    uri.path.endsWith("paldea-apng.png") ->
+                        UpstreamFetchResponse(200, "image/png", fakeApng)
+                    uri.path.endsWith("vermilion-city.png") ->
+                        UpstreamFetchResponse(200, "image/png", fakeWebp) // CDN 返回 webp 魔数
+                    else -> UpstreamFetchResponse(404, "text/plain", null)
+                }
+            },
+        )
+
+        val gifResp = handler.handle("GET", "/api/media/location-map/kanto-gen1", null)!!
+        assertEquals(200, gifResp.statusCode)
+        assertEquals("MISS", gifResp.headers["X-Pokedex-Cache"])
+        assertEquals("image/gif", gifResp.mimeType)
+        assertArrayEquals(fakeGif, gifResp.bodyStream.readBytes())
+
+        val apngResp = handler.handle("GET", "/api/media/location-map/paldea-apng", null)!!
+        assertEquals(200, apngResp.statusCode)
+        assertEquals("MISS", apngResp.headers["X-Pokedex-Cache"])
+        assertEquals("image/png", apngResp.mimeType)
+        assertArrayEquals(fakeApng, apngResp.bodyStream.readBytes())
+
+        val sceneResp = handler.handle("GET", "/api/media/location-scene/vermilion-city", null)!!
+        assertEquals(200, sceneResp.statusCode)
+        assertEquals("MISS", sceneResp.headers["X-Pokedex-Cache"])
+        assertEquals("image/webp", sceneResp.mimeType)
+        assertArrayEquals(fakeWebp, sceneResp.bodyStream.readBytes())
+
+        assertEquals(
+            listOf("https://wiki.52poke.com/", "https://wiki.52poke.com/", "https://wiki.52poke.com/"),
+            recordedReferers,
+        )
+
+        // 二次请求命中 LRU 缓存 HIT
+        val gifHit = handler.handle("GET", "/api/media/location-map/kanto-gen1", null)!!
+        assertEquals(200, gifHit.statusCode)
+        assertEquals("HIT", gifHit.headers["X-Pokedex-Cache"])
+        assertEquals(3, recordedReferers.size)
+
+        // 未登记地区资源安全返回 404
+        val missResp = handler.handle("GET", "/api/media/location-scene/missing-scene", null)!!
+        assertEquals(404, missResp.statusCode)
     }
 }

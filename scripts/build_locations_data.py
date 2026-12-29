@@ -68,8 +68,10 @@ XML_PATH = WIKI_DATA_DIR / "52poke-2026.09.27.xml.gz"
 MANIFEST_PATH = ROOT_DIR / "public" / "maps" / "regions" / "manifest.json"
 OUT_INDEX_PATH = ROOT_DIR / "public" / "data" / "locations-index.json"
 OUT_LOC_DIR = ROOT_DIR / "public" / "data" / "locations"
+LOC_MEDIA_MANIFEST_PATH = ROOT_DIR / "public" / "data" / "location-media-manifest.json"
 CACHE_DIR = ROOT_DIR / ".cache"
 OUT_TITLE_MAP_PATH = CACHE_DIR / "locations_title_map.json"
+PIXEL_DIFF_COORDS_PATH = CACHE_DIR / "pixel_diff_coords.json"
 POKEDEX_INDEX_PATH = ROOT_DIR / "public" / "data" / "pokedex-index.json"
 ITEMS_PATH = ROOT_DIR / "public" / "data" / "items.json"
 ITEM_ACQ_PATH = ROOT_DIR / "public" / "data" / "item-acquisitions.json"
@@ -1848,6 +1850,50 @@ def main() -> int:
             else:
                 rec["coordinateNote"] = f"该地点暂无独立地图多边形，已归入{rname}总览底图"
 
+    # 4b. 叠加高置信像素差分补录坐标（仅升级仍为 region_only 且严格落在画布边界内的项）
+    pixel_diff_applied = 0
+    if PIXEL_DIFF_COORDS_PATH.exists():
+        pd_map = json.loads(PIXEL_DIFF_COORDS_PATH.read_text(encoding="utf-8"))
+        for rec in items_ordered:
+            if rec["coordinateType"] != "region_only":
+                continue
+            pd = pd_map.get(rec["id"])
+            if not pd or pd.get("mapCanvasId") != rec["mapCanvasId"]:
+                continue
+            cmeta = manifest_canvases.get(rec["mapCanvasId"])
+            if not cmeta:
+                continue
+            cw, ch = int(cmeta["coordWidth"]), int(cmeta["coordHeight"])
+            shapes = pd.get("shapes") or []
+            center = pd.get("center") or []
+            if (
+                len(shapes) == 1
+                and shapes[0].get("type") == "rect"
+                and len(shapes[0].get("coords") or []) == 4
+                and len(center) == 2
+            ):
+                x1, y1, x2, y2 = shapes[0]["coords"]
+                cx, cy = center
+                if 0 <= x1 < x2 <= cw and 0 <= y1 < y2 <= ch and 0 <= cx <= cw and 0 <= cy <= ch:
+                    rec["coordinateType"] = "exact_point"
+                    rec["shapes"] = shapes
+                    rec["center"] = center
+                    rec["coordinateNote"] = str(pd.get("coordinateNote") or "源自 52poke 原版定位图像素差分核准")
+                    pixel_diff_applied += 1
+        print(f"[locations] 已应用像素差分高置信坐标: {pixel_diff_applied} 处")
+
+    # 加载 location-media-manifest.json（用于注入极轻量媒体标记，严禁把 URL 塞进 locations-index.json）
+    loc_map_media: dict[str, dict[str, Any]] = {}
+    loc_scene_media: dict[str, dict[str, Any]] = {}
+    if LOC_MEDIA_MANIFEST_PATH.exists():
+        lm_data = json.loads(LOC_MEDIA_MANIFEST_PATH.read_text(encoding="utf-8"))
+        loc_map_media = lm_data.get("location-map") or {}
+        loc_scene_media = lm_data.get("location-scene") or {}
+        print(
+            f"[locations] 已加载 location-media-manifest.json: "
+            f"location-map={len(loc_map_media)}, location-scene={len(loc_scene_media)}"
+        )
+
     # 5. 构建 connections 连接关系
     for rec in items_ordered:
         flds = rec["fields"]
@@ -1995,6 +2041,18 @@ def main() -> int:
             det["linkedSubPages"] = rec["linkedSubPages"]
         if boss_by_loc_id.get(rec["id"]):
             det["relatedBossIds"] = boss_by_loc_id[rec["id"]][:12]
+        m_ent = loc_map_media.get(rec["id"])
+        if m_ent:
+            det["hasOriginalMap"] = True
+            if m_ent.get("animated"):
+                det["originalMapAnimated"] = True
+            if m_ent.get("sourceFile"):
+                det["originalMapSourceFile"] = str(m_ent["sourceFile"])
+        s_ent = loc_scene_media.get(rec["id"])
+        if s_ent:
+            det["hasSceneImage"] = True
+            if s_ent.get("sourceFile"):
+                det["sceneSourceFile"] = str(s_ent["sourceFile"])
         details_by_id[rec["id"]] = det
 
     # 10. 若开启 --with-reverse，用精灵/道具/TM 已核准 locSpans 做双向补齐（不篡改 hasOwnWildTable / hasOwnItemTable）
@@ -2167,6 +2225,16 @@ def main() -> int:
             idx_item["parentNameZh"] = det["parentNameZh"]
         if det.get("coordinateNote"):
             idx_item["coordinateNote"] = det["coordinateNote"]
+        if det.get("hasOriginalMap"):
+            idx_item["hasOriginalMap"] = True
+        if det.get("originalMapAnimated"):
+            idx_item["originalMapAnimated"] = True
+        if det.get("originalMapSourceFile"):
+            idx_item["originalMapSourceFile"] = det["originalMapSourceFile"]
+        if det.get("hasSceneImage"):
+            idx_item["hasSceneImage"] = True
+        if det.get("sceneSourceFile"):
+            idx_item["sceneSourceFile"] = det["sceneSourceFile"]
         index_locations.append(idx_item)
 
     # 12. 写出 .cache/locations_title_map.json

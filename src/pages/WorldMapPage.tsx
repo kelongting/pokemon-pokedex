@@ -919,6 +919,11 @@ export function WorldMapPage() {
   // 通用：底部核准溯源栏
   const renderVerificationFooter = () => {
     if (!activeIndexItem || !coordMeta) return null
+    const originalMapFormatNote = activeIndexItem.originalMapAnimated
+      ? activeIndexItem.originalMapSourceFile?.toLowerCase().endsWith('.gif')
+        ? 'GIF 动图'
+        : 'APNG 动图'
+      : ''
     return (
       <footer className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/55 px-3.5 py-2.5 text-[11px] text-[var(--dex-text-muted)]">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -938,6 +943,15 @@ export function WorldMapPage() {
           </span>
           {activeIndexItem.coordinateNote && (
             <span className="text-[var(--dex-text)]">{activeIndexItem.coordinateNote}</span>
+          )}
+          {activeIndexItem.hasOriginalMap && activeIndexItem.originalMapSourceFile && (
+            <span>
+              原版定位图：{activeIndexItem.originalMapSourceFile}
+              {originalMapFormatNote ? `（${originalMapFormatNote}）` : ''}
+            </span>
+          )}
+          {activeIndexItem.hasSceneImage && activeIndexItem.sceneSourceFile && (
+            <span>实景图：{activeIndexItem.sceneSourceFile}</span>
           )}
         </div>
         <button

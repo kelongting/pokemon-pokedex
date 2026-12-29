@@ -21,6 +21,7 @@ const CACHE_ROOT = path.resolve(__dirname, '.cache', 'media')
 const IMPORTED_ROOT = path.resolve(__dirname, '.cache', 'imported-media')
 const BATTLE_MANIFEST_PATH = path.resolve(__dirname, 'public', 'data', 'battle-media-manifest.json')
 const ITEM_MANIFEST_PATH = path.resolve(__dirname, 'public', 'data', 'item-media-manifest.json')
+const LOCATION_MANIFEST_PATH = path.resolve(__dirname, 'public', 'data', 'location-media-manifest.json')
 
 type MediaKind = 'image' | 'audio'
 
@@ -392,7 +393,7 @@ async function handleMediaProxy(req: IncomingMessage, res: ServerResponse, next:
       req,
       res,
       pathname,
-      manifestPaths: [BATTLE_MANIFEST_PATH, ITEM_MANIFEST_PATH],
+      manifestPaths: [BATTLE_MANIFEST_PATH, ITEM_MANIFEST_PATH, LOCATION_MANIFEST_PATH],
       importedDir: IMPORTED_ROOT,
       cacheDir: CACHE_ROOT,
       inFlight,

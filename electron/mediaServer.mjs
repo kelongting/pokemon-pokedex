@@ -170,6 +170,7 @@ export async function startMediaServer({
   const indexHtmlPath = path.join(resolvedDistDir, 'index.html')
   const battleManifestPath = path.join(resolvedDistDir, 'data', 'battle-media-manifest.json')
   const itemManifestPath = path.join(resolvedDistDir, 'data', 'item-media-manifest.json')
+  const locationManifestPath = path.join(resolvedDistDir, 'data', 'location-media-manifest.json')
 
   await fsp.mkdir(resolvedCacheDir, { recursive: true })
   await fsp.mkdir(resolvedImportedDir, { recursive: true })
@@ -518,7 +519,7 @@ export async function startMediaServer({
         req,
         res,
         pathname,
-        manifestPaths: [battleManifestPath, itemManifestPath],
+        manifestPaths: [battleManifestPath, itemManifestPath, locationManifestPath],
         importedDir: resolvedImportedDir,
         cacheDir: resolvedCacheDir,
         inFlight,

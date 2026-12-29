@@ -189,8 +189,14 @@ after(() => {
 // ---------------------------------------------------------------------------
 
 describe('item 资产媒体注册表与路径校验', () => {
-  it('ASSET_IMAGE_CATEGORIES 包含 trainer、badge、item', () => {
-    assert.deepEqual([...ASSET_IMAGE_CATEGORIES], ['trainer', 'badge', 'item'])
+  it('ASSET_IMAGE_CATEGORIES 包含 trainer、badge、item、location-map、location-scene', () => {
+    assert.deepEqual([...ASSET_IMAGE_CATEGORIES], [
+      'trainer',
+      'badge',
+      'item',
+      'location-map',
+      'location-scene',
+    ])
   })
 
   it('isAssetMediaPath 正确识别 /api/media/item 命名空间并排除非资产路径', () => {

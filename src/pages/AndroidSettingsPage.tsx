@@ -74,7 +74,7 @@ const VERSIONS_BY_GEN: ReadonlyArray<{ gen: number; versions: GameVersionInfo[] 
 const MEDIA_PACK_ERROR_HINTS: Readonly<Record<string, string>> = {
   UNSEEKABLE_URI: '该文件来源无法随机读取（常见于部分云盘或中转应用）。请先将 .zip 图包保存到手机本地「下载」目录后重新选择。',
   CORRUPT_ZIP: '所选文件不是有效的 ZIP 压缩包或文件已损坏，请重新下载后重试。',
-  NO_VALID_ENTRIES: '未在该压缩包中检测到受支持的宝可梦图片、道具或叫声条目，请确认选择了正确的离线图包。',
+  NO_VALID_ENTRIES: '未在该压缩包中检测到受支持的宝可梦图片、道具、地点图集或叫声条目，请确认选择了正确的离线图包。',
   INSUFFICIENT_SPACE: '设备内部可用存储空间不足（需满足预计解压大小并保留至少 300 MB 系统安全余量），请清理空间后再导入。',
   PERMISSION_DENIED: '没有读取所选文件的权限，请重新通过系统文件选择器授权选取。',
   READ_FAILED: '读取所选压缩包失败，请确认文件完整且位于手机本地存储中。',
@@ -410,6 +410,26 @@ export function AndroidSettingsPage() {
     return null
   }, [packStats?.availableBytes, deviceInfo?.availableInternalBytes])
 
+  const packLocationAssetCounts = useMemo(() => {
+    const fromVarMap = packStats?.variants?.['location-map']
+    const fromVarScene = packStats?.variants?.['location-scene']
+    const mapCount =
+      typeof fromVarMap === 'number' && fromVarMap > 0
+        ? fromVarMap
+        : typeof packStats?.lastManifest?.locationMapAssetCount === 'number' &&
+            packStats.lastManifest.locationMapAssetCount > 0
+          ? packStats.lastManifest.locationMapAssetCount
+          : 0
+    const sceneCount =
+      typeof fromVarScene === 'number' && fromVarScene > 0
+        ? fromVarScene
+        : typeof packStats?.lastManifest?.locationSceneAssetCount === 'number' &&
+            packStats.lastManifest.locationSceneAssetCount > 0
+          ? packStats.lastManifest.locationSceneAssetCount
+          : 0
+    return { mapCount, sceneCount, total: mapCount + sceneCount }
+  }, [packStats])
+
   const cacheMaxBytes = cacheStats?.maxBytes || MAX_ONLINE_CACHE_BYTES
   const cachePercent = Math.min(
     100,
@@ -495,7 +515,7 @@ export function AndroidSettingsPage() {
             <div>
               <h2 className="text-sm font-bold text-[var(--dex-text)]">离线资源管理（单容器图包）</h2>
               <p className="text-[11px] text-[var(--dex-text-muted)]">
-                无网络环境下本地零延迟加载全世代立绘、道具图标与宝可梦叫声
+                无网络环境下本地零延迟加载全世代立绘、道具图标、地点图集与宝可梦叫声
               </p>
             </div>
           </div>
@@ -538,6 +558,15 @@ export function AndroidSettingsPage() {
               {availableSpaceBytes !== null ? formatBytes(availableSpaceBytes) : '待检测'}
             </span>
           </div>
+          {packStats?.hasPack && packLocationAssetCounts.total > 0 && (
+            <div className="col-span-2 flex flex-wrap items-center justify-between gap-1 border-t border-[var(--dex-border)]/70 pt-2">
+              <span className="text-[11px] text-[var(--dex-text-muted)]">地点图集</span>
+              <span className="lg-num font-semibold text-teal-700 dark:text-teal-300">
+                地点原版定位图 {packLocationAssetCounts.mapCount.toLocaleString('zh-CN')} 张 · 地点游戏实景图{' '}
+                {packLocationAssetCounts.sceneCount.toLocaleString('zh-CN')} 张
+              </span>
+            </div>
+          )}
         </div>
 
         {/* 预检结果卡片 */}
@@ -1085,7 +1114,7 @@ export function AndroidSettingsPage() {
             <span>确认移除离线图片包？</span>
           </GlassDialogTitle>
           <GlassDialogDescription className="text-[var(--dex-dialog-text-muted)]">
-            移除后将释放 {formatBytes(packStats?.totalBytes ?? 0)} 空间，但在断网状态下将无法离线加载图包内的立绘、道具图标与宝可梦叫声（在线按需缓存不受影响，联网后会自动按需重新加载）。
+            移除后将释放 {formatBytes(packStats?.totalBytes ?? 0)} 空间，但在断网状态下将无法离线加载图包内的立绘、道具图标、地点图集与宝可梦叫声（在线按需缓存不受影响，联网后会自动按需重新加载）。
           </GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose disabled={removingPack}>取消</GlassDialogClose>

@@ -445,6 +445,9 @@ export interface MediaPackManifest {
   badgeAssetCount?: number
   includesItemAssets?: boolean
   itemAssetCount?: number
+  includesLocationAssets?: boolean
+  locationMapAssetCount?: number
+  locationSceneAssetCount?: number
   [key: string]: unknown
 }
 

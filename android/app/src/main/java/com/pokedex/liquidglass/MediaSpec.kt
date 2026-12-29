@@ -59,6 +59,8 @@ object MediaSpec {
         "trainer",
         "badge",
         "item",
+        "location-map",
+        "location-scene",
     )
 
     val ALL_MEDIA_EXTS: Set<String> = setOf("png", "gif", "webp", "jpg", "jpeg", "ogg", "mp3")
@@ -334,7 +336,7 @@ sealed class MediaRouteResult {
 object MediaRouteParser {
     private val MANAGEMENT_API_RE = Regex("^/api/(cache|media-pack)(/.*)?$")
     private val POKEMON_MEDIA_RE = Regex("^/api/media/(image|audio)/([0-9]{1,5})/([a-z0-9-]+)$")
-    private val ASSET_MEDIA_RE = Regex("^/api/media/(trainer|badge|item)/([a-z0-9][a-z0-9-]{0,63})$")
+    private val ASSET_MEDIA_RE = Regex("^/api/media/(trainer|badge|item|location-map|location-scene)/([a-z0-9][a-z0-9-]{0,63})$")
     private val SLUG_RE = Regex("^[a-z0-9-]{1,48}$")
 
     fun isAssetNamespace(path: String): Boolean {
