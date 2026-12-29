@@ -19,6 +19,7 @@ import { GlassButton } from '@/components/liquid-glass'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { useAudioActivity, useSpeechStatus } from '@/components/AudioControls'
+import { LocationRichText } from '@/components/maps/LocationRichText'
 import {
   GAME_VERSIONS,
   matchesAvailabilityVersion,
@@ -154,12 +155,24 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
     return map
   }, [availabilityByGen])
 
+  const totalAvailRowCount = useMemo(
+    () => availabilityByGen.reduce((sum, g) => sum + (g.rows?.length ?? 0), 0),
+    [availabilityByGen],
+  )
+
   const defaultAvailGen = useMemo(() => {
     if (versionInfo && (availGenMap.get(versionInfo.gen)?.rows?.length ?? 0) > 0) {
       return versionInfo.gen
     }
+    // 修复 td.hide 丢行后全世代总行数显著增多，默认优先聚焦最新有记录世代避免百行长表直接铺开
+    if (totalAvailRowCount > 30 && availabilityByGen.length > 1) {
+      const withRows = availabilityByGen.filter((g) => (g.rows?.length ?? 0) > 0)
+      if (withRows.length > 0) {
+        return withRows[withRows.length - 1].gen
+      }
+    }
     return 0
-  }, [availGenMap, versionInfo])
+  }, [availGenMap, versionInfo, totalAvailRowCount, availabilityByGen])
 
   const defaultFlavorGen = useMemo(() => {
     const withEntries = flavorTextsByGen.filter((g) => (g.entries?.length ?? 0) > 0)
@@ -169,6 +182,7 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
 
   const [selectedAvailGen, setSelectedAvailGen] = useState<number>(defaultAvailGen)
   const [availKeyword, setAvailKeyword] = useState<string>('')
+  const [availExpandedAll, setAvailExpandedAll] = useState<boolean>(false)
   const [selectedFlavorGen, setSelectedFlavorGen] = useState<number>(defaultFlavorGen)
   const [speakingKey, setSpeakingKey] = useState<string | null>(null)
   const [regionalDexes, setRegionalDexes] = useState<RegionalDexDataset | null>(() =>
@@ -278,6 +292,7 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
       location: string
       method: string
       note: string
+      locSpans?: Array<string | [string, string]>
     }> = []
 
     for (const g of targetGens) {
@@ -474,7 +489,19 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
                   key={`${loc}-${idx}`}
                   className="inline-flex max-w-full items-center truncate rounded-full border border-sky-300/60 bg-[var(--dex-panel-bg)]/90 px-2.5 py-0.5 text-[11px] text-[var(--dex-text)] dark:border-sky-500/35"
                 >
-                  {loc}
+                  <LocationRichText
+                    text={loc}
+                    context={{ gen: versionInfo.gen, versionId: versionInfo.id }}
+                    sourceContext={{
+                      kind: 'pokemon',
+                      id: detail.id,
+                      nameZh: detail.nameZh,
+                      versionId: versionInfo.id,
+                      versions: versionInfo.name,
+                      gen: versionInfo.gen,
+                      detailText: loc,
+                    }}
+                  />
                 </span>
               ))}
             </div>
@@ -703,8 +730,18 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
           })}
         </div>
 
-        {/* 高可读获得方式表格 */}
-        {flattenedAvailRows.length > 0 ? (
+        {/* 高可读获得方式表格（超长结果默认折叠前 60 行，避免百行长表拖慢滚动） */}
+        {flattenedAvailRows.length > 0 ? (() => {
+          const COLLAPSE_LIMIT = 60
+          const shouldCollapse =
+            !availKeyword.trim() &&
+            !availExpandedAll &&
+            flattenedAvailRows.length > COLLAPSE_LIMIT
+          const visibleAvailRows = shouldCollapse
+            ? flattenedAvailRows.slice(0, COLLAPSE_LIMIT)
+            : flattenedAvailRows
+          return (
+          <div className="flex flex-col gap-2">
           <div className="dex-table-scroll dex-scroll rounded-2xl border border-[var(--dex-border)]">
             <table className="w-full min-w-[600px] border-collapse text-left text-sm">
               <thead>
@@ -718,7 +755,7 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--dex-border)]">
-                {flattenedAvailRows.map((row, idx) => {
+                {visibleAvailRows.map((row, idx) => {
                   const isCurrentVersionRow =
                     versionInfo !== null &&
                     matchesAvailabilityVersion(row.versions, versionInfo, row.gen)
@@ -764,7 +801,26 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
                         </div>
                       </td>
                       <td className="px-3 py-2.5 text-xs text-[var(--dex-text)]">
-                        {row.location || '—'}
+                        {row.location ? (
+                          <LocationRichText
+                            text={row.location}
+                            spans={row.locSpans}
+                            context={{
+                              gen: row.gen,
+                              versions: row.versions,
+                              versionId: isCurrentVersionRow ? versionInfo?.id : undefined,
+                            }}
+                            sourceContext={{
+                              kind: 'pokemon',
+                              id: detail.id,
+                              nameZh: detail.nameZh,
+                              versionId: isCurrentVersionRow ? versionInfo?.id : undefined,
+                              versions: row.versions,
+                              gen: row.gen,
+                              detailText: [row.method, row.note].filter(Boolean).join(' · ') || undefined,
+                            }}
+                          />
+                        ) : '—'}
                       </td>
                       <td className="px-3 py-2.5 text-xs text-[var(--dex-text)]">
                         {row.method || '—'}
@@ -778,7 +834,20 @@ export function DistributionTab({ detail, activeForm }: DistributionTabProps) {
               </tbody>
             </table>
           </div>
-        ) : (
+          {!availKeyword.trim() && flattenedAvailRows.length > COLLAPSE_LIMIT && (
+            <button
+              type="button"
+              onClick={() => setAvailExpandedAll((prev) => !prev)}
+              className="cursor-pointer self-center rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-4 py-1 text-xs font-semibold text-[var(--dex-text)] transition-colors hover:border-[var(--dex-accent)] hover:text-[var(--dex-accent)]"
+            >
+              {availExpandedAll
+                ? '收起超长分布表（仅显示前 60 行）'
+                : `展开全部 ${flattenedAvailRows.length} 条记录（还有 ${flattenedAvailRows.length - COLLAPSE_LIMIT} 条）`}
+            </button>
+          )}
+          </div>
+          )
+        })() : (
           <div className="rounded-2xl border border-dashed border-[var(--dex-border)] p-5 text-center text-sm text-[var(--dex-text-muted)]">
             {availKeyword.trim()
               ? '没有匹配该关键词的栖息地或获得方式记录。'

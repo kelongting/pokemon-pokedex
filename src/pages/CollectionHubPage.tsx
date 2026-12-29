@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  Compass,
   Copy,
   Download,
   ExternalLink,
@@ -1046,6 +1047,18 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
             </span>
           </div>
 
+          {/* 清晰区分「地区图鉴（收集）」与「地区地图（地理）」 */}
+          <div className="flex items-center justify-between gap-2 px-1 text-[11px] text-[var(--dex-text-muted)]">
+            <span className="truncate">地区图鉴（收集进度）</span>
+            <Link
+              to="/maps"
+              className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-teal-300/75 bg-teal-50/85 px-2.5 font-semibold whitespace-nowrap text-teal-800 active:scale-95 dark:border-teal-500/40 dark:bg-teal-950/45 dark:text-teal-200"
+            >
+              <Compass className="size-3" aria-hidden />
+              <span>前往地区地图 →</span>
+            </Link>
+          </div>
+
           {/* 安卓专属：当前游玩版本默认折叠为单行紧凑条，点击「切换 ▾」才展开 */}
           <section
             aria-label="当前游玩版本快速切换"
@@ -1195,6 +1208,14 @@ export function CollectionHubPage({ items: propItems }: CollectionHubPageProps =
                   形态 {formCaught.length}
                 </span>
               )}
+              <Link
+                to="/maps"
+                title="区分收集图鉴与地理地图：前往 1–9 世代地区地图定位与反查"
+                className="inline-flex items-center gap-1 rounded-full border border-teal-300/75 bg-teal-50/85 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-teal-800 transition-colors hover:border-teal-400 hover:bg-teal-100/90 dark:border-teal-500/40 dark:bg-teal-950/45 dark:text-teal-200 dark:hover:border-teal-400/70"
+              >
+                <Compass className="size-3" aria-hidden />
+                <span>前往地区地图 →</span>
+              </Link>
             </div>
             <p className="mt-0.5 text-xs text-[var(--dex-text-muted)]">
               24 份官方地区图鉴追踪 · 20 组双版本限定换宠清单 · 游戏同款 6×5 活体盒位

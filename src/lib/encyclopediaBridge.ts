@@ -1,6 +1,7 @@
+import type { LocationSourceContext } from '@/types/location'
 import type { MoveMethodBucket } from '@/types/pokemon'
 
-export type EncyclopediaKind = 'ability' | 'move'
+export type EncyclopediaKind = 'ability' | 'move' | 'item' | 'location'
 export type MoveDialogSortKey = 'ease' | 'stat' | 'id'
 
 export interface EncyclopediaHistoryItem {
@@ -10,6 +11,10 @@ export interface EncyclopediaHistoryItem {
   method?: MoveMethodBucket | 'all'
   sort?: MoveDialogSortKey
   filter?: string
+  locationId?: string
+  versionId?: string
+  sourceContext?: LocationSourceContext
+  itemQuery?: string
 }
 
 /** 通过路由 location.state.resumeDialog 传给宝可梦详情页的回溯上下文 */
@@ -50,8 +55,24 @@ export interface OpenMoveEventDetail {
   preserveHistory?: boolean
 }
 
+export interface OpenItemEventDetail {
+  nameOrId: string
+  fromHistory?: boolean
+  preserveHistory?: boolean
+}
+
+export interface OpenLocationEventDetail {
+  locationId: string
+  versionId?: string
+  sourceContext?: LocationSourceContext
+  fromHistory?: boolean
+  preserveHistory?: boolean
+}
+
 export const OPEN_ABILITY_DIALOG_EVENT = 'pokedex:open-ability-dialog'
 export const OPEN_MOVE_DIALOG_EVENT = 'pokedex:open-move-dialog'
+export const OPEN_ITEM_DIALOG_EVENT = 'pokedex:open-item-dialog'
+export const OPEN_LOCATION_DIALOG_EVENT = 'pokedex:open-location-dialog'
 export const ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT = 'pokedex:encyclopedia-active-changed'
 
 export const MOVES_DRAFT_STORAGE_KEY = 'pokedex:moves-workshop-draft'
@@ -192,11 +213,81 @@ export function openMoveFromBridge(
   window.dispatchEvent(new CustomEvent<OpenMoveEventDetail>(OPEN_MOVE_DIALOG_EVENT, { detail }))
 }
 
+export interface OpenItemBridgeOptions {
+  pushFrom?: EncyclopediaHistoryItem
+  clearHistory?: boolean
+  fromHistory?: boolean
+}
+
+export function openItemFromBridge(
+  nameOrId: string,
+  options: OpenItemBridgeOptions = {},
+): void {
+  const clean = String(nameOrId ?? '').trim()
+  if (!clean || typeof window === 'undefined') return
+  if (options.clearHistory) {
+    clearEncyclopediaHistory()
+  }
+  if (options.pushFrom) {
+    pushEncyclopediaHistory(options.pushFrom)
+  }
+  window.dispatchEvent(
+    new CustomEvent<OpenItemEventDetail>(OPEN_ITEM_DIALOG_EVENT, {
+      detail: {
+        nameOrId: clean,
+        fromHistory: Boolean(options.fromHistory),
+        preserveHistory: Boolean(options.pushFrom || options.fromHistory),
+      },
+    }),
+  )
+}
+
+export interface OpenLocationBridgeOptions {
+  versionId?: string
+  sourceContext?: LocationSourceContext
+  pushFrom?: EncyclopediaHistoryItem
+  clearHistory?: boolean
+  fromHistory?: boolean
+}
+
+export function openLocationFromBridge(
+  locationId: string,
+  options: OpenLocationBridgeOptions = {},
+): void {
+  const clean = String(locationId ?? '').trim()
+  if (!clean || typeof window === 'undefined') return
+  if (options.clearHistory) {
+    clearEncyclopediaHistory()
+  }
+  if (options.pushFrom) {
+    pushEncyclopediaHistory(options.pushFrom)
+  }
+  window.dispatchEvent(
+    new CustomEvent<OpenLocationEventDetail>(OPEN_LOCATION_DIALOG_EVENT, {
+      detail: {
+        locationId: clean,
+        versionId: options.versionId,
+        sourceContext: options.sourceContext,
+        fromHistory: Boolean(options.fromHistory),
+        preserveHistory: Boolean(options.pushFrom || options.fromHistory),
+      },
+    }),
+  )
+}
+
 export function goBackEncyclopedia(): EncyclopediaHistoryItem | null {
   const prev = popEncyclopediaHistory()
   if (!prev) return null
   if (prev.kind === 'ability') {
     openAbilityFromBridge(prev.name, { fromHistory: true })
+  } else if (prev.kind === 'item') {
+    openItemFromBridge(prev.itemQuery ?? prev.name, { fromHistory: true })
+  } else if (prev.kind === 'location') {
+    openLocationFromBridge(prev.locationId ?? prev.name, {
+      versionId: prev.versionId,
+      sourceContext: prev.sourceContext,
+      fromHistory: true,
+    })
   } else {
     openMoveFromBridge(prev.name, {
       gen: prev.gen,
@@ -209,12 +300,47 @@ export function goBackEncyclopedia(): EncyclopediaHistoryItem | null {
   return prev
 }
 
+function sanitizeSourceContext(raw: unknown): LocationSourceContext | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const obj = raw as Record<string, unknown>
+  if (obj.kind !== 'pokemon' && obj.kind !== 'item' && obj.kind !== 'tm') return undefined
+  const idValid =
+    (typeof obj.id === 'string' && obj.id.trim().length > 0) ||
+    (typeof obj.id === 'number' && Number.isFinite(obj.id))
+  if (!idValid || typeof obj.nameZh !== 'string' || !obj.nameZh.trim()) return undefined
+  const ctx: LocationSourceContext = {
+    kind: obj.kind,
+    id: typeof obj.id === 'string' ? obj.id.trim() : (obj.id as number),
+    nameZh: obj.nameZh.trim(),
+  }
+  if (typeof obj.versionId === 'string' && obj.versionId.trim()) {
+    ctx.versionId = obj.versionId.trim()
+  }
+  if (typeof obj.versions === 'string' && obj.versions.trim()) {
+    ctx.versions = obj.versions.trim()
+  }
+  if (typeof obj.gen === 'number' && obj.gen >= 1 && obj.gen <= 9) {
+    ctx.gen = obj.gen
+  }
+  if (typeof obj.detailText === 'string' && obj.detailText.trim()) {
+    ctx.detailText = obj.detailText.trim()
+  }
+  return ctx
+}
+
 export function parseResumeDialogState(state: unknown): ResumeDialogState | null {
   if (!state || typeof state !== 'object') return null
   const raw = (state as { resumeDialog?: unknown }).resumeDialog
   if (!raw || typeof raw !== 'object') return null
   const item = raw as Record<string, unknown>
-  if (item.kind !== 'ability' && item.kind !== 'move') return null
+  if (
+    item.kind !== 'ability' &&
+    item.kind !== 'move' &&
+    item.kind !== 'item' &&
+    item.kind !== 'location'
+  ) {
+    return null
+  }
   if (typeof item.name !== 'string' || !item.name.trim()) return null
 
   const out: ResumeDialogState = {
@@ -239,6 +365,19 @@ export function parseResumeDialogState(state: unknown): ResumeDialogState | null
   }
   if (typeof item.filter === 'string') {
     out.filter = item.filter
+  }
+  if (typeof item.locationId === 'string' && item.locationId.trim()) {
+    out.locationId = item.locationId.trim()
+  }
+  if (typeof item.versionId === 'string' && item.versionId.trim()) {
+    out.versionId = item.versionId.trim()
+  }
+  if (typeof item.itemQuery === 'string' && item.itemQuery.trim()) {
+    out.itemQuery = item.itemQuery.trim()
+  }
+  const sourceContext = sanitizeSourceContext(item.sourceContext)
+  if (sourceContext) {
+    out.sourceContext = sourceContext
   }
   return out
 }

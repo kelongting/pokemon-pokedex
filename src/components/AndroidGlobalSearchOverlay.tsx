@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { ArrowLeft, Search, X } from 'lucide-react'
 import type { GlassSearchItem, GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 import { useBackHandler } from '@/lib/backHandler'
+import { loadLocationsIndex } from '@/lib/locationsLoader'
 
 export interface AndroidGlobalSearchOverlayProps {
   open: boolean
@@ -14,13 +15,22 @@ export interface AndroidGlobalSearchOverlayProps {
   onWarmup?: () => void
 }
 
-const LAYER_ORDER: readonly string[] = ['pokemon', 'move', 'ability', 'item', 'type', 'command']
+const LAYER_ORDER: readonly string[] = [
+  'pokemon',
+  'move',
+  'ability',
+  'item',
+  'location',
+  'type',
+  'command',
+]
 
 const LAYER_LABELS: Readonly<Record<string, string>> = {
   pokemon: '宝可梦',
   move: '招式',
   ability: '特性',
   item: '道具·TM',
+  location: '地区地图 · 地点',
   type: '属性',
   command: '功能直达',
 }
@@ -30,6 +40,7 @@ const LAYER_HINTS: Readonly<Record<string, string>> = {
   move: '中文名 / 别名 / 英文',
   ability: '中文名 / 拼音 / 效果',
   item: '道具名 / TM149 / TR00',
+  location: '城镇 / 道路 / 拼音首字母',
   type: '18 种属性快速筛选',
   command: '工坊 / 百科 / 工具直达',
 }
@@ -83,6 +94,8 @@ export function AndroidGlobalSearchOverlay({
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     onWarmupRef.current?.()
+    // 严格按需懒加载地点索引（单例缓存，失败静默降级不阻塞搜索）
+    void loadLocationsIndex().catch(() => {})
     const raf = window.requestAnimationFrame(() => {
       inputRef.current?.focus({ preventScroll: true })
     })
@@ -99,7 +112,7 @@ export function AndroidGlobalSearchOverlay({
     setSearching(false)
   }, [open])
 
-  // 并行 6 层离线词库检索（带 AbortController 与递增请求序号防异步竞态）
+  // 并行 7 层离线词库检索（带 AbortController 与递增请求序号防异步竞态）
   useEffect(() => {
     if (!open) return
     const trimmed = query.trim()
@@ -109,6 +122,10 @@ export function AndroidGlobalSearchOverlay({
       setResultsByLayer({})
       setSearching(false)
       return
+    }
+
+    if (trimmed || activeLayer === 'location') {
+      void loadLocationsIndex().catch(() => {})
     }
 
     const reqId = ++reqIdRef.current
@@ -163,6 +180,7 @@ export function AndroidGlobalSearchOverlay({
     (sum, layer) => sum + (resultsByLayer[layer.value]?.length ?? 0),
     0,
   )
+  const targetsCountLabel = `${orderedLayers.length} 大`
 
   const handleSelectItem = (item: GlassSearchItem, layer: GlassSearchLayer) => {
     void onAction(item, layer)
@@ -209,12 +227,12 @@ export function AndroidGlobalSearchOverlay({
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="搜精灵 / 招式 / 特性 / 道具 / TM / 属性 / 功能"
+              placeholder="搜精灵 / 招式 / 特性 / 道具 / TM / 地点 / 功能"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
               enterKeyHint="search"
-              aria-label="全局搜索宝可梦、招式、特性、属性、道具、招式机或功能入口"
+              aria-label="全局搜索宝可梦、招式、特性、属性、道具、招式机、地点或功能入口"
               className="h-10 w-full min-w-0 rounded-full border border-[var(--dex-border)] bg-[var(--dex-screen-bg)] pr-9 pl-9 text-sm text-[var(--dex-text)] outline-none placeholder:text-[var(--dex-text-muted)] focus:border-[var(--dex-accent)]"
             />
             {query && (
@@ -241,7 +259,7 @@ export function AndroidGlobalSearchOverlay({
           </button>
         </div>
 
-        {/* 常驻 7 枚中文分类横滑胶囊条 */}
+        {/* 常驻 8 枚中文分类横滑胶囊条 */}
         <div
           role="tablist"
           aria-label="搜索分类"
@@ -292,7 +310,7 @@ export function AndroidGlobalSearchOverlay({
 
       {/* 结果 / 空态滚动主体 */}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
-        {/* 场景 A：空关键词 + 全部视图 → 示例热词与 6 大词库直达卡 */}
+        {/* 场景 A：空关键词 + 全部视图 → 示例热词与词库直达卡 */}
         {!trimmed && activeLayer === null && (
           <div className="flex flex-col gap-4">
             <section className="flex flex-col gap-2">
@@ -396,12 +414,12 @@ export function AndroidGlobalSearchOverlay({
           </div>
         )}
 
-        {/* 场景 C：有关键词 + 全部视图 → 6 大词库分组直出 */}
+        {/* 场景 C：有关键词 + 全部视图 → 各离线词库分组直出 */}
         {trimmed && activeLayer === null && (
           <div className="flex flex-col gap-3">
             {searching && totalMatches === 0 && (
               <p className="py-10 text-center text-xs text-[var(--dex-text-muted)]">
-                正在检索全部 6 大离线词库…
+                正在检索全部 {targetsCountLabel} 离线词库…
               </p>
             )}
 
@@ -461,7 +479,7 @@ export function AndroidGlobalSearchOverlay({
             {!searching && totalMatches === 0 && (
               <div className="flex flex-col items-center gap-2 py-12 text-center">
                 <p className="text-sm text-[var(--dex-text-muted)]">
-                  没有找到匹配的宝可梦、招式、特性、道具或功能入口
+                  没有找到匹配的宝可梦、招式、特性、道具、地点或功能入口
                 </p>
                 <button
                   type="button"

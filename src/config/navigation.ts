@@ -32,6 +32,7 @@ export type NavIconKey =
   | 'box'
   | 'calculator'
   | 'palette'
+  | 'compass'
 
 export interface NavSubLink {
   id: string
@@ -152,7 +153,7 @@ export const BATTLE_SUB_LINKS: readonly NavSubLink[] = [
 ] as const
 
 export const NAV_ENTRIES: readonly NavEntry[] = [
-  // 1. 百科词典（6 项）
+  // 1. 百科词典（7 项）
   {
     id: 'home',
     group: 'encyclopedia',
@@ -234,6 +235,33 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
       'shuguo',
       'zhaoshiji',
     ],
+  },
+  {
+    id: 'maps',
+    group: 'encyclopedia',
+    title: '地区地图',
+    shortLabel: '地区地图',
+    description: '1–9 世代城镇地图脉冲定位、漫步探索与野生/道具反查',
+    icon: 'compass',
+    to: '/maps',
+    badge: '14 地区',
+    inLauncherRoutes: true,
+    matchPrefixes: ['/maps'],
+    keywords: [
+      '地图',
+      '地区地图',
+      '世界地图',
+      '城镇地图',
+      '地点',
+      '地点图鉴',
+      '道路',
+      '城镇',
+      '野外',
+      'map',
+      'town map',
+      'atlas',
+    ],
+    pinyinHints: ['dt', 'dqdt', 'sjdt', 'czdt', 'dd', 'ddtj', 'ditu', 'diqutu', 'didian', 'daolu'],
   },
   {
     id: 'evolutions',
@@ -557,7 +585,7 @@ const EXTRA_SUB_COMMANDS: readonly NavCommandEntry[] = [
   },
 ] as const
 
-/** 命令搜索全量注册表（14 主入口 + 4 对战子模块 + 9 百科/培育/收集子直达 + 离线图包与缓存管理） */
+/** 命令搜索全量注册表（15 主入口 + 4 对战子模块 + 9 百科/培育/收集子直达 + 离线图包、缓存与外观管理） */
 export const NAV_COMMAND_ITEMS: readonly NavCommandEntry[] = [
   ...NAV_ENTRIES.map((entry) => {
     const groupMeta = NAV_GROUPS.find((g) => g.id === entry.group)
@@ -743,6 +771,17 @@ export function resolveRouteLocation(
       title,
       shortLabel,
       subtitleText: `当前 · ${title}`,
+      isHome: false,
+      isLauncherPage: true,
+    }
+  }
+
+  if (cleanPath === '/maps' || cleanPath.startsWith('/maps/')) {
+    return {
+      id: 'maps',
+      title: '地区地图',
+      shortLabel: '地区地图',
+      subtitleText: '当前 · 地区地图',
       isHome: false,
       isLauncherPage: true,
     }

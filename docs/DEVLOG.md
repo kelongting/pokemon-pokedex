@@ -10,6 +10,17 @@
 
 ## 2026 Q4
 
+### 2026-12-29 — `[新增]` 打通精灵/道具/招式机地点超链接，上线「地区地图」第一期（MVP）并 `[修复]` 获得方式隐藏占位格漏行缺陷
+
+- **改动内容**：
+  - **14 地区核准地点主库与 21 张精选底图（`[新增]`）**：新建 `scripts/build_region_maps.py` 与 `scripts/build_locations_data.py`，基于本地 52poke 离线归档（2026-09-27）产出 **21 张**精选地区底图（总计 **1.74 MB**，`pixelated` 像素原貌与 `smooth` 降采样双模式，含阿罗拉总图与 5 张子岛/以太乐园详图及 `manifest.json` 边界核验零越界）、`public/data/locations-index.json`（**632.9 KB**）与 14 份按地区懒加载分片（总计 **6.42 MB**）。收录正作 14 大地区 **1,283 个**核准地点（`exact_polygon` **585** / `parent_inherited` **238** / `region_only` **460**，已排除旁支/消歧与衍生噪声页）；`subPageToParent` 归属 **277** 项（276 个《剑／盾》巢穴子页 + `捕虫大赛` → `johto-national-park` 并聚合野生与奖励）；同步建立四层核准校验门禁（双向交叉核准 **477/478**，例外仅 1 处 `galar-meetup-spot` = **0.21%**）与 22 项高危黄金样本回归。
+  - **修复获得方式表格隐藏占位格漏行并补齐锚点（`[修复]` / `[优化]`）**：修复 `scripts/extract_52poke.py` 在展开获得方式表格时未跳过 `td.hide` 隐藏占位格的缺陷，使 1,025 只宝可梦 `availabilityByGen` 总行数从 **7,007 → 16,327**（补回 **9,320** 行，+133.0%），同步补漏简繁映射并联动重跑 `ev-yields.json`（1,055 条 / 499.7 KB）；升级提取管线直取百科原 HTML `<a>` 锚点并经重定向归一化写入紧凑结构：精灵侧 **8,584** 行 / **23,131** 条有效锚点、`item-acquisitions.json`（**1,493.5 KB**，`locPool` 848 项，**7,916/9,700** 条带锚点）、`tm-catalog.json`（**365.4 KB**，`locPool` 439 项，**981/1,329** 条 / 1,930 处带锚点），全程零死链、零假链接（如朋友狩猎/道具打印机/★结晶均 0 误绑）。
+  - **地点速览抽屉、五方百科互斥与「地区地图」全端同步（`[新增]`）**：新增 `LocationMapStage`（双色脉冲定位与动效开关、`prefers-reduced-motion` 静态降级、总览/子岛切换、诚实坐标提示与灯箱放大）、`LocationPeekDrawer`（桌面侧滑 / 安卓底部圆角抽屉、接入 `useBackHandler`、与特性/招式/性格/道具五方互斥及 `pushFrom` 返回栈）、`LocationRichText` 紧凑芯片（接入详情页分布表、道具获取面板并保留 `shopKey` 商店反查、招式机总库）以及全新一级模块 `WorldMapPage`（`/maps` 与 `/maps/:locationId`，支持 14 地区切换、东南西北漫步罗盘与 5 步纯内存足迹、`formCaught` 精确多形态补图鉴过滤、关联 Boss 跳转与核准溯源栏）。同步完成路由、导航（百科词典 6→7 项、主入口 14→15 项）、桌面 `GlassSearch` 与安卓 `AndroidGlobalSearchOverlay` 首屏零请求懒加载地点搜索、安卓工具页入口、收集中心「前往地区地图 →」互跳胶囊及 `AndroidFilterSheet` 同步。
+  - **质检拦截并根治 3 项数据缺陷（`[修复]`）**：独立复检当场拦截并闭环修复：① `locSpans` 丢失星期/天气等可见 `sup` 文字（1,215 行 → 全量 1,025 只精灵去空白拼回 **0 不一致**）；② `_guess_gen_from_ver` 因「白金」含「白」字错标 `gen: 5`（713 条道具 + 10 条野生）及 354 地点 TM 重复（去重后仅保留结构化记录）；③ `kanto-silph-co` 2 处 `}}` 模板残渣（全库 14 分片 + 索引扫出 **0 处**）。三项均已固化进 `scripts/verify_data.py` 永久防回归。
+  - **验证与红线审计**：`python3 scripts/verify_data.py` 四层门禁全 PASS；`npm run typecheck` 0 错误；`node --test tests/*.test.ts` **210/210 PASS**（63 suites，3,854.46 ms）；`npm run build` **3.02 s** 成功（主入口零地点数据泄漏，`WorldMapPage` 独立分包 71.40 kB / gzip 16.08 kB）；`electron/`、`electron-builder.yml`、`vite.config.ts`、`shared/`、`android/`、`packs/` 零改动，安卓专属分支均严格以 `isAndroidApp()` 门控。
+- **原因 / 复盘**：
+  - 放弃前端纯文本正则猜地名方案，确立「构建期 ZIM 原 HTML 锚点直取 + 紧凑字典池编码 + 前端极简核验渲染」链路，避免多义词误绑与体积失控；面对高分辨率 Switch 底图与低端安卓 WebView 解码上限，对大图做 `smooth` 适度降采样、对像素底图保持 `pixelated` 锐利原貌，并通过首屏零请求懒加载与纯原生轻 DOM 抽屉守住三端性能底线。
+
 ### 2026-12-29 — `[修复]` 修复安卓端进入宝可梦详情页停在页面中部的问题并改用纯横向标签居中滚动
 
 - **改动内容**：

@@ -76,6 +76,7 @@ export interface TmCatalogEntry {
   moveNameZh: string
   obtain: string
   obtainMissing?: boolean
+  locSpans?: Array<string | [string, number]>
 }
 
 export interface TmCatalogDataset {
@@ -84,6 +85,7 @@ export interface TmCatalogDataset {
   archiveDate: string
   entryCount: number
   generations: TmGenerationGroup[]
+  locPool?: string[]
   entries: TmCatalogEntry[]
 }
 

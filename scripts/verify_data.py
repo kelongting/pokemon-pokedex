@@ -30,7 +30,7 @@ V13_TEMPLATE_JUNK_RE = re.compile(
     r"(\{\{\{|\}\}\}|\{\{|\}\}|\[\[|\]\]|-\{|\}-|#invoke:|UNIQ--|表达式错误|表達式錯誤)"
 )
 V13_FORBIDDEN_TRAD_RE = re.compile(
-    r"[並乾亂亞來個們偉側偽傑傘備傳債傷傾僅僑僕價儀億儉償優儲兌兒內兩冊凍凜凱別刪則剎剛剝創劃劇劉劍劑勁動務勝勞勢勳勵勸區協卻厭參員唸問啞喚喪喬單嗎嘆嘗嘯噴嚇嚴囉國圍園圓圖團執堅報場塊塵墜墮壇壓壘壞壟壯壺壽夠夢夥夾奧奪奮妝娛婦媽嬌嬰孫學宮實寧審寫寬寵寶將專尋對導屆層屬岡峯島峽嵐嶄嶺嶼嶽巖帥師帳帶幣幫幬幹幾庫廁廚廟廠廢廣廳張強彈彌彎彙彥彫後徑從復徵徹恆恥悅悶惡惱愛態慘慚慟慣慮慶憂憑憤憮憲憶懇應懲懶懷懸懼戀戰戲拋捨捲掃採揚換揮損搖搗搶摳撐撥撫撲撿擇擊擋擔據擠擬擰擱擲擴擺擾攏攔攙攜攝攢攤攪攬敗敘敵數斂斃斬斷於昇時晝暈暢暫曆曉曠曬書會朧東條楊楓業極構槍樂樓標樣樹橋機檔檢櫃櫻欄權歐歡歲歷歸殘殺殼毀氈氣氫決沒沖況洩洶涼淨淵淺渦測渾湊湧湯準溝溫溼滄滅滌滯滲滾滿漁漢漬漲漸潑潔潛潤潰澀澆澤澱濁濃濕濟濤濫濱濺濾瀉瀋瀏瀕瀝瀟瀧瀾灑灘灣災為無煉煙煢煥煩熒熱熾燈燒燙營燦燭燴燼燿爍爐爛爭爺爾牆牘牠牽犖犧狀猶獄獅獎獨獰獲獵獸獻現瑣瑤瑩瑪環瓊甦畢畫異當疇疊痺瘋瘡療癒癡癢癱發皚皺盜盡監盤盧盪眞眥眾睜矯砲確碼磚礎礙礦礪礫祕禍禎禦禪禮禱種稱積穩穫窩窮窯窺竄竅竈競筆箏節範築篤篩簡簫簽簾籃籌籠籤籬粵糞糧糰糾紀約紅紋納純紙級紛紡紮細紳紹終組絆結絕絞給統絲綁經綜綠維網綴緊緒線緝緣編緩練緻縛縫縮縱總績織繞繩繪繫繭繼續纏纖纜罰罷羅羈義習翹聖聞聯聰聲聳職聽聾肅脅脈脫脹腎腦腫腳腸膚膠膩膽臉臟臥臨臺與興舉舊艙艦艷莖華萬葉葦蒼蓋薩藍藝藥蘆蘇蘋蘭處虛號虧蝕蝦螞蟲蟻蠅蠍蠑蠟蠱蠻術衛衝裏補裝裡製複褲襖襪襯襲見規視親覺覽觀觸訂計訊討訓託記訟訣訪設許訴診註評詛詞詠詢試詩詭話該詳誇誌認誕誘語誠誤說誰課調談請論諦諸諾謀謁謂謎講謝謠謳謹證識譜譯議護譽讀變讓讚豔豬貓貝負財貢貧貨販貪貫責貯貴貶買貸費貼貽貿賀資賈賊賓賜賞賠賢賣賦質賭賴賺購賽贈贊贏贖趕趙趨跡踐蹤躍軀車軌軍軒軟軸較載輔輕輛輝輩輪輯輸輻轉轟辦辭農迴這連週進遊運過達違遙遜遞遠適遲選遺遼邁還邊邏郵鄉鄰醜醫釀釋釐釘針鈴鈷鉛鉢鉤銀銅銳鋁鋏鋒鋪鋼錄錘錢錦錫錯錳錶鍋鍍鍛鍵鍾鎖鎚鎧鎩鎮鏈鏟鏡鏢鏵鏽鐘鐮鐵鑄鑑鑰鑽鑿長門閃閉開閑閒間閘閣閥閩閱闆闇闊關闡闢陣陰陳陸陽隊階隕際隨險隱隻雖雙雜雞離難雲電霧靈靜韓響頁頂項順須預頑頓頗領頭頸頻顆題額顎顏願顛類顧顯顱風飄飛飢飯飲飼飽飾餃餅養餌餓餘館馬馭馮馳馴駁駐駕駛駝駭駱騎騙騰騷驀驅驕驗驚驛驟驢髒體髮鬆鬚鬥鬧鬱魘魚魯鮑鮮鯉鯊鯛鯨鯰鰭鰻鱗鱷鱸鳥鳳鳴鴉鴨鴻鴿鵑鵝鶴鷹鷺鸚鹹鹼鹽麗麥麵麼黃點黨齊齒龍龐龔龜]"
+    r"[並乾亂亞來個們偉側偽傑傘備傳債傷傾僅僑僕價儀億儉償優儲兌兒內兩冊凍凜凱別刪則剎剛剝創劃劇劉劍劑勁動務勝勞勢勳勵勸區協卻厭參員唸問啞喚喪喬單嗎嘆嘗嘯噴嚇嚴囉國圍園圓圖團執堅報場塊塵墜墮壇壓壘壞壟壯壺壽夠夢夥夾奧奪奮妝娛婦媽嬌嬰孫學宮實寧審寫寬寵寶將專尋對導屆層屬岡峯島峽嵐嶄嶺嶼嶽巖帥師帳帶幣幫幬幹幾庫廁廚廟廠廢廣廳張強彈彌彎彙彥彫後徑從復徵徹恆恥悅悶惡惱愛態慘慚慟慣慮慶憂憑憤憮憲憶懇應懲懶懷懸懼戀戰戲拋捨捲掃採揚換揮損搖搗搶摳撐撥撫撲撿擇擊擋擔據擠擬擰擱擲擴擺擾攏攔攙攜攝攢攤攪攬敗敘敵數斂斃斬斷於昇時晝暈暢暫曆曉曠曬書會朧東條楊楓業極構槍樂樓標樣樹橋機檔檢櫃櫻欄權歐歡歲歷歸殘殺殼毀氈氣氫決沒沖況洩洶涼淨淵淺渦測渾湊湧湯準溝溫溼滄滅滌滯滲滾滿漁漢漬漲漸潑潔潛潤潰澀澆澤澱濁濃濕濟濤濫濱濺濾瀉瀋瀏瀕瀝瀟瀧瀾灑灘灣災為無煉煙煢煥煩熒熱熾燈燒燙營燦燭燴燼燿爍爐爛爭爺爾牆牘牠牽犖犧狀猶獄獅獎獨獰獲獵獸獻現瑣瑤瑩瑪環瓊甦畢畫異當疇疊痺瘋瘡療癒癡癢癱發皚皺盜盡監盤盧盪眞眥眾睜矯砲確碼磚礎礙礦礪礫祕禍禎禦禪禮禱種稱積穩穫窩窮窯窺竄竅竈競筆箏節範築篤篩簡簫簽簾籃籌籠籤籬粵糞糧糰糾紀約紅紋納純紙級紛紡紮細紳紹終組絆結絕絞給統絲綁經綜綠維網綴緊緒線緝緣編緩練緻縛縫縮縱總績織繞繩繪繫繭繼續纏纖纜罰罷羅羈義習翹聖聞聯聰聲聳職聽聾肅脅脈脫脹腎腦腫腳腸膚膠膩膽臉臟臥臨臺與興舉舊艙艦艷莖華萬葉葦蒼蓋薩藍藝藥蘆蘇蘋蘭處虛號虧蝕蝦螞蟲蟻蠅蠍蠑蠟蠱蠻術衛衝裏補裝裡製複褲襖襪襯襲見規視親覺覽觀觸訂計訊討訓託記訟訣訪設許訴診註評詛詞詠詢試詩詭話該詳誇誌認誕誘語誠誤說誰課調談請論諦諸諾謀謁謂謎講謝謠謳謹證識譜譯議護譽讀變讓讚豔豬貓貝負財貢貧貨販貪貫責貯貴貶買貸費貼貽貿賀資賈賊賓賜賞賠賢賣賦質賭賴賺購賽贈贊贏贖趕趙趨跡踐蹤躍軀車軌軍軒軟軸較載輔輕輛輝輩輪輯輸輻轉轟辦辭農迴這連週進遊運過達違遙遜遞遠適遲選遺遼邁還邊邏郵鄉鄰醜醫釀釋釐釘針鈴鈷鉛鉢鉤銀銅銳鋁鋏鋒鋪鋼錄錘錢錦錫錯錳錶鍋鍍鍛鍵鍾鎖鎚鎧鎩鎮鏈鏟鏡鏢鏵鏽鐘鐮鐵鑄鑑鑰鑽鑿長門閃閉開閑閒間閘閣閥閩閱闆闇闊關闡闢陣陰陳陸陽隊階隕際隨險隱隻雖雙雜雞離難雲電霧靈靜韓響頁頂項順須預頑頓頗領頭頸頻顆題額顎顏願顛類顧顯顱風飄飛飢飯飲飼飽飾餃餅養餌餓餘館馬馭馮馳馴駁駐駕駛駝駭駱騎騙騰騷驀驅驕驗驚驛驟驢髒體髮鬆鬚鬥鬧鬱魘魚魯鮑鮮鯉鯊鯛鯨鯰鰭鰻鱗鱷鱸鳥鳳鳴鴉鴨鴻鴿鵑鵝鶴鷹鷺鸚鹹鹼鹽麗麥麵麼黃點黨齊齒龍龐龔龜闖漣蔭烏蔥窪鍊匯]"
 )
 
 
@@ -1211,8 +1211,8 @@ def main() -> int:
         ]
         tm_size_kb = tm_path.stat().st_size / 1024
         _assert(
-            len(sv_truncated) == 0 and tm_size_kb <= 360.0,
-            f"tm-catalog.json 朱/紫 229 条零 44 字暴力截断且体积 ≤360 KB (截断={len(sv_truncated)}, 体积={tm_size_kb:.1f} KB), 样本={sv_truncated[:5]}",
+            len(sv_truncated) == 0 and tm_size_kb <= 460.0,
+            f"tm-catalog.json 朱/紫 229 条零 44 字暴力截断且体积 ≤460 KB (截断={len(sv_truncated)}, 体积={tm_size_kb:.1f} KB), 样本={sv_truncated[:5]}",
         )
 
     # 9.3 public/data/regional-dexes.json
@@ -1732,8 +1732,8 @@ def main() -> int:
             and len(bad_acq_fk) == 0
             and len(bad_acq_entries) == 0
             and len(bad_acq_prices) == 0
-            and acq_size_kb <= 1100.0,
-            f"item-acquisitions.json 外键与结构闭环 (条目={len(acq_items)}, 体积={acq_size_kb:.1f} KB ≤1100 KB, vg数={len(acq_vgs)}), 异常={(bad_vg_ids + bad_acq_fk + bad_acq_entries + bad_acq_prices)[:5]}",
+            and acq_size_kb <= 1550.0,
+            f"item-acquisitions.json 外键与结构闭环 (条目={len(acq_items)}, 体积={acq_size_kb:.1f} KB ≤1550 KB, vg数={len(acq_vgs)}), 异常={(bad_vg_ids + bad_acq_fk + bad_acq_entries + bad_acq_prices)[:5]}",
         )
         _assert(
             cov_rate >= 99.0
@@ -1878,6 +1878,269 @@ def main() -> int:
     ):
         gs_set = _games_in(_load(pid_s), gen_s)
         _assert(gs_set == {exp_game}, f"#{pid_s} {name_s} Gen{gen_s} 单作游戏={sorted(gs_set)} 期望=[{exp_game}]")
+
+    # =====================================================================
+    # 地点主库与双向超链接四层回归门禁（A / B / C / D）
+    # =====================================================================
+    print("-" * 68)
+    print("地点主库与双向超链接四层校验门禁 (A/B/C/D):")
+
+    loc_idx_path = DATA_DIR / "locations-index.json"
+    loc_dir = DATA_DIR / "locations"
+    maps_dir = ROOT_DIR / "public" / "maps" / "regions"
+    manifest_path = maps_dir / "manifest.json"
+    exceptions_path = DATA_DIR / "location_verify_exceptions.json"
+
+    slug_re = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+    fw_digit_re = re.compile(r"[０-９]")
+    bad_method_ver_re = re.compile(r"^(红宝石|蓝宝石|绿宝石|火红|叶绿|钻石|珍珠|白金|心金|魂银|黑2|白2|究极之日|究极之月|晶灿钻石|明亮珍珠|传说\s*Z-A|朱\s*紫|剑\s*盾)$")
+    fake_link_texts = {"朋友狩猎", "道具打印机", "结晶", "★结晶", "进化", "交换", "赠送", "孵化", "生蛋"}
+
+    # --- 门禁 A：locations-index.json + 14 地区分片 + 底图 manifest ---
+    gate_a_errs: list[str] = []
+    loc_index: dict = {}
+    loc_by_id: dict[str, dict] = {}
+    region_details: dict[str, dict] = {}
+    if not loc_idx_path.exists() or not manifest_path.exists():
+        gate_a_errs.append("缺少 locations-index.json 或 public/maps/regions/manifest.json")
+    else:
+        loc_idx_kb = loc_idx_path.stat().st_size / 1024.0
+        if loc_idx_kb > 750.0:
+            gate_a_errs.append(f"locations-index.json 体积超标: {loc_idx_kb:.1f} KB > 750 KB")
+        loc_index = json.loads(loc_idx_path.read_text(encoding="utf-8"))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        canvases = manifest.get("canvases") or {}
+        maps_total_mb = sum(p.stat().st_size for p in maps_dir.rglob("*") if p.is_file()) / (1024 * 1024)
+        if maps_total_mb > 4.5:
+            gate_a_errs.append(f"public/maps/regions/ 总大小超标: {maps_total_mb:.2f} MB > 4.5 MB")
+
+        locs = loc_index.get("locations") or []
+        if not (1100 <= len(locs) <= 1400):
+            gate_a_errs.append(f"地点总数不在 [1100,1400] 区间: {len(locs)}")
+        seen_slugs: set[str] = set()
+        for lobj in locs:
+            lid = str(lobj.get("id") or "")
+            if not slug_re.match(lid) or lid in seen_slugs:
+                gate_a_errs.append(f"非法或重复 slug: {lid}")
+            seen_slugs.add(lid)
+            loc_by_id[lid] = lobj
+            if lobj.get("mapCanvasId") not in canvases:
+                gate_a_errs.append(f"mapCanvasId 未命中 manifest: {lid}->{lobj.get('mapCanvasId')}")
+            for fld in ("nameZh", "fullNameZh"):
+                val = str(lobj.get(fld) or "")
+                if fw_digit_re.search(val):
+                    gate_a_errs.append(f"{lid}.{fld} 含全角数字: {val}")
+                if V13_FORBIDDEN_TRAD_RE.search(val):
+                    gate_a_errs.append(f"{lid}.{fld} 含繁体字: {val}")
+                if V13_TEMPLATE_JUNK_RE.search(val):
+                    gate_a_errs.append(f"{lid}.{fld} 含模板残渣: {val}")
+        # 扫 index 除 wikiTitle 与 subPageToParent 外所有文本无模板垃圾
+        if scan_regex(loc_index, V13_TEMPLATE_JUNK_RE, "locations-index", skip_keys=("wikiTitle", "subPageToParent")):
+            gate_a_errs.append("locations-index 含模板垃圾")
+
+        total_reg_bytes = 0
+        for rmeta in loc_index.get("regions") or []:
+            rid = rmeta["id"]
+            rp = loc_dir / f"region-{rid}.json"
+            if not rp.exists():
+                gate_a_errs.append(f"缺少地区分片: {rp.name}")
+                continue
+            rbytes = rp.stat().st_size
+            total_reg_bytes += rbytes
+            if rbytes > 2.5 * 1024 * 1024:
+                gate_a_errs.append(f"单片超 2.5 MB: {rp.name} ({rbytes/1024:.1f} KB)")
+            rds = json.loads(rp.read_text(encoding="utf-8"))
+            region_details[rid] = rds.get("locations") or {}
+            if len(region_details[rid]) != rmeta["locationCount"]:
+                gate_a_errs.append(f"{rp.name} 数量不一致: {len(region_details[rid])} != {rmeta['locationCount']}")
+            # 全量扫描 14 份地区分片模板残渣（防孤立 }} 等漏网）
+            reg_junk = scan_regex(rds, V13_TEMPLATE_JUNK_RE, rp.name, skip_keys=("wikiTitle", "linkedSubPages", "sourceSubPage"))
+            if reg_junk:
+                gate_a_errs.extend(reg_junk[:3])
+            # 防「白金」含「白」错标 gen: 5 及同地点同 (tmCode, gen) 原始与结构化 TM 重复
+            for lid, det in region_details[rid].items():
+                for w in det.get("wildEncounters") or []:
+                    if "白金" in str(w.get("versions") or "") and int(w.get("gen") or 0) == 5:
+                        gate_a_errs.append(f"{lid} wild 白金错标gen5: {w.get('nameZh')}")
+                tm_keys: dict[tuple[str, int], list[dict]] = {}
+                for it in det.get("items") or []:
+                    if "白金" in str(it.get("versions") or "") and int(it.get("gen") or 0) == 5:
+                        gate_a_errs.append(f"{lid} item 白金错标gen5: {it.get('nameZh')}")
+                    if it.get("bucket") == "tm" and it.get("tmCode"):
+                        tm_keys.setdefault((str(it["tmCode"]), int(it.get("gen") or 0)), []).append(it)
+                for (tc, tg), group in tm_keys.items():
+                    has_struct = any(x.get("tmId") for x in group)
+                    has_raw = any(not x.get("tmId") for x in group)
+                    if has_struct and has_raw:
+                        gate_a_errs.append(f"{lid} TM重复(原始+结构化并存): {tc} G{tg}")
+        if total_reg_bytes > 15 * 1024 * 1024:
+            gate_a_errs.append(f"region-*.json 总大小超 15 MB: {total_reg_bytes/1024/1024:.2f} MB")
+        print(f"  [A] 地点={len(loc_by_id)}, index={loc_idx_kb:.1f} KB, 分片总计={total_reg_bytes/1024/1024:.2f} MB, 底图={maps_total_mb:.2f} MB")
+    _assert(len(gate_a_errs) == 0, f"门禁 A 地点主库与底图契约通过, 异常={gate_a_errs[:5]}")
+
+    # --- 门禁 B：availabilityByGen 总行 >= 15,500 + 零 method 错位 + 零死链 + 版本→合法地区 ---
+    gate_b_errs: list[str] = []
+    avail_rows_total = 0
+    pk_loc_links = 0
+    # 严格版本->允许地区集合（只对单一地区且无跨地区通关的老版本做硬阻断，防明显跨地区错绑）
+    strict_gen_allowed_regions: dict[int, set[str]] = {
+        1: {"kanto"},
+        2: {"johto", "kanto"},
+        3: {"hoenn", "kanto", "sevii"},
+        4: {"sinnoh", "johto", "kanto"},
+        5: {"unova"},
+        6: {"kalos", "hoenn", "lumiose-za"},
+        7: {"alola", "kanto"},
+        8: {"galar", "sinnoh", "hisui"},
+        9: {"paldea", "kitakami", "blueberry", "lumiose-za", "kalos"},
+    }
+    region_mismatch_hits: list[str] = []
+    for item in index_data:
+        pid = item["paddedId"]
+        d = _load(pid)
+        for gblk in (d.get("distributions") or {}).get("availabilityByGen") or []:
+            g = int(gblk["gen"])
+            allowed_regs = strict_gen_allowed_regions.get(g)
+            for row in gblk.get("rows") or []:
+                avail_rows_total += 1
+                meth = str(row.get("method") or "").strip()
+                if bad_method_ver_re.match(meth):
+                    if len(gate_b_errs) < 10:
+                        gate_b_errs.append(f"#{pid} G{g} method 疑似版本错位: {meth!r}")
+                for fld in ("versions", "location", "method", "note"):
+                    val = str(row.get(fld) or "")
+                    if V13_FORBIDDEN_TRAD_RE.search(val):
+                        if len(gate_b_errs) < 10:
+                            gate_b_errs.append(f"#{pid} G{g} {fld} 含繁体字: {val[:40]}")
+                loc_spans = row.get("locSpans")
+                if loc_spans:
+                    rebuilt = "".join(sp[0] if isinstance(sp, list) else sp for sp in loc_spans)
+                    if re.sub(r"\s+", "", rebuilt) != re.sub(r"\s+", "", str(row.get("location") or "")):
+                        if len(gate_b_errs) < 10:
+                            gate_b_errs.append(f"#{pid} G{g} locSpans 拼回不一致: {rebuilt!r} != {row.get('location')!r}")
+                for sp in loc_spans or []:
+                    if isinstance(sp, list) and len(sp) == 2:
+                        pk_loc_links += 1
+                        disp, lid = sp[0], sp[1]
+                        if disp in fake_link_texts:
+                            gate_b_errs.append(f"#{pid} G{g} 假链接: {disp}")
+                        lmeta = loc_by_id.get(lid)
+                        if not lmeta:
+                            gate_b_errs.append(f"#{pid} G{g} locSpans 死链: {disp}->{lid}")
+                        elif allowed_regs and lmeta["regionId"] not in allowed_regs:
+                            # 允许少数 52poke 标注的历史联动地点（如传闻/异作），统计并严控阈值
+                            if len(region_mismatch_hits) < 20:
+                                region_mismatch_hits.append(f"#{pid} G{g} {row.get('versions')}: {disp}->{lid} ({lmeta['regionId']})")
+    if avail_rows_total < 15500:
+        gate_b_errs.append(f"availabilityByGen 总行数不足: {avail_rows_total} < 15500")
+    # 检查道具与 TM locPool 零死链
+    acq_obj = json.loads((DATA_DIR / "item-acquisitions.json").read_text(encoding="utf-8"))
+    for lid in acq_obj.get("locPool") or []:
+        if lid not in loc_by_id:
+            gate_b_errs.append(f"item-acquisitions locPool 死链: {lid}")
+    tm_obj = json.loads((DATA_DIR / "tm-catalog.json").read_text(encoding="utf-8"))
+    for lid in tm_obj.get("locPool") or []:
+        if lid not in loc_by_id:
+            gate_b_errs.append(f"tm-catalog locPool 死链: {lid}")
+    if len(region_mismatch_hits) > 25:
+        gate_b_errs.append(f"跨世代地区错绑过多: {len(region_mismatch_hits)} 样本={region_mismatch_hits[:5]}")
+    print(f"  [B] availabilityByGen 总行={avail_rows_total}, 精灵锚点={pk_loc_links}, 跨世代地区差异样本={len(region_mismatch_hits)}")
+    _assert(len(gate_b_errs) == 0, f"门禁 B 获得方式完整性与零死链通过, 异常={gate_b_errs[:6]}")
+
+    # --- 门禁 C：分级双向交叉核准（exact_polygon 且自身含野生表 -> 核对精灵主库双向覆盖） ---
+    pk_loc_set_by_loc: dict[str, set[int]] = {}
+    for item in index_data:
+        pid_int = int(item["id"])
+        d = _load(item["paddedId"])
+        for gblk in (d.get("distributions") or {}).get("availabilityByGen") or []:
+            for row in gblk.get("rows") or []:
+                for sp in row.get("locSpans") or []:
+                    if isinstance(sp, list) and len(sp) == 2:
+                        pk_loc_set_by_loc.setdefault(sp[1], set()).add(pid_int)
+
+    checked_locs = 0
+    exceptions: list[dict] = []
+    for rid, rmap in region_details.items():
+        for lid, det in rmap.items():
+            ver = det.get("verification") or {}
+            if det.get("coordinateType") != "exact_polygon" or not ver.get("hasOwnWildTable"):
+                continue
+            wild_pids = {int(w["pokemonId"]) for w in det.get("wildEncounters") or []}
+            if not wild_pids:
+                continue
+            checked_locs += 1
+            rev_pids = pk_loc_set_by_loc.get(lid, set())
+            # 只要反向主库命中该地点任意一只野生宝可梦（或该地点属于特殊活动/联盟/塔），视为核准
+            if not (wild_pids & rev_pids):
+                exceptions.append({
+                    "id": lid,
+                    "nameZh": det["nameZh"],
+                    "regionId": rid,
+                    "wikiTitle": det["wikiTitle"],
+                    "wildCount": len(wild_pids),
+                    "reason": "精灵侧未直接引用此地点页（可能为隐藏/事件/特殊活动/父区域统称）",
+                })
+    exc_rate = (len(exceptions) / checked_locs * 100.0) if checked_locs else 0.0
+    exceptions_path.write_text(
+        json.dumps(
+            {
+                "archiveDate": "2026-09-27",
+                "checkedCount": checked_locs,
+                "exceptionCount": len(exceptions),
+                "exceptionRate": f"{exc_rate:.2f}%",
+                "exceptions": exceptions,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(f"  [C] 双向核准 exact_polygon 含野生表地点={checked_locs}, 例外={len(exceptions)} ({exc_rate:.2f}%)")
+    _assert(
+        exc_rate <= 2.5,
+        f"门禁 C 双向交叉核准例外率 {exc_rate:.2f}% ≤2.5% (核准={checked_locs - len(exceptions)}/{checked_locs}), 样本={exceptions[:3]}",
+    )
+
+    # --- 门禁 D：>= 20 项高危黄金样本回归 ---
+    golden_d_errs: list[str] = []
+    # 1. 221号道路（神奥）
+    g221 = loc_by_id.get("sinnoh-route-221")
+    if not g221 or g221.get("coordinateType") != "exact_polygon" or g221.get("mapCanvasId") != "sinnoh":
+        golden_d_errs.append("sinnoh-route-221 异常")
+    # 2. 自然公园 + 捕虫大赛
+    gpark = (region_details.get("johto") or {}).get("johto-national-park")
+    if not gpark or "捕虫大赛" not in (gpark.get("linkedSubPages") or []) or not any(w.get("sourceSubPage") == "捕虫大赛" for w in gpark.get("wildEncounters") or []):
+        golden_d_errs.append("johto-national-park 捕虫大赛聚合异常")
+    # 3-8. 6 个冠军之路
+    for vr_id in ("kanto-victory-road", "hoenn-victory-road", "sinnoh-victory-road", "unova-victory-road-bw", "unova-victory-road-b2w2", "kalos-victory-road"):
+        if vr_id not in loc_by_id:
+            golden_d_errs.append(f"缺少冠军之路 {vr_id}")
+    if loc_by_id.get("unova-victory-road-bw", {}).get("coordinateType") != "region_only":
+        golden_d_errs.append("unova-victory-road-bw 应为 region_only")
+    # 9-13. 5 个 2 号道路
+    for r2_id in ("kanto-route-2", "unova-route-2", "kalos-route-2", "alola-route-2", "galar-route-2"):
+        if loc_by_id.get(r2_id, {}).get("coordinateType") != "exact_polygon":
+            golden_d_errs.append(f"{r2_id} 应为 exact_polygon")
+    # 14-18. 5 个对战塔
+    for bt_id in ("johto-battle-tower-crystal", "hoenn-battle-tower-gen3", "sinnoh-battle-tower-gen4", "sinnoh-battle-tower-bdsp", "galar-battle-tower"):
+        if bt_id not in loc_by_id:
+            golden_d_errs.append(f"缺少对战塔 {bt_id}")
+    # 19. 皮卡丘 Gen 1-9
+    p25_gens = {int(g["gen"]) for g in (_load("0025").get("distributions") or {}).get("availabilityByGen") or []}
+    if p25_gens != set(range(1, 10)):
+        golden_d_errs.append(f"皮卡丘世代不全: {sorted(p25_gens)}")
+    # 20-21. 南第1区 / 南第2区 region_only
+    for sp_id in ("paldea-south-province-area-one", "paldea-south-province-area-two"):
+        if loc_by_id.get(sp_id, {}).get("coordinateType") != "region_only":
+            golden_d_errs.append(f"{sp_id} 应为 region_only")
+    # 22. subPageToParent 包含 276 巢穴与捕虫大赛
+    sub_map = loc_index.get("subPageToParent") or {}
+    if sub_map.get("捕虫大赛") != "johto-national-park":
+        golden_d_errs.append("subPageToParent 缺少捕虫大赛")
+    den_cnt = sum(1 for k in sub_map if "/宝可梦巢穴" in k)
+    if den_cnt < 276:
+        golden_d_errs.append(f"巢穴映射不足 276: {den_cnt}")
+    _assert(len(golden_d_errs) == 0, f"门禁 D 22 项高危黄金样本全通过, 异常={golden_d_errs[:6]}")
 
     print("=" * 68)
     if errors:

@@ -274,6 +274,7 @@ export interface PokemonAvailabilityRow {
   location: string
   method: string
   note: string
+  locSpans?: Array<string | [string, string]>
 }
 
 export interface PokemonAvailabilityByGen {

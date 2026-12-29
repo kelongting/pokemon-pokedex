@@ -319,15 +319,25 @@ describe('evaluateVersionAvailability 版本获取状态判定', () => {
     })
     assert.equal(gholdengoInScarlet?.status, 'evolve-or-breed')
 
-    // 妙蛙种子收录于蓝莓学院图鉴 #164，绝不误判为 home-or-unavailable
+    // 妙蛙种子修复 td.hide 漏行后，在《朱/紫 零之秘宝》蓝莓学园海岸区可野生捕获且收录于蓝莓学园图鉴 #164
     const bulbasaurDetail = loadDetailFixture(1)
     const bulbasaurInScarlet = evaluateVersionAvailability(1, 'default', 'scarlet', {
       regionalDexes,
       versionExclusives,
       detail: bulbasaurDetail,
     })
-    assert.equal(bulbasaurInScarlet?.status, 'in-dex')
+    assert.equal(bulbasaurInScarlet?.status, 'wild')
     assert.ok(bulbasaurInScarlet?.dexMatches.some((m) => m.dexId === 'blueberry' && m.dexNumber === 164))
+
+    // 阿利多斯（#0168）在《朱》中收录于北上乡图鉴 #2 且无直接野生/常规进化获取行，应判为 in-dex（绝不误判为 home-or-unavailable）
+    const ariadosDetail = loadDetailFixture(168)
+    const ariadosInScarlet = evaluateVersionAvailability(168, 'default', 'scarlet', {
+      regionalDexes,
+      versionExclusives,
+      detail: ariadosDetail,
+    })
+    assert.equal(ariadosInScarlet?.status, 'in-dex')
+    assert.ok(ariadosInScarlet?.dexMatches.some((m) => m.dexId === 'kitakami' && m.dexNumber === 2))
 
     // 比克提尼（#494）未收录于朱/紫任何地区图鉴
     const victiniInScarlet = evaluateVersionAvailability(494, 'default', 'scarlet', {

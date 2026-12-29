@@ -398,6 +398,182 @@ TRAD_TO_SIMP_MAP: dict[str, str] = {
     "鰻": "鳗", "爭": "争", "緊": "紧", "癒": "愈", "凍": "冻", "恆": "恒",
     "淨": "净", "艷": "艳", "術": "术", "凱": "凯", "陣": "阵", "曉": "晓",
     "紋": "纹", "晝": "昼", "檔": "档", "膚": "肤",
+    "鍛": "锻", "鍊": "炼", "煉": "炼", "潟": "潟",
+    "報": "报", "壇": "坛", "喚": "唤", "匯": "汇",
+    "闖": "闯", "漣": "涟", "蔭": "荫", "烏": "乌", "蔥": "葱",
+    "鬱": "郁", "塵": "尘", "窪": "洼", "園": "园", "慶": "庆",
+    "區": "区", "鎮": "镇", "號": "号", "館": "馆", "宮": "宫",
+    "門": "门", "學": "学", "藍": "蓝", "綠": "绿", "飛": "飞",
+    "雲": "云", "奧": "奥", "樂": "乐", "關": "关", "鱗": "鳞",
+    "嶁": "嵝", "嵗": "岁", "峯": "峰", "嶼": "屿", "峽": "峡",
+    "嶺": "岭", "嶽": "岳", "崗": "岗", "嵐": "岚", "巖": "岩",
+    "巒": "峦", "澗": "涧", "灘": "滩", "灣": "湾", "滬": "沪",
+    "濱": "滨", "濕": "湿", "溼": "湿", "潟": "潟", "溝": "沟",
+    "淺": "浅", "湧": "涌", "滄": "沧", "潛": "潜", "滲": "渗",
+    "漿": "浆", "潑": "泼", "瀧": "泷", "瀨": "濑", "瀝": "沥",
+    "瀟": "潇", "瀏": "浏", "瀰": "弥", "灑": "洒", "爛": "烂",
+    "爐": "炉", "營": "营", "瑪": "玛", "瑤": "瑶", "瑣": "琐",
+    "瓊": "琼", "畫": "画", "異": "异", "當": "当", "疇": "畴",
+    "疊": "叠", "碼": "码", "磚": "砖", "礙": "碍", "礦": "矿",
+    "礪": "砺", "礫": "砾", "祕": "秘", "禍": "祸", "禪": "禅",
+    "禮": "礼", "禱": "祷", "窩": "窝", "窮": "穷", "窯": "窑",
+    "窺": "窥", "竄": "窜", "竅": "窍", "筆": "笔", "築": "筑",
+    "籠": "笼", "籤": "签", "籬": "篱", "糧": "粮", "糰": "团",
+    "納": "纳", "紛": "纷", "紮": "扎", "紳": "绅", "絆": "绊",
+    "絞": "绞", "統": "统", "綜": "综", "緩": "缓", "練": "练",
+    "緻": "致", "縛": "缚", "縫": "缝", "縮": "缩", "縱": "纵",
+    "繞": "绕", "繩": "绳", "繭": "茧", "纖": "纤", "纜": "缆",
+    "罰": "罚", "罷": "罢", "羈": "羁", "翹": "翘", "聰": "聪",
+    "聳": "耸", "職": "职", "聾": "聋", "蒼": "苍", "蓋": "盖",
+    "藝": "艺", "蘆": "芦", "蘇": "苏", "蘋": "苹", "蘭": "兰",
+    "虧": "亏", "蟻": "蚁", "蠅": "蝇", "蠍": "蝎", "蠑": "蝾",
+    "蠟": "蜡", "蠱": "蛊", "蠻": "蛮", "裏": "里", "補": "补",
+    "襯": "衬", "襲": "袭", "謎": "谜", "謠": "谣", "謹": "谨",
+    "譜": "谱", "讚": "赞", "財": "财", "貢": "贡", "貧": "贫",
+    "販": "贩", "貫": "贯", "責": "责", "貯": "贮", "貶": "贬",
+    "貸": "贷", "貼": "贴", "貽": "贻", "賀": "贺", "賊": "贼",
+    "賓": "宾", "賜": "赐", "賠": "赔", "賢": "贤", "賦": "赋",
+    "賭": "赌", "賴": "赖", "購": "购", "贈": "赠", "贖": "赎",
+    "踐": "践", "蹤": "踪", "軍": "军", "軒": "轩", "軸": "轴",
+    "輻": "辐", "辦": "办", "辭": "辞", "迴": "回", "遙": "遥",
+    "遜": "逊", "遼": "辽", "邏": "逻", "釀": "酿", "釘": "钉",
+    "鈴": "铃", "鈷": "钴", "鉢": "钵", "鋁": "铝", "鋏": "铗",
+    "鋪": "铺", "錢": "钱", "錦": "锦", "鍍": "镀", "鍵": "键",
+    "錶": "表", "鏢": "镖", "鏵": "铧", "鑒": "鉴", "鑿": "凿",
+    "閑": "闲", "閒": "闲", "閘": "闸", "閱": "阅", "闆": "板",
+    "闊": "阔", "闡": "阐", "闢": "辟", "陳": "陈", "隕": "陨",
+    "頓": "顿", "頗": "颇", "顎": "颚", "顱": "颅", "飢": "饥",
+    "餃": "饺", "餌": "饵", "餓": "饿", "馭": "驭", "馮": "冯",
+    "馴": "驯", "駁": "驳", "駝": "驼", "駭": "骇", "駱": "骆",
+    "騙": "骗", "驀": "蓦", "驛": "驿", "驟": "骤", "驢": "驴",
+    "髒": "脏", "鬚": "须", "魘": "魇", "鮑": "鲍", "鯛": "鲷",
+    "鯰": "鲶", "鱸": "鲈", "鴿": "鸽", "鵑": "鹃", "鹹": "咸",
+    "龐": "庞", "龔": "龚", "雙": "双", "莊": "庄", "廟": "庙",
+    "庫": "库", "廁": "厕", "廚": "厨", "廳": "厅", "廢": "废",
+    "廠": "厂", "廣": "广", "廬": "庐", "開": "开", "陽": "阳",
+    "陰": "阴", "隱": "隐", "霧": "雾", "靈": "灵", "電": "电",
+    "寶": "宝", "實": "实", "寫": "写", "審": "审", "寬": "宽",
+    "寵": "宠", "寧": "宁", "將": "将", "專": "专", "尋": "寻",
+    "對": "对", "導": "导", "屆": "届", "層": "层", "屬": "属",
+    "岡": "冈", "崗": "岗", "島": "岛", "帥": "帅", "師": "师",
+    "帳": "账", "帶": "带", "幫": "帮", "幬": "帱", "幹": "干",
+    "幾": "几", "張": "张", "強": "强", "彈": "弹", "彌": "弥",
+    "彎": "弯", "彙": "汇", "徑": "径", "從": "从", "復": "复",
+    "徵": "征", "徹": "彻", "恆": "恒", "悅": "悦", "悶": "闷",
+    "惡": "恶", "惱": "恼", "愛": "爱", "慘": "惨", "慚": "惭",
+    "慟": "恸", "慣": "惯", "慮": "虑", "憂": "忧", "憑": "凭",
+    "憤": "愤", "憶": "忆", "懇": "恳", "應": "应", "懲": "惩",
+    "懶": "懒", "懷": "怀", "懸": "悬", "懼": "惧", "戀": "恋",
+    "戰": "战", "戲": "戏", "拋": "抛", "捨": "舍", "捲": "卷",
+    "掃": "扫", "採": "采", "揚": "扬", "換": "换", "揮": "挥",
+    "損": "损", "搖": "摇", "搗": "捣", "搶": "抢", "摳": "抠",
+    "撐": "撑", "撥": "拨", "撫": "抚", "撲": "扑", "撿": "捡",
+    "擇": "择", "擊": "击", "擋": "挡", "擔": "担", "據": "据",
+    "擠": "挤", "擬": "拟", "擰": "拧", "擱": "搁", "擲": "掷",
+    "擴": "扩", "擺": "摆", "擾": "扰", "攏": "拢", "攔": "拦",
+    "攙": "搀", "攜": "携", "攝": "摄", "攢": "攒", "攤": "摊",
+    "攪": "搅", "攬": "揽", "敗": "败", "敘": "叙", "敵": "敌",
+    "數": "数", "斂": "敛", "斃": "毙", "斬": "斩", "斷": "断",
+    "於": "于", "昇": "升", "時": "时", "暈": "晕", "暢": "畅",
+    "暫": "暂", "曆": "历", "曠": "旷", "曬": "晒", "書": "书",
+    "會": "会", "朧": "胧", "東": "东", "條": "条", "楊": "杨",
+    "楓": "枫", "業": "业", "極": "极", "構": "构", "槍": "枪",
+    "樓": "楼", "標": "标", "樣": "样", "樹": "树", "橋": "桥",
+    "機": "机", "檢": "检", "櫃": "柜", "櫻": "樱", "欄": "栏",
+    "權": "权", "歐": "欧", "歡": "欢", "歲": "岁", "歷": "历",
+    "歸": "归", "殘": "残", "殺": "杀", "殼": "壳", "毀": "毁",
+    "氈": "毡", "氣": "气", "氫": "氢", "決": "决", "沒": "没",
+    "沖": "冲", "況": "况", "洩": "泄", "洶": "汹", "涼": "凉",
+    "淨": "净", "淵": "渊", "渦": "涡", "測": "测", "渾": "浑",
+    "湊": "凑", "湯": "汤", "準": "准", "溫": "温", "滄": "沧",
+    "滅": "灭", "滌": "涤", "滯": "滞", "滾": "滚", "滿": "满",
+    "漁": "渔", "漢": "汉", "漬": "渍", "漲": "涨", "漸": "渐",
+    "潔": "洁", "潤": "润", "潰": "溃", "澀": "涩", "澆": "浇",
+    "澤": "泽", "澱": "淀", "濁": "浊", "濃": "浓", "濟": "济",
+    "濤": "涛", "濫": "滥", "濺": "溅", "濾": "滤", "瀉": "泻",
+    "瀋": "沈", "瀕": "濒", "為": "为", "無": "无", "煉": "炼",
+    "煙": "烟", "煥": "焕", "煩": "烦", "熒": "荧", "熱": "热",
+    "熾": "炽", "燈": "灯", "燒": "烧", "燙": "烫", "燦": "灿",
+    "燭": "烛", "燴": "烩", "燼": "烬", "燿": "耀", "爍": "烁",
+    "爭": "争", "爺": "爷", "爾": "尔", "牆": "墙", "牘": "牍",
+    "牽": "牵", "犧": "牺", "狀": "状", "猶": "犹", "獄": "狱",
+    "獅": "狮", "獎": "奖", "獨": "独", "獲": "获", "獵": "猎",
+    "獸": "兽", "獻": "献", "現": "现", "瑩": "莹", "環": "环",
+    "甦": "苏", "畢": "毕", "發": "发", "皚": "皑", "皺": "皱",
+    "盜": "盗", "盡": "尽", "監": "监", "盤": "盘", "盧": "卢",
+    "盪": "荡", "眾": "众", "睜": "睁", "矯": "矫", "砲": "炮",
+    "確": "确", "礎": "础", "競": "竞", "箏": "筝", "節": "节",
+    "篤": "笃", "篩": "筛", "簡": "简", "簫": "箫", "簽": "签",
+    "簾": "帘", "籃": "篮", "籌": "筹", "粵": "粤", "糞": "粪",
+    "紀": "纪", "約": "约", "紅": "红", "純": "纯", "紙": "纸",
+    "級": "级", "紡": "纺", "細": "细", "終": "终", "組": "组",
+    "結": "结", "絕": "绝", "給": "给", "絲": "丝", "綁": "绑",
+    "經": "经", "維": "维", "網": "网", "綴": "缀", "緊": "紧",
+    "緒": "绪", "線": "线", "緝": "缉", "緣": "缘", "編": "编",
+    "繪": "绘", "繫": "系", "繼": "继", "續": "续", "纏": "缠",
+    "羅": "罗", "義": "义", "習": "习", "聖": "圣", "聞": "闻",
+    "聯": "联", "聲": "声", "聽": "听", "肅": "肃", "脅": "胁",
+    "脈": "脉", "脫": "脱", "脹": "胀", "腎": "肾", "腦": "脑",
+    "腫": "肿", "腳": "脚", "腸": "肠", "膠": "胶", "膩": "腻",
+    "膽": "胆", "臉": "脸", "臥": "卧", "臨": "临", "臺": "台",
+    "與": "与", "興": "兴", "舉": "举", "舊": "旧", "艙": "舱",
+    "艦": "舰", "莖": "茎", "萬": "万", "葉": "叶", "葦": "苇",
+    "薩": "萨", "藥": "药", "處": "处", "虛": "虚", "蝕": "蚀",
+    "蝦": "虾", "螞": "蚂", "蟲": "虫", "術": "术", "衛": "卫",
+    "衝": "冲", "裝": "装", "製": "制", "複": "复", "褲": "裤",
+    "襖": "袄", "襪": "袜", "見": "见", "規": "规", "視": "视",
+    "親": "亲", "覺": "觉", "覽": "览", "觀": "观", "觸": "触",
+    "訂": "订", "計": "计", "訊": "讯", "討": "讨", "訓": "训",
+    "託": "托", "記": "记", "訟": "讼", "訣": "诀", "訪": "访",
+    "設": "设", "許": "许", "訴": "诉", "診": "诊", "評": "评",
+    "詛": "诅", "詞": "词", "詠": "咏", "詢": "询", "試": "试",
+    "詩": "诗", "詭": "诡", "話": "话", "該": "该", "詳": "详",
+    "誇": "夸", "認": "认", "誕": "诞", "誘": "诱", "語": "语",
+    "誠": "诚", "誤": "误", "說": "说", "誰": "谁", "課": "课",
+    "調": "调", "談": "谈", "請": "请", "論": "论", "諦": "谛",
+    "諸": "诸", "諾": "诺", "謀": "谋", "謁": "谒", "謂": "谓",
+    "講": "讲", "謝": "谢", "謳": "讴", "證": "证", "識": "识",
+    "譯": "译", "議": "议", "護": "护", "譽": "誉", "讀": "读",
+    "變": "变", "讓": "让", "豔": "艳", "豬": "猪", "貓": "猫",
+    "貝": "贝", "負": "负", "貨": "货", "貪": "贪", "貴": "贵",
+    "買": "买", "費": "费", "貽": "贻", "貿": "贸", "資": "资",
+    "賈": "贾", "賞": "赏", "賣": "卖", "質": "质", "賺": "赚",
+    "賽": "赛", "贊": "赞", "贏": "赢", "趕": "赶", "趙": "赵",
+    "趨": "趋", "跡": "迹", "躍": "跃", "軀": "躯", "車": "车",
+    "軌": "轨", "軟": "软", "較": "较", "載": "载", "輔": "辅",
+    "輕": "轻", "輛": "辆", "輝": "辉", "輩": "辈", "輪": "轮",
+    "輯": "辑", "輸": "输", "轉": "转", "轟": "轰", "農": "农",
+    "這": "这", "連": "连", "週": "周", "進": "进", "遊": "游",
+    "運": "运", "過": "过", "達": "达", "違": "违", "遞": "递",
+    "遠": "远", "適": "适", "遲": "迟", "選": "选", "遺": "遗",
+    "邁": "迈", "還": "还", "邊": "边", "郵": "邮", "鄉": "乡",
+    "鄰": "邻", "醜": "丑", "醫": "医", "釋": "释", "釐": "厘",
+    "針": "针", "鉛": "铅", "銀": "银", "銅": "铜", "銳": "锐",
+    "鋒": "锋", "鋼": "钢", "錄": "录", "錯": "错", "錳": "锰",
+    "鍋": "锅", "鍛": "锻", "鍾": "钟", "鎖": "锁", "鎚": "锤",
+    "鎧": "铠", "鏟": "铲", "鏡": "镜", "鏽": "锈", "鐘": "钟",
+    "鐮": "镰", "鐵": "铁", "鑄": "铸", "鑽": "钻", "長": "长",
+    "閃": "闪", "閉": "闭", "間": "间", "閣": "阁", "閥": "阀",
+    "闇": "暗", "陣": "阵", "陸": "陆", "隊": "队", "階": "阶",
+    "際": "际", "隨": "随", "險": "险", "隻": "只", "雖": "虽",
+    "雜": "杂", "雞": "鸡", "離": "离", "難": "难", "靜": "静",
+    "韓": "韩", "響": "响", "頁": "页", "頂": "顶", "項": "项",
+    "順": "顺", "須": "须", "預": "预", "頑": "顽", "領": "领",
+    "頭": "头", "頸": "颈", "頻": "频", "顆": "颗", "題": "题",
+    "額": "额", "顏": "颜", "願": "愿", "顛": "颠", "類": "类",
+    "顧": "顾", "顯": "显", "風": "风", "飄": "飘", "飯": "饭",
+    "飲": "饮", "飼": "饲", "飽": "饱", "飾": "饰", "餅": "饼",
+    "養": "养", "餘": "余", "馬": "马", "馳": "驰", "駐": "驻",
+    "駕": "驾", "駛": "驶", "騎": "骑", "騰": "腾", "騷": "骚",
+    "驅": "驱", "驕": "骄", "驗": "验", "驚": "惊", "體": "体",
+    "髮": "发", "鬆": "松", "鬥": "斗", "鬧": "闹", "鬱": "郁",
+    "魚": "鱼", "魯": "鲁", "鮮": "鲜", "鯉": "鲤", "鯊": "鲨",
+    "鯨": "鲸", "鰭": "鳍", "鰻": "鳗", "鱷": "鳄", "鳥": "鸟",
+    "鳳": "凤", "鳴": "鸣", "鴉": "鸦", "鴨": "鸭", "鴻": "鸿",
+    "鵝": "鹅", "鶴": "鹤", "鷹": "鹰", "鷺": "鹭", "鸚": "鹦",
+    "鹼": "碱", "鹽": "盐", "麗": "丽", "麥": "麦", "麼": "么",
+    "黃": "黄", "點": "点", "黨": "党", "齊": "齐", "齒": "齿",
+    "龍": "龙", "龜": "龟",
     "Ｈ": "H", "Ｐ": "P", "０": "0", "１": "1", "２": "2", "３": "3", "４": "4",
     "５": "5", "６": "6", "７": "7", "８": "8", "９": "9",
     "Ａ": "A", "Ｂ": "B", "Ｃ": "C", "Ｄ": "D", "Ｅ": "E", "Ｆ": "F",
@@ -483,6 +659,8 @@ _PHRASE_REPLACE: list[tuple[str, str]] = [
     ("週", "周"),
     ("餘", "余"),
     ("於", "于"),
+    ("鍛鍊", "锻炼"),
+    ("鍛煉", "锻炼"),
 ]
 
 _ZERO_WIDTH_RE = re.compile(r"[\u200b-\u200f\u202a-\u202e\ufeff]")
@@ -553,8 +731,12 @@ def strip_hidden(root: Tag, remove_toggle_inithide: bool = False) -> None:
             el.decompose()
 
 
-def expand_table_grid(table: Tag) -> list[list[Tag]]:
-    """展开 HTML table 的 rowspan/colspan 为规则二维网格（每个元素是对应原始 Tag 引用）。"""
+def expand_table_grid(table: Tag, skip_hidden: bool = False) -> list[list[Tag]]:
+    """展开 HTML table 的 rowspan/colspan 为规则二维网格（每个元素是对应原始 Tag 引用）。
+
+    skip_hidden=True 时跳过带 class="hide" 的占位单元格，避免 52poke 获得方式等表格
+    因隐藏列导致后续单元格错位。
+    """
     rows = []
     tbody = table.find("tbody", recursive=False)
     tr_list = tbody.find_all("tr", recursive=False) if tbody else table.find_all("tr", recursive=False)
@@ -568,6 +750,8 @@ def expand_table_grid(table: Tag) -> list[list[Tag]]:
         c_idx = 0
         cells = tr.find_all(["th", "td"], recursive=False)
         for cell in cells:
+            if skip_hidden and "hide" in (cell.get("class") or []):
+                continue
             while c_idx < len(grid[r_idx]) and grid[r_idx][c_idx] is not None:
                 c_idx += 1
             try:
@@ -1356,10 +1540,11 @@ def _guess_gen_from_versions(versions: str) -> int | None:
         return 7
     if any(k in versions for k in ("Ｘ", "Ｙ", "X", "Y", "欧米加", "阿尔法")):
         return 6
-    if any(k in versions for k in ("黑", "白")):
-        return 5
+    # 先判 Gen 4 长词（防「白金」命中单字「白」）
     if any(k in versions for k in ("钻石", "珍珠", "白金", "心金", "魂银")):
         return 4
+    if any(k in versions for k in ("黑2", "白2", "黑", "白")):
+        return 5
     if any(k in versions for k in ("红宝石", "蓝宝石", "绿宝石", "火红", "叶绿")):
         return 3
     if any(k in versions for k in ("金", "银", "水晶")):
@@ -1369,7 +1554,170 @@ def _guess_gen_from_versions(versions: str) -> int | None:
     return None
 
 
-def extract_availability_by_gen(content: Tag) -> list[dict[str, Any]]:
+def load_location_link_context() -> dict[str, Any] | None:
+    """加载 .cache/locations_title_map.json 与 pages.db 重定向表，用于为获得方式注入 locSpans。"""
+    tmap_path = ROOT_DIR / ".cache" / "locations_title_map.json"
+    if not tmap_path.exists():
+        return None
+    tmap = json.loads(tmap_path.read_text(encoding="utf-8"))
+    title_to_id: dict[str, str] = tmap.get("wikiTitleToId") or {}
+    sub_to_parent: dict[str, str] = tmap.get("subPageToParent") or {}
+    redirects: dict[str, str] = {}
+    canonical: set[str] = set()
+    if PAGES_DB_PATH.exists():
+        conn = sqlite3.connect(str(PAGES_DB_PATH))
+        cur = conn.cursor()
+        cur.execute("SELECT title, redirect_title FROM pages WHERE namespace=0")
+        for title, red in cur.fetchall():
+            if red is not None:
+                redirects[title] = red
+            else:
+                canonical.add(title)
+        conn.close()
+    simp_to_id: dict[str, str] = {}
+    for wt, lid in title_to_id.items():
+        skey = clean_text(wt, convert_simp=True).replace("／", "/")
+        simp_to_id.setdefault(skey, lid)
+    for st, lid in sub_to_parent.items():
+        skey = clean_text(st, convert_simp=True).replace("／", "/")
+        simp_to_id.setdefault(skey, lid)
+    return {
+        "titleToId": title_to_id,
+        "subToParent": sub_to_parent,
+        "redirects": redirects,
+        "canonical": canonical,
+        "simpToId": simp_to_id,
+    }
+
+
+def resolve_wiki_location_id(raw_target: str, loc_ctx: dict[str, Any] | None) -> str | None:
+    if not loc_ctx or not raw_target:
+        return None
+    cur = unquote(raw_target).replace("_", " ").strip()
+    if cur.startswith("./"):
+        cur = cur[2:]
+    if cur.startswith("A/"):
+        cur = cur[2:]
+    if "#" in cur:
+        cur = cur.split("#", 1)[0].strip()
+    if not cur or cur.startswith(("File:", "Category:", "Template:", "http:", "https:", "Special:")):
+        return None
+    title_to_id: dict[str, str] = loc_ctx["titleToId"]
+    sub_to_parent: dict[str, str] = loc_ctx["subToParent"]
+    redirects: dict[str, str] = loc_ctx["redirects"]
+    simp_to_id: dict[str, str] = loc_ctx["simpToId"]
+
+    seen: set[str] = set()
+    for _ in range(8):
+        if cur in title_to_id:
+            return title_to_id[cur]
+        if cur in sub_to_parent:
+            return sub_to_parent[cur]
+        if cur in redirects and cur not in seen:
+            seen.add(cur)
+            cur = redirects[cur]
+        else:
+            break
+    if cur in title_to_id:
+        return title_to_id[cur]
+    if cur in sub_to_parent:
+        return sub_to_parent[cur]
+    # 兜底：若目标页为剑盾巢穴子页（即使重定向名带繁体）
+    if "/宝可梦巢穴" in cur or "/寶可夢巢穴" in cur:
+        parent_t = cur.split("/", 1)[0].strip()
+        p_id = resolve_wiki_location_id(parent_t, loc_ctx)
+        if p_id:
+            return p_id
+    # 仅在消歧完整标题（带地区/版本括号或全局唯一）下按简繁全半角兜底
+    skey = clean_text(cur, convert_simp=True).replace("／", "/")
+    if skey in simp_to_id:
+        return simp_to_id[skey]
+    return None
+
+
+def _extract_cell_loc_spans(cell: Tag, loc_ctx: dict[str, Any] | None) -> list[str | list[str]] | None:
+    """将 HTML 单元格内的 <a> 地点链接提取为紧凑 locSpans（无命中则返回 None）。"""
+    if not loc_ctx or cell is None:
+        return None
+    raw_parts: list[str | list[str]] = []
+    has_link = False
+
+    def _walk(node: Any) -> None:
+        nonlocal has_link
+        if isinstance(node, str):
+            raw_parts.append(node)
+            return
+        if not isinstance(node, Tag):
+            return
+        cls = node.get("class") or []
+        if node.name in ("script", "style") or (node.name == "sup" and "reference" in cls):
+            return
+        if node.name == "br":
+            raw_parts.append(" ")
+            return
+        if node.name == "sup":
+            # 与 cell_at("location") 的 get_text(" ", strip=True) 对齐：保留星期/天气等可见上标文本
+            raw_parts.append(" ")
+            for child in node.children:
+                _walk(child)
+            raw_parts.append(" ")
+            return
+        if node.name == "a":
+            href = node.get("href") or ""
+            title = node.get("title") or ""
+            # 优先使用 title，其次从相对 href 提取
+            cand = title or (href.split("/wiki/")[-1] if "/wiki/" in href else href)
+            if cand and not cand.startswith(("http", "#", "File:", "Category:")):
+                lid = resolve_wiki_location_id(cand, loc_ctx)
+                disp = clean_text(node.get_text(" ", strip=True), convert_simp=True)
+                if lid and disp and not has_junk(disp):
+                    # 防止非地点通用动作词被误绑（如「进化」「交换」「赠送」「朋友狩猎」「★结晶」「道具打印机」）
+                    if disp not in ("进化", "交换", "赠送", "孵化", "生蛋", "朋友狩猎", "道具打印机", "结晶", "★结晶", "极巨团体战", "太晶团体战"):
+                        raw_parts.append([disp, lid])
+                        has_link = True
+                        return
+            # 未命中地点或非地点链接：保留纯文本（含星期/天气字样）
+            raw_parts.append(node.get_text(" ", strip=True))
+            return
+        for child in node.children:
+            _walk(child)
+
+    _walk(cell)
+    if not has_link:
+        return None
+
+    # 归一化纯文本段并合并相邻字符串
+    merged: list[str | list[str]] = []
+    for p in raw_parts:
+        if isinstance(p, list):
+            merged.append(p)
+        else:
+            t = p.replace("\xa0", " ").replace("\u3000", " ")
+            t = _ZERO_WIDTH_RE.sub("", t)
+            t = to_simp(t)
+            t = _WS_RE.sub(" ", t)
+            if not t:
+                continue
+            if merged and isinstance(merged[-1], str):
+                merged[-1] = _WS_RE.sub(" ", merged[-1] + t)
+            else:
+                merged.append(t)
+    # 去首尾空格
+    if merged and isinstance(merged[0], str):
+        merged[0] = merged[0].lstrip()
+        if not merged[0]:
+            merged.pop(0)
+    if merged and isinstance(merged[-1], str):
+        merged[-1] = merged[-1].rstrip()
+        if not merged[-1]:
+            merged.pop()
+    return merged if any(isinstance(x, list) for x in merged) else None
+
+
+def extract_availability_by_gen(
+    content: Tag,
+    loc_ctx: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     by_gen: dict[int, list[dict[str, Any]]] = {}
     target_h = None
     for h in content.find_all("h3"):
@@ -1398,7 +1746,7 @@ def extract_availability_by_gen(content: Tag) -> list[dict[str, Any]]:
         sib = sib.find_next_sibling()
 
     if main_tbl is not None:
-        rows = expand_table_grid(main_tbl)
+        rows = expand_table_grid(main_tbl, skip_hidden=True)
         # 找表头确定列含义
         col_map = {"form": None, "versions": 0, "location": 1, "method": 2, "note": 3}
         for _tr, cells in rows[:3]:
@@ -1436,11 +1784,17 @@ def extract_availability_by_gen(content: Tag) -> list[dict[str, Any]]:
             else:
                 gen = int(m_g.group(1))
 
-            def cell_at(key: str) -> str:
+            def cell_tag_at(key: str) -> Tag | None:
                 idx = col_map.get(key)
-                if idx is None or idx >= len(cells) or cells[idx] is None:
+                if idx is None or idx >= len(cells):
+                    return None
+                return cells[idx]
+
+            def cell_at(key: str) -> str:
+                tag = cell_tag_at(key)
+                if tag is None:
                     return ""
-                return clean_text(cells[idx].get_text(" ", strip=True), convert_simp=True)
+                return clean_text(tag.get_text(" ", strip=True), convert_simp=True)
 
             # 注意：若行内游戏版本格子跨列（如“该宝可梦可在特定时期通过相关活动获得”合并 location/method/note）
             form_val = cell_at("form")
@@ -1448,13 +1802,16 @@ def extract_availability_by_gen(content: Tag) -> list[dict[str, Any]]:
             loc_val = cell_at("location")
             meth_val = cell_at("method")
             note_val = cell_at("note")
+            loc_tag = cell_tag_at("location")
             if not ver_val or has_junk(ver_val):
                 continue
+            is_merged_notice = False
             if loc_val and loc_val == meth_val == note_val:
                 # colspan 合并提示行
                 note_val = loc_val
                 loc_val = ""
                 meth_val = ""
+                is_merged_notice = True
             elif meth_val and meth_val == note_val and loc_val != meth_val:
                 note_val = ""
             # 若 form 等于精灵图片空白或等于纯换行，忽略
@@ -1465,14 +1822,20 @@ def extract_availability_by_gen(content: Tag) -> list[dict[str, Any]]:
                 gen = _guess_gen_from_versions(ver_val)
             if gen is None:
                 continue
-            row_obj: dict[str, str] = {
+            # 清理源站偶尔漏掉开括号的孤立残渣（如 '打败 赤红 后，3选1}}'）
+            clean_note = re.sub(r"(\{\{|\}\}|\[\[|\]\])", "", note_val).strip()
+            row_obj: dict[str, Any] = {
                 "versions": ver_val,
                 "location": loc_val if not has_junk(loc_val) else "",
                 "method": meth_val if not has_junk(meth_val) else "",
-                "note": note_val if not has_junk(note_val) else "",
+                "note": clean_note if not has_junk(clean_note) else "",
             }
             if form_val and not has_junk(form_val):
                 row_obj["form"] = form_val
+            if not is_merged_notice and row_obj["location"] and loc_tag is not None:
+                spans = _extract_cell_loc_spans(loc_tag, loc_ctx)
+                if spans:
+                    row_obj["locSpans"] = spans
             by_gen.setdefault(gen, []).append(row_obj)
 
     # 若主表完全为空，用活动赠送/活动收服表兜底
@@ -4649,6 +5012,7 @@ _WORKER_POKEAPI_ALL: list[dict[str, Any]] = []
 _WORKER_MOVE_ALIAS_TO_ID: dict[str, int] = {}
 _WORKER_MOVE_ID_TO_NAME: dict[int, str] = {}
 _WORKER_MOVE_TITLE_TO_ID: dict[str, int] = {}
+_WORKER_LOC_CTX: dict[str, Any] | None = None
 
 
 def _init_worker(
@@ -4658,15 +5022,17 @@ def _init_worker(
     move_alias_to_id: dict[str, int],
     move_id_to_name: dict[int, str],
     move_title_to_id: dict[str, int],
+    loc_ctx: dict[str, Any] | None = None,
 ) -> None:
     global _WORKER_ZIM, _WORKER_NAME_MAP, _WORKER_POKEAPI_ALL
-    global _WORKER_MOVE_ALIAS_TO_ID, _WORKER_MOVE_ID_TO_NAME, _WORKER_MOVE_TITLE_TO_ID
+    global _WORKER_MOVE_ALIAS_TO_ID, _WORKER_MOVE_ID_TO_NAME, _WORKER_MOVE_TITLE_TO_ID, _WORKER_LOC_CTX
     _WORKER_ZIM = Archive(zim_path)
     _WORKER_NAME_MAP = name_map
     _WORKER_POKEAPI_ALL = pokeapi_all
     _WORKER_MOVE_ALIAS_TO_ID = move_alias_to_id
     _WORKER_MOVE_ID_TO_NAME = move_id_to_name
     _WORKER_MOVE_TITLE_TO_ID = move_title_to_id
+    _WORKER_LOC_CTX = loc_ctx
 
 
 def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], dict[str, dict[str, Any]]]:
@@ -4707,7 +5073,7 @@ def _process_one(base_item: dict[str, Any]) -> tuple[dict[str, Any], dict[str, A
 
     # 5. 图鉴介绍与获得方式
     flavor_by_gen = extract_flavor_texts_by_gen(content)
-    availability_by_gen = extract_availability_by_gen(content)
+    availability_by_gen = extract_availability_by_gen(content, _WORKER_LOC_CTX)
 
     # 6. 进化与形态
     evolution = extract_evolution(
@@ -5111,12 +5477,42 @@ def _clean_egg_parents_map(egg_map: dict[str, dict[str, Any]]) -> dict[str, dict
     return cleaned_ep
 
 
+def _process_one_availability_only(base_item: dict[str, Any]) -> tuple[int, str, int, int]:
+    """仅重抽并原地更新单只宝可梦 JSON 的 distributions.availabilityByGen（含 locSpans）。"""
+    zim = _WORKER_ZIM
+    assert zim is not None
+    pid: int = base_item["id"]
+    padded_id: str = base_item["paddedId"]
+    wiki_title: str = base_item["wikiTitle"]
+
+    raw_bytes = bytes(zim.get_entry_by_title(wiki_title).get_item().content)
+    soup = BeautifulSoup(raw_bytes.decode("utf-8", "ignore"), "lxml")
+    content = soup.select_one("#mw-content-text .mw-parser-output") or soup.select_one(".mw-parser-output")
+    if content is None:
+        raise RuntimeError(f"找不到正文容器: {wiki_title} (#{padded_id})")
+
+    avail = extract_availability_by_gen(content, _WORKER_LOC_CTX)
+    row_cnt = sum(len(g.get("rows") or []) for g in avail)
+    linked_cnt = sum(1 for g in avail for r in (g.get("rows") or []) if r.get("locSpans"))
+
+    out_file = OUT_POKEMON_DIR / f"{padded_id}.json"
+    det = json.loads(out_file.read_text(encoding="utf-8"))
+    det.setdefault("distributions", {})["availabilityByGen"] = avail
+    out_file.write_text(json.dumps(det, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    return pid, padded_id, row_cnt, linked_cnt
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="从本地 52poke ZIM 归档抽取离线图鉴数据")
     parser.add_argument(
         "--moves-only",
         action="store_true",
         help="仅重抽 pokemon/*.json 的 movesByGen、egg-parents.json、move-learnsets.json，并更新 meta.json 对应统计字段",
+    )
+    parser.add_argument(
+        "--availability-only",
+        action="store_true",
+        help="仅重抽 pokemon/*.json 的 distributions.availabilityByGen（修复 td.hide 漏行并注入 locSpans）",
     )
     args = parser.parse_args()
 
@@ -5128,6 +5524,34 @@ def main() -> None:
     print(f"[extract] 全国图鉴列表解析完成: {len(base_items)} 只，name_map 映射数: {len(name_map)}")
     if len(base_items) != 1025:
         raise RuntimeError(f"预期 1025 只宝可梦，实际解析出 {len(base_items)} 只")
+
+    loc_ctx = load_location_link_context()
+    if loc_ctx:
+        print(f"[extract] 已加载地点锚点映射: titleToId={len(loc_ctx['titleToId'])}, subToParent={len(loc_ctx['subToParent'])}, redirects={len(loc_ctx['redirects'])}")
+    else:
+        print("[extract] 未找到 .cache/locations_title_map.json，跳过 locSpans 注入")
+
+    if args.availability_only:
+        print("[extract] 运行模式: --availability-only（仅重抽 distributions.availabilityByGen）")
+        workers = int(os.environ.get("EXTRACT_WORKERS", str(min(6, os.cpu_count() or 4))))
+        limit_n = int(os.environ.get("EXTRACT_LIMIT", "0"))
+        target_items = base_items[:limit_n] if limit_n > 0 else base_items
+        total_rows = 0
+        total_linked = 0
+        with ProcessPoolExecutor(
+            max_workers=workers,
+            initializer=_init_worker,
+            initargs=(str(ZIM_PATH), name_map, [], {}, {}, {}, loc_ctx),
+        ) as pool:
+            for i, (_pid, _padded, rc, lc) in enumerate(
+                pool.map(_process_one_availability_only, target_items, chunksize=16), start=1
+            ):
+                total_rows += rc
+                total_linked += lc
+                if i % 200 == 0 or i == len(target_items):
+                    print(f"[extract] --availability-only 进度 {i}/{len(target_items)} (rows={total_rows}, linked={total_linked}, {time.perf_counter() - t0:.1f}s)")
+        print(f"[extract] --availability-only 全部完成！总行数={total_rows}，含 locSpans 行数={total_linked}，耗时={time.perf_counter() - t0:.2f}s")
+        return
 
     if args.moves_only:
         print("[extract] 运行模式: --moves-only（仅重抽 movesByGen / egg-parents / move-learnsets）")
@@ -5145,7 +5569,7 @@ def main() -> None:
         with ProcessPoolExecutor(
             max_workers=workers,
             initializer=_init_worker,
-            initargs=(str(ZIM_PATH), name_map, [], move_alias_to_id, move_id_to_name, move_title_to_id),
+            initargs=(str(ZIM_PATH), name_map, [], move_alias_to_id, move_id_to_name, move_title_to_id, None),
         ) as pool:
             for i, (pid_cur, _padded, mv_by_gen, egg_map) in enumerate(
                 pool.map(_process_one_moves_only, target_items, chunksize=16), start=1
@@ -5230,7 +5654,7 @@ def main() -> None:
     with ProcessPoolExecutor(
         max_workers=workers,
         initializer=_init_worker,
-        initargs=(str(ZIM_PATH), name_map, pokeapi_catalog_all, move_alias_to_id, move_id_to_name, move_title_to_id),
+        initargs=(str(ZIM_PATH), name_map, pokeapi_catalog_all, move_alias_to_id, move_id_to_name, move_title_to_id, loc_ctx),
     ) as pool:
         for i, (idx_item, det_item, egg_map) in enumerate(pool.map(_process_one, target_items, chunksize=16), start=1):
             pid_cur = int(idx_item["id"])

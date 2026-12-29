@@ -55,7 +55,133 @@ from build_items_tm_data import (  # noqa: E402
     read_zim_soup,
     to_clean_simp,
 )
-from extract_52poke import expand_table_grid  # noqa: E402
+from extract_52poke import (  # noqa: E402
+    expand_table_grid,
+    load_location_link_context,
+    resolve_wiki_location_id,
+)
+
+# ---------------------------------------------------------------------------
+# 地点锚点池辅助函数（与 src/lib/itemAcquisitions.ts hydrateItemAcquisitionsDataset 严格对齐）
+# ---------------------------------------------------------------------------
+_NON_LOC_LINK_TEXTS = {
+    "进化", "交换", "赠送", "孵化", "生蛋", "朋友狩猎", "道具打印机",
+    "结晶", "★结晶", "极巨团体战", "太晶团体战", "友好商店", "宝可梦中心",
+    "百货公司", "商店", "小卖部", "BP", "LP", "W",
+}
+
+
+class LocPoolInterner:
+    def __init__(self) -> None:
+        self.pool: list[str] = []
+        self._idx: dict[str, int] = {}
+
+    def intern(self, loc_id: str) -> int:
+        if loc_id in self._idx:
+            return self._idx[loc_id]
+        idx = len(self.pool)
+        self._idx[loc_id] = idx
+        self.pool.append(loc_id)
+        return idx
+
+
+def _build_spans_from_links(
+    text: str,
+    links: list[tuple[str, str]],
+    pool: LocPoolInterner,
+) -> list[str | list[Any]] | None:
+    if not text or not links:
+        return None
+    spans: list[str | list[Any]] = []
+    pos = 0
+    matched = False
+    for disp, lid in links:
+        if not disp or disp in _NON_LOC_LINK_TEXTS:
+            continue
+        idx = text.find(disp, pos)
+        if idx < 0:
+            continue
+        if idx > pos:
+            spans.append(text[pos:idx])
+        spans.append([disp, pool.intern(lid)])
+        pos = idx + len(disp)
+        matched = True
+    if not matched:
+        return None
+    if pos < len(text):
+        spans.append(text[pos:])
+    merged: list[str | list[Any]] = []
+    for sp in spans:
+        if isinstance(sp, str) and merged and isinstance(merged[-1], str):
+            merged[-1] += sp
+        else:
+            merged.append(sp)
+    return merged
+
+
+def _merge_span_lists(
+    group: list[dict[str, Any]],
+    sep: str = "、",
+) -> list[str | list[Any]] | None:
+    if not any(g.get("locSpans") for g in group):
+        return None
+    merged: list[str | list[Any]] = []
+    seen_locs: set[str] = set()
+    first = True
+    for g in group:
+        loc_s = g["location"]
+        if loc_s in seen_locs:
+            continue
+        seen_locs.add(loc_s)
+        if not first:
+            if merged and isinstance(merged[-1], str):
+                merged[-1] += sep
+            else:
+                merged.append(sep)
+        first = False
+        sp = g.get("locSpans")
+        if sp:
+            for item in sp:
+                if isinstance(item, str) and merged and isinstance(merged[-1], str):
+                    merged[-1] += item
+                else:
+                    merged.append(item)
+        else:
+            if merged and isinstance(merged[-1], str):
+                merged[-1] += loc_s
+            else:
+                merged.append(loc_s)
+    return merged if any(isinstance(x, list) for x in merged) else None
+
+
+def _build_cond_spans_from_links(
+    cond_text: str | None,
+    links: list[tuple[str, str]],
+    pool: LocPoolInterner,
+    loc_display: str,
+    loc_ctx: dict[str, Any] | None,
+    unique_name_to_id: dict[str, str] | None = None,
+) -> list[str | list[Any]] | None:
+    if not cond_text:
+        return None
+    sp = _build_spans_from_links(cond_text, links, pool)
+    if sp:
+        return sp
+    if unique_name_to_id:
+        found: list[tuple[int, str, str]] = []
+        for nm, lid in unique_name_to_id.items():
+            if len(nm) >= 3 and nm in cond_text and nm != loc_display and nm not in _NON_LOC_LINK_TEXTS:
+                found.append((cond_text.find(nm), nm, lid))
+        if found:
+            found.sort(key=lambda x: (x[0], -len(x[1])))
+            chosen: list[tuple[str, str]] = []
+            last_end = -1
+            for start, nm, lid in found:
+                if start >= last_end:
+                    chosen.append((nm, lid))
+                    last_end = start + len(nm)
+            return _build_spans_from_links(cond_text, chosen, pool)
+    return None
 
 OUT_ACQ_PATH = ROOT_DIR / "public" / "data" / "item-acquisitions.json"
 POKEMON_DATA_DIR = ROOT_DIR / "public" / "data" / "pokemon"
@@ -663,12 +789,15 @@ def _resolve_sup_version_ids(sup: Tag, row_versions: list[str]) -> tuple[list[st
     return None, sup_text if len(sup_text) <= 8 and not sup_text.isdigit() else None
 
 
-def _split_dom_cell_into_segments(td: Tag, row_versions: list[str]) -> list[dict[str, Any]]:
+def _split_dom_cell_into_segments(
+    td: Tag,
+    row_versions: list[str],
+    loc_ctx: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """
-    在 DOM 层把单元格拆成独立途径片段（先按 <br>/<li>/<p> 切块，再按逗号分条并处理行内 <sup>）。
-    绝不先调用 get_text(" ")，防止 485+ 行多地点粘连。
+    在 DOM 层把单元格拆成独立途径片段（先按 <br>/<li>/<p> 切块，再按逗号分条并处理行内 <sup>），
+    同时无损保留每个 <a> 锚点用于构建期注入 locSpans / condLocSpans。
     """
-    # 克隆节点列表，按块级边界拆分
     blocks: list[list[Any]] = [[]]
 
     def _walk(node: Any) -> None:
@@ -694,10 +823,16 @@ def _split_dom_cell_into_segments(td: Tag, row_versions: list[str]) -> list[dict
                 blocks.append([])
             elif node.name == "sup":
                 blocks[-1].append(node)
+            elif node.name == "a":
+                # 保留单行地点锚点标签（避免丢 href/title）
+                if node.find("br") is None:
+                    blocks[-1].append(node)
+                else:
+                    for ch in node.children:
+                        _walk(ch)
             else:
-                # 保留 tt 的 title 注释（不丢信息）
                 classes = node.get("class") or []
-                if "explain" in classes or node.get("title") and node.get_text("", strip=True) == "*":
+                if "explain" in classes or (node.get("title") and node.get_text("", strip=True) == "*"):
                     blocks[-1].append(node)
                 else:
                     for ch in node.children:
@@ -711,8 +846,6 @@ def _split_dom_cell_into_segments(td: Tag, row_versions: list[str]) -> list[dict
     for blk in blocks:
         if not blk:
             continue
-        # 将当前块按顶层逗号/顿号/分号拆分（但不拆括号内部的逗号）
-        # 每个元素为 (is_sup_or_explain_tag, content)
         sub_items: list[list[Any]] = [[]]
         paren_depth = 0
         for token in blk:
@@ -735,12 +868,17 @@ def _split_dom_cell_into_segments(td: Tag, row_versions: list[str]) -> list[dict
                 if buf:
                     sub_items[-1].append(buf)
             else:
+                if isinstance(token, Tag) and token.name == "a":
+                    atxt = token.get_text("", strip=True)
+                    paren_depth += atxt.count("(") + atxt.count("（") - atxt.count(")") - atxt.count("）")
+                    paren_depth = max(0, paren_depth)
                 sub_items[-1].append(token)
 
         for parts in sub_items:
             text_buf = ""
             seg_versions: list[str] = []
             notes: list[str] = []
+            seg_links: list[tuple[str, str]] = []
             has_spinoff = False
 
             for tok in parts:
@@ -754,6 +892,17 @@ def _split_dom_cell_into_segments(td: Tag, row_versions: list[str]) -> list[dict
                                 seg_versions.append(v)
                     elif note:
                         notes.append(note)
+                elif isinstance(tok, Tag) and tok.name == "a":
+                    t_inner = tok.get_text("", strip=True)
+                    if t_inner:
+                        text_buf += t_inner
+                        if loc_ctx:
+                            cand = (tok.get("title") or "").strip() or (tok.get("href") or "")
+                            if cand and not cand.startswith(("http", "#", "File:", "Category:")):
+                                lid = resolve_wiki_location_id(cand, loc_ctx)
+                                disp = to_clean_simp(t_inner).strip()
+                                if lid and disp and disp not in _NON_LOC_LINK_TEXTS:
+                                    seg_links.append((disp, lid))
                 elif isinstance(tok, Tag):
                     t_attr = to_clean_simp(tok.get("title") or "")
                     t_inner = tok.get_text("", strip=True)
@@ -773,9 +922,7 @@ def _split_dom_cell_into_segments(td: Tag, row_versions: list[str]) -> list[dict
                 continue
 
             final_vers = sorted(seg_versions, key=lambda v: VERSION_ORDER_INDEX[v]) if seg_versions else list(row_versions)
-            # 若一条短语后面紧接另一个单独的“版本限定”，继续保留在 notes 供前端显示
             clean_notes = [to_clean_simp(n) for n in notes if n and to_clean_simp(n)]
-            # 去重 notes
             dedup_notes: list[str] = []
             for n in clean_notes:
                 if n not in dedup_notes and n not in cleaned:
@@ -785,6 +932,7 @@ def _split_dom_cell_into_segments(td: Tag, row_versions: list[str]) -> list[dict
                 "versions": final_vers,
                 "text": cleaned,
                 "notes": dedup_notes,
+                "links": seg_links,
             })
 
     return results
@@ -1153,6 +1301,9 @@ def _parse_location_table(
     tb: Tag,
     repeatable_default: bool | None,
     item_has_buy_price: bool = True,
+    loc_ctx: dict[str, Any] | None = None,
+    loc_pool: LocPoolInterner | None = None,
+    unique_name_to_id: dict[str, str] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """解析主版本/地点表，返回 (entries, spinoff_skipped_count)。"""
     entries: list[dict[str, Any]] = []
@@ -1175,15 +1326,15 @@ def _parse_location_table(
                 skipped += 1
             continue
 
-        segs = _split_dom_cell_into_segments(loc_td, row_versions)
+        segs = _split_dom_cell_into_segments(loc_td, row_versions, loc_ctx)
         for seg in segs:
             seg_vers: list[str] = seg["versions"]
             seg_text: str = seg["text"]
             seg_notes: list[str] = seg["notes"]
+            seg_links: list[tuple[str, str]] = seg.get("links") or []
             if not seg_vers or not seg_text:
                 continue
 
-            # 若片段跨世代（极罕见），按世代拆开保持 gen 单一
             by_gen: dict[int, list[str]] = defaultdict(list)
             for v in seg_vers:
                 by_gen[VERSION_GEN[v]].append(v)
@@ -1195,7 +1346,6 @@ def _parse_location_table(
             )
             cond = _extract_condition_from_text(seg_text, seg_notes)
 
-            # 清理展示用 location（剥离末尾价格括注及已抽进 condition 的重复末尾括注，仅当主地名非空时剥离）
             loc_display = seg_text
             if price_val is not None:
                 loc_display = re.sub(
@@ -1214,7 +1364,9 @@ def _parse_location_table(
                         loc_display = stripped
             loc_display = loc_display.strip("，；、 ") or seg_text
 
-            # 判断置信度
+            loc_spans = _build_spans_from_links(loc_display, seg_links, loc_pool) if loc_pool else None
+            cond_spans = _build_cond_spans_from_links(cond, seg_links, loc_pool, loc_display, loc_ctx, unique_name_to_id) if (loc_pool and cond) else None
+
             confidence = 1 if (method != "other" and len(seg_text) <= 80) else 2
 
             for g, gv in sorted(by_gen.items(), reverse=True):
@@ -1238,12 +1390,22 @@ def _parse_location_table(
                     entry["dlcName"] = dlc_name
                 if cond:
                     entry["condition"] = cond
+                if loc_spans:
+                    entry["locSpans"] = loc_spans
+                if cond_spans:
+                    entry["condLocSpans"] = cond_spans
                 entries.append(entry)
 
     return entries, skipped
 
 
-def _extract_item_page_acquisition(soup: BeautifulSoup, pokedex_by_name: dict[str, int]) -> dict[str, Any]:
+def _extract_item_page_acquisition(
+    soup: BeautifulSoup,
+    pokedex_by_name: dict[str, int],
+    loc_ctx: dict[str, Any] | None = None,
+    loc_pool: LocPoolInterner | None = None,
+    unique_name_to_id: dict[str, str] | None = None,
+) -> dict[str, Any]:
     """从单个道具 ZIM HTML 页面提取完整获取途径原始结构。"""
     prices = _parse_bag_prices(soup)
     entries: list[dict[str, Any]] = []
@@ -1288,7 +1450,10 @@ def _extract_item_page_acquisition(soup: BeautifulSoup, pokedex_by_name: dict[st
                     pickup_tables.append(el)
                     found_table = True
                 elif _is_location_table(el):
-                    sub_entries, _ = _parse_location_table(el, rep_default, any(p.get("buy") is not None for p in prices))
+                    sub_entries, _ = _parse_location_table(
+                        el, rep_default, any(p.get("buy") is not None for p in prices),
+                        loc_ctx=loc_ctx, loc_pool=loc_pool, unique_name_to_id=unique_name_to_id,
+                    )
                     entries.extend(sub_entries)
                     found_table = True
             elif el.name in ("p", "ul") and not found_table:
@@ -1440,6 +1605,14 @@ def _extract_item_page_acquisition(soup: BeautifulSoup, pokedex_by_name: dict[st
         base["location"] = "、".join(locs)
         base["rawText"] = "、".join(raws)
         base["confidence"] = min(g["confidence"] for g in group)
+        merged_sp = _merge_span_lists(group, sep="、")
+        if merged_sp:
+            base["locSpans"] = merged_sp
+        else:
+            base.pop("locSpans", None)
+        cond_sp = next((g["condLocSpans"] for g in group if g.get("condLocSpans")), None)
+        if cond_sp:
+            base["condLocSpans"] = cond_sp
         dedup_entries.append(base)
 
     dedup_entries.sort(
@@ -1737,6 +1910,18 @@ def main() -> None:
     print(f"野生携带双向合并完成：{len(merged_wild)} 种道具")
 
     interner = VersionGroupInterner()
+    loc_ctx = load_location_link_context()
+    loc_pool = LocPoolInterner() if loc_ctx else None
+    unique_name_to_id: dict[str, str] = {}
+    if loc_ctx:
+        loc_idx_path = ROOT_DIR / "public" / "data" / "locations-index.json"
+        if loc_idx_path.exists():
+            loc_idx = json.loads(loc_idx_path.read_text(encoding="utf-8"))
+            nm_counts = Counter(l["nameZh"] for l in loc_idx.get("locations") or [])
+            for l in loc_idx.get("locations") or []:
+                if nm_counts[l["nameZh"]] == 1:
+                    unique_name_to_id[l["nameZh"]] = l["id"]
+        print(f"已加载地点锚点映射：titleToId={len(loc_ctx['titleToId'])}, uniqueNames={len(unique_name_to_id)}")
     out_items: dict[str, dict[str, Any]] = {}
 
     hit_count = 0
@@ -1764,7 +1949,7 @@ def main() -> None:
             }
         else:
             hit_count += 1
-            parsed = _extract_item_page_acquisition(soup, pokedex_by_name)
+            parsed = _extract_item_page_acquisition(soup, pokedex_by_name, loc_ctx, loc_pool, unique_name_to_id)
 
         # 合并同（gen, buy, sell, currency）价格行，并以紧凑数组行输出 [gen, vg, buy, sell, currency]
         merged_prices: dict[tuple[Any, ...], set[str]] = defaultdict(set)
@@ -1785,7 +1970,7 @@ def main() -> None:
             ])
 
         # 紧凑数组行输出（裁剪尾部 null）：
-        # [gen, vg, method, rep(1/0/null), location, shopKey, price, currency, dlcName, condition, rawText, confidence]
+        # [gen, vg, method, rep(1/0/null), location, shopKey, price, currency, dlcName, condition, rawText, confidence, locSpans, condLocSpans]
         entries_out: list[list[Any]] = []
         for e in parsed["entries"]:
             rep_val = 1 if e["repeatable"] is True else (0 if e["repeatable"] is False else None)
@@ -1804,6 +1989,8 @@ def main() -> None:
                 e.get("condition"),
                 raw_opt,
                 conf_opt,
+                e.get("locSpans"),
+                e.get("condLocSpans"),
             ]
             while row and row[-1] is None:
                 row.pop()
@@ -1881,10 +2068,11 @@ def main() -> None:
         "entryFields": [
             "gen", "vg", "method", "repeatable", "location",
             "shopKey", "price", "currency", "dlcName", "condition",
-            "rawText", "confidence",
+            "rawText", "confidence", "locSpans", "condLocSpans",
         ],
         "priceFields": ["gen", "vg", "buy", "sell", "currency"],
         "versionGroups": interner.groups,
+        "locPool": loc_pool.pool if loc_pool else [],
         "items": out_items,
     }
 

@@ -430,13 +430,17 @@ describe('src/data/gameVersions.ts 游玩版本元数据与跨数据双向外键
     assert.ok(bulbaGen1 && bulbaGen1.rows.some((r) => matchesAvailabilityVersion(r.versions, red, 1)))
     assert.ok(!bulbaGen1!.rows.some((r) => matchesAvailabilityVersion(r.versions, ruby, 1)))
 
+    const isRegularObtainRow = (r: { location?: string; method?: string }) =>
+      Boolean((r.location && r.location.trim()) || (r.method && r.method.trim()))
+
     const zacian = JSON.parse(
       fs.readFileSync(path.resolve(ROOT, 'public/data/pokemon/0888.json'), 'utf8'),
-    ) as { distributions?: { availabilityByGen?: Array<{ gen: number; rows: Array<{ versions: string }> }> } }
+    ) as { distributions?: { availabilityByGen?: Array<{ gen: number; rows: Array<{ versions: string; location?: string; method?: string }> }> } }
     const zacianGen8 = zacian.distributions?.availabilityByGen?.find((g) => g.gen === 8)
     assert.ok(zacianGen8 && zacianGen8.rows.length > 0)
-    assert.ok(zacianGen8.rows.some((r) => matchesAvailabilityVersion(r.versions, sword, 8)))
-    assert.ok(!zacianGen8.rows.some((r) => matchesAvailabilityVersion(r.versions, shield, 8)))
+    assert.ok(zacianGen8.rows.some((r) => isRegularObtainRow(r) && matchesAvailabilityVersion(r.versions, sword, 8)))
+    // 排除纯跨列活动/暂无获得提示行后，盾版不应存在苍响的常规获取行
+    assert.ok(!zacianGen8.rows.some((r) => isRegularObtainRow(r) && matchesAvailabilityVersion(r.versions, shield, 8)))
 
     const sprigatito = JSON.parse(
       fs.readFileSync(path.resolve(ROOT, 'public/data/pokemon/0906.json'), 'utf8'),
@@ -447,11 +451,21 @@ describe('src/data/gameVersions.ts 游玩版本元数据与跨数据双向外键
 
     const koraidon = JSON.parse(
       fs.readFileSync(path.resolve(ROOT, 'public/data/pokemon/1007.json'), 'utf8'),
-    ) as { distributions?: { availabilityByGen?: Array<{ gen: number; rows: Array<{ versions: string }> }> } }
+    ) as { distributions?: { availabilityByGen?: Array<{ gen: number; rows: Array<{ versions: string; location?: string; method?: string }> }> } }
     const koraidonGen9 = koraidon.distributions?.availabilityByGen?.find((g) => g.gen === 9)
     assert.ok(koraidonGen9 && koraidonGen9.rows.length > 0)
-    assert.ok(koraidonGen9.rows.some((r) => matchesAvailabilityVersion(r.versions, scarlet, 9)))
-    assert.ok(!koraidonGen9.rows.some((r) => matchesAvailabilityVersion(r.versions, violet, 9)))
+    assert.ok(koraidonGen9.rows.some((r) => isRegularObtainRow(r) && matchesAvailabilityVersion(r.versions, scarlet, 9)))
+    // 排除纯跨列活动/暂无获得提示行后，紫版不应存在故勒顿的常规获取行
+    assert.ok(!koraidonGen9.rows.some((r) => isRegularObtainRow(r) && matchesAvailabilityVersion(r.versions, violet, 9)))
+
+    // #0025 皮卡丘 Gen 1–9 全世代获得方式完整性回归（修复 td.hide 漏行后不得缺失任何世代）
+    const pikachu = JSON.parse(
+      fs.readFileSync(path.resolve(ROOT, 'public/data/pokemon/0025.json'), 'utf8'),
+    ) as { distributions?: { availabilityByGen?: Array<{ gen: number; rows: Array<{ versions: string; locSpans?: unknown[] }> }> } }
+    const pikaGens = (pikachu.distributions?.availabilityByGen ?? []).map((g) => g.gen).sort((a, b) => a - b)
+    assert.deepEqual(pikaGens, [1, 2, 3, 4, 5, 6, 7, 8, 9])
+    const pikaTotalRows = (pikachu.distributions?.availabilityByGen ?? []).reduce((s, g) => s + g.rows.length, 0)
+    assert.ok(pikaTotalRows >= 40, `皮卡丘 Gen 1–9 获得方式总行数应 >= 40，实际=${pikaTotalRows}`)
   })
 
   it('pokedex-index.json 与 pokemon/*.json 地区图鉴字段与官方总表严格同步且零阿罗拉粘连脏键', () => {

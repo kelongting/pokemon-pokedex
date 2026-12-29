@@ -32,6 +32,7 @@ import {
   Layers,
   LayoutGrid,
   Map as MapIcon,
+  MapPin,
   Moon,
   Palette,
   Search,
@@ -132,6 +133,11 @@ import {
   importMediaPackFromBrowserFile,
   importMediaPackViaElectron,
 } from '@/lib/mediaCache'
+import {
+  getCachedLocationsIndex,
+  loadLocationsIndex,
+  searchLocations,
+} from '@/lib/locationsLoader'
 import { matchPinyinScore } from '@/lib/pinyinMatch'
 import {
   buildFormDetailUrl,
@@ -140,6 +146,7 @@ import {
   searchPokemonForms,
 } from '@/lib/pokemonSearch'
 import { ALL_TYPES } from '@/lib/typeColors'
+import type { CoordinateType, LocationsIndexDataset } from '@/types/location'
 import type {
   CacheStats,
   MediaPackImportProgress,
@@ -183,6 +190,13 @@ const TYPE_EN_MAP: Record<string, string> = {
 
 const TM_QUERY_HINT_RE =
   /^(?:tm|tr|hm)\s*0*\d+$|^(?:招式学习器|招式记录|招式纪录|秘传学习器)\s*0*\d*$/i
+
+const LOCATION_COORD_LABELS: Readonly<Record<CoordinateType, string>> = {
+  exact_polygon: '精确热区',
+  exact_point: '精确坐标',
+  parent_inherited: '父地点定位',
+  region_only: '地区总图',
+}
 
 const MEDIA_PACK_VARIANT_LABELS: Readonly<
   Record<string, { label: string; unit: '张' | '条' }>
@@ -278,6 +292,8 @@ function renderNavIcon(icon: NavIconKey, className = 'size-4'): ReactNode {
       return <Calculator className={className} />
     case 'palette':
       return <Palette className={className} />
+    case 'compass':
+      return <Compass className={className} />
   }
 }
 
@@ -307,6 +323,8 @@ function getNavIconTint(icon: NavIconKey, isDark: boolean): string {
       return isDark ? 'bg-red-400/22 text-red-200' : 'bg-red-500/15 text-red-700'
     case 'map':
       return isDark ? 'bg-blue-400/22 text-blue-200' : 'bg-blue-500/15 text-blue-700'
+    case 'compass':
+      return isDark ? 'bg-teal-400/22 text-teal-200' : 'bg-teal-500/15 text-teal-700'
     case 'gamepad':
       return isDark ? 'bg-violet-400/22 text-violet-200' : 'bg-violet-500/15 text-violet-700'
     case 'archive-restore':
@@ -673,6 +691,17 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     }
   }, [])
 
+  // 严格按需懒加载：仅搜索框首次聚焦或输入非空关键词时加载地点索引，首屏零请求且不预载地区分片
+  const ensureLocationsLoaded = useCallback(async (): Promise<LocationsIndexDataset | null> => {
+    const cached = getCachedLocationsIndex()
+    if (cached) return cached
+    try {
+      return await loadLocationsIndex()
+    } catch {
+      return null
+    }
+  }, [])
+
   // 首屏零额外负担：空闲时预热招式搜索词库
   useEffect(() => {
     let cancelled = false
@@ -726,13 +755,14 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     }
   }
 
-  // 6 层结构：前 4 层对应 4 颗搜索液滴（不挤压宽度），第 5 层「功能直达」与第 6 层「道具 / TM」静默参与输入匹配与 chip 筛选
+  // 7 层结构：前 4 层对应 4 颗搜索液滴（不挤压宽度），第 5–7 层「功能直达」「道具 / TM」「地区地图 · 地点」静默参与输入匹配与 chip 筛选
   const searchLayers = useMemo<GlassSearchLayer[]>(() => {
     const isSinglePokemon = activeSearchLayer === 'pokemon'
     const isSingleAbility = activeSearchLayer === 'ability'
     const isSingleMove = activeSearchLayer === 'move'
     const isSingleCommand = activeSearchLayer === 'command'
     const isSingleItem = activeSearchLayer === 'item'
+    const isSingleLocation = activeSearchLayer === 'location'
 
     return [
       {
@@ -1119,6 +1149,43 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           return combined.slice(0, totalLimit).map((row) => row.result)
         },
       },
+      {
+        value: 'location',
+        label: '地区地图 · 地点',
+        icon: <MapPin className="size-4" />,
+        search: async (query, signal) => {
+          if (signal.aborted) return []
+          const q = query.trim()
+          if (!q && !isSingleLocation) return []
+
+          const dataset = await ensureLocationsLoaded()
+          if (signal.aborted || !dataset) return []
+
+          const regionNameById = new Map(dataset.regions.map((r) => [r.id, r.nameZh]))
+          const limit = isSingleLocation ? 18 : 5
+          const hits = searchLocations(dataset, q, limit)
+
+          return hits.map((loc) => {
+            const regionLabel = regionNameById.get(loc.regionId) ?? loc.regionId
+            const coordLabel = LOCATION_COORD_LABELS[loc.coordinateType] ?? '地区总图'
+            return {
+              value: loc.id,
+              label: loc.fullNameZh,
+              description: `${regionLabel} · ${coordLabel}`,
+              keywords: [
+                loc.fullNameZh,
+                loc.nameZh,
+                loc.wikiTitle,
+                loc.pinyinInitials,
+                regionLabel,
+                ...(loc.aliases ?? []),
+                q,
+              ].filter(Boolean),
+              icon: <MapPin className="size-4 text-teal-600 dark:text-teal-400" />,
+            }
+          })
+        },
+      },
     ]
   }, [
     indexItems,
@@ -1126,6 +1193,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     movesPool,
     ensureMovesLoaded,
     ensureItemsAndTmLoaded,
+    ensureLocationsLoaded,
     activeSearchLayer,
   ])
 
@@ -1364,6 +1432,8 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         } else if (cmd.to) {
           navigate(cmd.to)
         }
+      } else if (layer.value === 'location') {
+        navigate(`/maps/${encodeURIComponent(item.value)}`)
       }
     },
     [commandById, navigate, openAbility, openItem, triggerNavAction],
@@ -1760,6 +1830,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 onClick={() => {
                   void ensureMovesLoaded()
                   void ensureItemsAndTmLoaded()
+                  void ensureLocationsLoaded()
                   setAndroidSearchOpen(true)
                 }}
                 className={`inline-flex size-11 cursor-pointer items-center justify-center rounded-2xl transition-colors active:scale-95 ${
@@ -1815,6 +1886,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           onWarmup={() => {
             void ensureMovesLoaded()
             void ensureItemsAndTmLoaded()
+            void ensureLocationsLoaded()
           }}
         />
         {renderGlobalOverlays()}
@@ -1899,7 +1971,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             </div>
           </Link>
 
-          {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5 层功能直达 + 第 6 层道具/TM 静默接入 + ⌘K/Ctrl+K 与 / 唤起） */}
+          {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5–7 层功能直达 / 道具TM / 地区地图地点静默接入 + ⌘K/Ctrl+K 与 / 唤起） */}
           <div
             ref={searchContainerRef}
             className={`app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center rounded-full transition-shadow duration-300 md:order-2 md:max-w-[416px] md:flex-1 md:justify-center xl:max-w-[424px] ${
@@ -1911,13 +1983,16 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                   ? 'ring-1 ring-slate-900/12'
                   : ''
             }`}
-            onFocusCapture={() => void ensureMovesLoaded()}
+            onFocusCapture={() => {
+              void ensureMovesLoaded()
+              void ensureLocationsLoaded()
+            }}
             onPointerEnter={() => void ensureMovesLoaded()}
             onKeyDown={handleSearchContainerKeyDown}
           >
             <GlassSearch
-              label={`搜索宝可梦、招式、特性、属性、道具、招式机、编号、俗称、拼音或功能直达（快捷键 ${shortcutHint} 或 /）`}
-              placeholder={`搜精灵 / 招式 / 特性 / 属性 / 道具 / 招式机 TM / 编号与俗称 / 拼音 / 功能直达 (${shortcutHint})`}
+              label={`搜索宝可梦、招式、特性、属性、道具、招式机、地点、编号、俗称、拼音或功能直达（快捷键 ${shortcutHint} 或 /）`}
+              placeholder={`搜精灵 / 招式 / 特性 / 道具 / TM / 地点 / 拼音 / 功能直达 (${shortcutHint})`}
               layers={searchLayers}
               summonTrigger={searchSummonTick}
               onLayerChange={setActiveSearchLayer}
@@ -2100,7 +2175,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                             isDark ? 'text-slate-300' : 'text-neutral-600'
                           }`}
                         >
-                          14 项百科词典、对战培育与收集工具一站直达
+                          15 项百科词典、对战培育与收集工具一站直达
                         </p>
                       </div>
                       <span

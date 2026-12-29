@@ -23,9 +23,11 @@ import {
 } from 'lucide-react'
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { GameVersionPillSelect } from '@/components/GameVersionPillSelect'
+import { LocationRichText } from '@/components/maps/LocationRichText'
 import { MediaImage } from '@/components/MediaImage'
 import { getGameVersionById, type GameVersionInfo } from '@/data/gameVersions'
 import { copyTextSafely } from '@/lib/androidNative'
+import type { EncyclopediaHistoryItem } from '@/lib/encyclopediaBridge'
 import { useGameContext } from '@/lib/gameContext'
 import {
   ACQ_BUCKET_LABELS,
@@ -43,8 +45,14 @@ import {
   type ItemPickupAbilityEntry,
   type NormalizedWildHolder,
 } from '@/lib/itemAcquisitions'
+import {
+  decodePooledSpans,
+  resolveLocationSpans,
+} from '@/lib/locationResolver'
+import { getCachedLocationsIndex } from '@/lib/locationsLoader'
 import type { ItemEntry } from '@/lib/itemsLoader'
 import { getGenLabel } from '@/lib/typeColors'
+import type { LocationSourceContext } from '@/types/location'
 import type { PokemonIndexItem } from '@/types/pokemon'
 
 export type AcquisitionLoadStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -59,6 +67,7 @@ export interface ItemAcquisitionPanelProps {
   onNavigatePokemon?: (holder: { pokemonId: number; formKey?: string }) => void
   onShopClick?: (shopKey: string) => void
   onOpenFullDialog?: () => void
+  pushFrom?: EncyclopediaHistoryItem
 }
 
 const BUCKET_ORDER: readonly AcquisitionBucket[] = [
@@ -148,6 +157,7 @@ export function ItemAcquisitionPanel({
   onNavigatePokemon,
   onShopClick,
   onOpenFullDialog,
+  pushFrom,
 }: ItemAcquisitionPanelProps) {
   const { versionInfo: currentGameVersion } = useGameContext()
   const wildSectionRef = useRef<HTMLDivElement | null>(null)
@@ -555,6 +565,41 @@ export function ItemAcquisitionPanel({
     const displayText =
       (e.confidence ?? 1) === 3 && e.rawText ? e.rawText : e.location
 
+    const matchCtx = {
+      gen: e.gen,
+      versions: verLabel,
+      versionId: activeVersion?.id,
+      dlcName: e.dlcName,
+    }
+    const sourceCtx: LocationSourceContext = {
+      kind: 'item',
+      id: item.id,
+      nameZh: item.nameZh,
+      versionId: activeVersion?.id,
+      versions: verLabel,
+      gen: e.gen,
+      detailText: formatAcquisitionCopyLine(item.nameZh, verLabel, e),
+    }
+
+    // 对于带 shopKey 的商店行，保留虚线反查「查看商店商品」按钮，同时把行内核准城市/地点单独提取为地图微芯片
+    const shopLocationChips: Array<[string, string]> = []
+    if (canClickShop) {
+      const preDecoded = decodePooledSpans(e.locSpans, acquisitions.locPool)
+      const resolved = resolveLocationSpans(
+        displayText,
+        preDecoded.length > 0 ? preDecoded : undefined,
+        getCachedLocationsIndex(),
+        matchCtx,
+      )
+      const seenLocIds = new Set<string>()
+      for (const seg of resolved) {
+        if (Array.isArray(seg) && !seenLocIds.has(seg[1])) {
+          seenLocIds.add(seg[1])
+          shopLocationChips.push(seg)
+        }
+      }
+    }
+
     return (
       <div
         key={rowKey}
@@ -563,18 +608,37 @@ export function ItemAcquisitionPanel({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             {canClickShop ? (
-              <button
-                type="button"
-                onClick={() => onShopClick!(e.shopKey!)}
-                title={`点击在道具图鉴反查「${e.shopKey}」全部道具`}
-                className="cursor-pointer text-left text-xs font-semibold text-[var(--dex-text)] underline decoration-[var(--dex-accent)]/55 decoration-dashed underline-offset-3 transition-colors hover:text-[var(--dex-accent)]"
-              >
-                {displayText}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => onShopClick!(e.shopKey!)}
+                  title={`点击在道具图鉴反查「${e.shopKey}」全部道具`}
+                  className="cursor-pointer text-left text-xs font-semibold text-[var(--dex-text)] underline decoration-[var(--dex-accent)]/55 decoration-dashed underline-offset-3 transition-colors hover:text-[var(--dex-accent)]"
+                >
+                  {displayText}
+                </button>
+                {shopLocationChips.map(([chipLabel, chipLocId]) => (
+                  <LocationRichText
+                    key={chipLocId}
+                    text={chipLabel}
+                    spans={[[chipLabel, chipLocId]]}
+                    context={matchCtx}
+                    sourceContext={sourceCtx}
+                    pushFrom={pushFrom}
+                    className="text-[11px]"
+                  />
+                ))}
+              </>
             ) : (
-              <span className="text-xs font-semibold text-[var(--dex-text)]">
-                {displayText}
-              </span>
+              <LocationRichText
+                text={displayText}
+                pooledSpans={e.locSpans}
+                locPool={acquisitions.locPool}
+                context={matchCtx}
+                sourceContext={sourceCtx}
+                pushFrom={pushFrom}
+                className="text-xs font-semibold text-[var(--dex-text)]"
+              />
             )}
 
             {e.repeatable === false && (
@@ -595,7 +659,16 @@ export function ItemAcquisitionPanel({
           </div>
 
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[var(--dex-text-muted)]">
-            {e.condition && <span>{e.condition}</span>}
+            {e.condition && (
+              <LocationRichText
+                text={e.condition}
+                pooledSpans={e.condLocSpans}
+                locPool={acquisitions.locPool}
+                context={matchCtx}
+                sourceContext={sourceCtx}
+                pushFrom={pushFrom}
+              />
+            )}
             {!activeVersion && (
               <span className="opacity-80">
                 {formatVersionsShort(e.vg, derived.expandedGroups)}

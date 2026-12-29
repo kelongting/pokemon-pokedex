@@ -72,9 +72,10 @@ const EMERALD: MinimalGameVersion = {
 }
 
 describe('public/data/item-acquisitions.json 完整性与黄金样本校验', () => {
-  it('体积 ≤1,200 KB，全量道具 1:1 外键闭环，39 版本白名单与覆盖率 ≥99%', () => {
+  it('体积 ≤1,550 KB，全量道具 1:1 外键闭环，39 版本白名单与覆盖率 ≥99%', () => {
     const sizeKb = Buffer.byteLength(acqRaw, 'utf8') / 1024
-    assert.ok(sizeKb >= 300 && sizeKb <= 1200, `体积异常: ${sizeKb.toFixed(1)} KB`)
+    // 含紧凑锚点池 locPool + e[12]/e[13]（locSpans/condLocSpans，保留向后兼容 null 槽位）
+    assert.ok(sizeKb >= 300 && sizeKb <= 1550, `体积异常: ${sizeKb.toFixed(1)} KB`)
     assert.equal(acqDataset.version, 1)
     assert.ok(itemsDoc.itemCount >= 770, `items.json itemCount 偏少: ${itemsDoc.itemCount} (期望 >= 770)`)
     assert.equal(itemsDoc.itemCount, itemsDoc.items.length, 'items.json itemCount 与数组长度不一致')

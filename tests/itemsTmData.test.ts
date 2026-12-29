@@ -595,12 +595,13 @@ describe('public/data/items.json 全覆盖与跨数据集外键一致性校验',
 // ---------------------------------------------------------------------------
 
 describe('public/data/tm-catalog.json 全世代招式机完整性与 moves.json 100% 外键一致', () => {
-  it('文件体积处于轻量目标区间（160–360 KB，解除 44 字截断并含传说 Z-A 160 条），世代覆盖 Gen 1–9 且计数汇总准确', () => {
+  it('文件体积处于轻量目标区间（160–460 KB，含紧凑锚点池 locPool/locSpans 与传说 Z-A 160 条），世代覆盖 Gen 1–9 且计数汇总准确', () => {
     const sizeBytes = Buffer.byteLength(tmRaw, 'utf8')
     const sizeKb = sizeBytes / 1024
+    // 含紧凑锚点池 locPool + entry.locSpans（981/1,329 条带核准地点超链接）
     assert.ok(
-      sizeKb >= 160 && sizeKb <= 360,
-      `tm-catalog.json 体积超出合理区间: ${sizeKb.toFixed(1)} KB (期望 160–360 KB)`,
+      sizeKb >= 160 && sizeKb <= 460,
+      `tm-catalog.json 体积超出合理区间: ${sizeKb.toFixed(1)} KB (期望 160–460 KB)`,
     )
     assert.equal(tmDataset.version, 1)
     assert.equal(tmDataset.source, '52poke-wiki')

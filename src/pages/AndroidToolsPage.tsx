@@ -5,6 +5,7 @@ import {
   Box,
   Calculator,
   ChevronRight,
+  Compass,
   Crosshair,
   Crown,
   Disc3,
@@ -122,8 +123,18 @@ export function AndroidToolsPage() {
       {
         id: 'moves-encyclopedia',
         title: '招式、特性与百科词典',
-        caption: '全世代招式、多技能组合反查、特性、道具与进化',
+        caption: '地区地图、全世代招式、多技能反查、特性、道具与进化',
         items: [
+          {
+            id: 'maps',
+            title: '地区地图',
+            subtitle: '城镇地图定位、道路漫步与野生/道具反查',
+            to: '/maps',
+            badge: '14 地区',
+            icon: <Compass className="size-5" />,
+            tintClass: 'bg-teal-500/14 text-teal-700 dark:bg-teal-400/20 dark:text-teal-200',
+            keywords: ['地图', '地区地图', '世界地图', '城镇地图', '地点', '道路', '城镇', '野外', 'map', 'atlas'],
+          },
           {
             id: 'moves',
             title: '招式百科',

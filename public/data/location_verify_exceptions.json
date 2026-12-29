@@ -1,0 +1,16 @@
+{
+  "archiveDate": "2026-09-27",
+  "checkedCount": 478,
+  "exceptionCount": 1,
+  "exceptionRate": "0.21%",
+  "exceptions": [
+    {
+      "id": "galar-meetup-spot",
+      "nameZh": "集汇空地",
+      "regionId": "galar",
+      "wikiTitle": "集匯空地",
+      "wildCount": 2,
+      "reason": "精灵侧未直接引用此地点页（可能为隐藏/事件/特殊活动/父区域统称）"
+    }
+  ]
+}

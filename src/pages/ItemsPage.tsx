@@ -43,6 +43,7 @@ import {
 import { ItemIcon } from '@/components/ItemIcon'
 import { type AcquisitionLoadStatus } from '@/components/items/ItemAcquisitionPanel'
 import { ItemListPreview } from '@/components/items/ItemListPreview'
+import { LocationRichText } from '@/components/maps/LocationRichText'
 import { useMoveDialog } from '@/components/MoveDetailDialog'
 import { QuickPageScrubber } from '@/components/QuickPageScrubber'
 import { TypeBadge } from '@/components/TypeBadge'
@@ -3402,7 +3403,25 @@ export function ItemsPage() {
                             {entry.obtainMissing ? (
                               <span className="italic opacity-75">{entry.obtain}</span>
                             ) : (
-                              entry.obtain
+                              <LocationRichText
+                                text={entry.obtain}
+                                pooledSpans={entry.locSpans}
+                                locPool={tmDataset?.locPool}
+                                context={{
+                                  gen: entry.gen,
+                                  versions: entry.gameGroup,
+                                  versionId: isCurrentVersionEntry ? currentGameVersion?.id : undefined,
+                                }}
+                                sourceContext={{
+                                  kind: 'tm',
+                                  id: entry.id,
+                                  nameZh: `${entry.code} ${entry.moveNameZh}`,
+                                  versionId: isCurrentVersionEntry ? currentGameVersion?.id : undefined,
+                                  versions: entry.gameGroup,
+                                  gen: entry.gen,
+                                  detailText: entry.obtain,
+                                }}
+                              />
                             )}
                           </td>
                         </tr>

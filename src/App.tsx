@@ -11,6 +11,7 @@ import {
 import { AlertTriangle, ArchiveRestore, RefreshCw } from 'lucide-react'
 import { AbilityDialogProvider } from '@/components/AbilityDetailDialog'
 import { ItemDialogProvider } from '@/components/ItemDetailDialog'
+import { LocationDialogProvider } from '@/components/LocationPeekDrawer'
 import { MoveDialogProvider } from '@/components/MoveDetailDialog'
 import { NatureDialogProvider } from '@/components/NatureMatrixDialog'
 import { OPEN_BACKUP_DIALOG_EVENT, PokedexFrame } from '@/components/PokedexFrame'
@@ -43,6 +44,7 @@ const BattleWorkshopPage = lazy(() => import('@/pages/BattleWorkshopPage'))
 const AbilitiesPage = lazy(() => import('@/pages/AbilitiesPage'))
 const CatchCalculatorPage = lazy(() => import('@/pages/CatchCalculatorPage'))
 const ItemsPage = lazy(() => import('@/pages/ItemsPage'))
+const WorldMapPage = lazy(() => import('@/pages/WorldMapPage'))
 const CollectionHubPage = lazy(() => import('@/pages/CollectionHubPage'))
 const BreedingWorkshopPage = lazy(() => import('@/pages/BreedingWorkshopPage'))
 const EvolutionsPage = lazy(() => import('@/pages/EvolutionsPage'))
@@ -292,7 +294,8 @@ export function App() {
         <MoveDialogProvider>
           <NatureDialogProvider>
             <ItemDialogProvider>
-              <PokedexFrame indexItems={items} isLoadingData={loading}>
+              <LocationDialogProvider>
+                <PokedexFrame indexItems={items} isLoadingData={loading}>
                 <CoreIndexGuard
                   loading={loading}
                   error={error}
@@ -352,6 +355,22 @@ export function App() {
                           fallback={<RouteFallback message="正在载入道具、树果与全世代招式机百科…" />}
                         >
                           <ItemsPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/maps"
+                      element={
+                        <Suspense fallback={<RouteFallback message="正在载入地区地图与地点图鉴…" />}>
+                          <WorldMapPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/maps/:locationId"
+                      element={
+                        <Suspense fallback={<RouteFallback message="正在载入地区地图与地点图鉴…" />}>
+                          <WorldMapPage />
                         </Suspense>
                       }
                     />
@@ -437,6 +456,7 @@ export function App() {
                   </Routes>
                 </CoreIndexGuard>
               </PokedexFrame>
+              </LocationDialogProvider>
             </ItemDialogProvider>
           </NatureDialogProvider>
         </MoveDialogProvider>

@@ -5,11 +5,13 @@ import {
   useEffect,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertTriangle,
+  ArrowLeft,
   Backpack,
   Clock,
   Coins,
@@ -41,7 +43,17 @@ import {
 import { TypeBadge } from '@/components/TypeBadge'
 import { useTheme } from '@/hooks/useTheme'
 import { loadPokedexIndex } from '@/lib/dataLoader'
-import { ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT } from '@/lib/encyclopediaBridge'
+import {
+  clearEncyclopediaHistory,
+  ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT,
+  getEncyclopediaHistorySnapshot,
+  goBackEncyclopedia,
+  notifyEncyclopediaOpen,
+  OPEN_ITEM_DIALOG_EVENT,
+  subscribeEncyclopediaHistory,
+  type EncyclopediaHistoryItem,
+  type OpenItemEventDetail,
+} from '@/lib/encyclopediaBridge'
 import {
   formatPrice,
   getAcquisitionDerivedIndex,
@@ -97,14 +109,7 @@ export interface ItemDetailDialogProps {
   onOpenChange: (open: boolean) => void
 }
 
-function dispatchItemDialogActive(): void {
-  if (typeof window === 'undefined') return
-  window.dispatchEvent(
-    new CustomEvent<{ kind: 'item' }>(ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT, {
-      detail: { kind: 'item' },
-    }),
-  )
-}
+const EMPTY_HISTORY: EncyclopediaHistoryItem[] = []
 
 export function ItemDetailDialog({
   open,
@@ -114,6 +119,12 @@ export function ItemDetailDialog({
   const { isDark, dialogOptics } = useTheme()
   const navigate = useNavigate()
   const location = useLocation()
+  const history = useSyncExternalStore(
+    subscribeEncyclopediaHistory,
+    getEncyclopediaHistorySnapshot,
+    () => EMPTY_HISTORY,
+  )
+  const prevHistory = history.length > 0 ? history[history.length - 1] : null
 
   const [dataset, setDataset] = useState<ItemsDataset | null>(() => getCachedItemsDataset())
   const [loading, setLoading] = useState(false)
@@ -290,6 +301,19 @@ export function ItemDetailDialog({
         optics={dialogOptics}
         className={`w-[min(46rem,calc(100%-1.5rem))] ${isDark ? 'text-white' : 'text-neutral-900'}`}
       >
+        {prevHistory && (
+          <div className="-mb-2 flex items-center">
+            <button
+              type="button"
+              onClick={() => goBackEncyclopedia()}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-neutral-300/90 bg-white/80 px-2.5 py-0.5 text-xs font-medium text-neutral-700 hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] dark:border-white/15 dark:bg-white/10 dark:text-slate-200 dark:hover:bg-white/15"
+            >
+              <ArrowLeft className="size-3.5" />
+              <span>返回：{prevHistory.name}</span>
+            </button>
+          </div>
+        )}
+
         <div className="flex items-center gap-3.5">
           <ItemIcon
             itemId={entry?.id}
@@ -434,7 +458,7 @@ export function ItemDetailDialog({
                 </section>
               )}
 
-              {/* 核心舞台：获取途径面板（已整合野生携带） */}
+              {/* 核心舞台：获取途径面板（已整合野生携带与核准地点芯片） */}
               <ItemAcquisitionPanel
                 mode="full"
                 item={entry}
@@ -444,6 +468,11 @@ export function ItemDetailDialog({
                 pokedexById={speciesById}
                 onNavigatePokemon={handleNavigatePokemon}
                 onShopClick={handleShopClick}
+                pushFrom={{
+                  kind: 'item',
+                  name: entry.nameZh,
+                  itemQuery: entry.id,
+                }}
               />
 
               {/* 树果专属信息面板 */}
@@ -581,13 +610,26 @@ export function ItemDialogProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false)
   const [itemQuery, setItemQuery] = useState<string | null>(null)
 
-  const openItem = useCallback((nameOrId: string) => {
-    const clean = (nameOrId ?? '').trim()
-    if (!clean) return
-    dispatchItemDialogActive()
-    setItemQuery(clean)
-    setOpen(true)
-  }, [])
+  const openItemInternal = useCallback(
+    (nameOrId: string, opts?: { fromHistory?: boolean; preserveHistory?: boolean }) => {
+      const clean = (nameOrId ?? '').trim()
+      if (!clean) return
+      if (!opts?.fromHistory && !opts?.preserveHistory) {
+        clearEncyclopediaHistory()
+      }
+      notifyEncyclopediaOpen('item')
+      setItemQuery(clean)
+      setOpen(true)
+    },
+    [],
+  )
+
+  const openItem = useCallback(
+    (nameOrId: string) => {
+      openItemInternal(nameOrId)
+    },
+    [openItemInternal],
+  )
 
   const closeItem = useCallback(() => {
     setOpen(false)
@@ -597,7 +639,7 @@ export function ItemDialogProvider({ children }: { children: ReactNode }) {
     setOpen(nextOpen)
   }, [])
 
-  // 监听来自特性/招式/性格弹窗的互斥信号，自动关闭道具弹窗
+  // 监听来自特性/招式/性格/地点弹窗的互斥信号及跨弹窗打开信号
   useEffect(() => {
     const onActiveChanged = (e: Event) => {
       const custom = e as CustomEvent<{ kind?: string }>
@@ -605,11 +647,21 @@ export function ItemDialogProvider({ children }: { children: ReactNode }) {
         setOpen(false)
       }
     }
+    const onOpenItem = (e: Event) => {
+      const detail = (e as CustomEvent<OpenItemEventDetail>).detail
+      if (!detail?.nameOrId) return
+      openItemInternal(detail.nameOrId, {
+        fromHistory: detail.fromHistory,
+        preserveHistory: detail.preserveHistory,
+      })
+    }
     window.addEventListener(ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT, onActiveChanged)
+    window.addEventListener(OPEN_ITEM_DIALOG_EVENT, onOpenItem)
     return () => {
       window.removeEventListener(ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT, onActiveChanged)
+      window.removeEventListener(OPEN_ITEM_DIALOG_EVENT, onOpenItem)
     }
-  }, [])
+  }, [openItemInternal])
 
   const contextValue = useMemo<InternalItemDialogContextValue>(
     () => ({

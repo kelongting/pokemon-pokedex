@@ -1979,10 +1979,62 @@ def _match_obtain_group(ver_text: str, anc_gen: int | None) -> tuple[int, str] |
     return None
 
 
-def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], str]:
+def _extract_links_from_cell(cell: Tag | None, loc_ctx: dict[str, Any] | None) -> list[tuple[str, str]]:
+    if not cell or not loc_ctx:
+        return []
+    from extract_52poke import resolve_wiki_location_id
+    out: list[tuple[str, str]] = []
+    for a in cell.find_all("a"):
+        disp = to_clean_simp(a.get_text(" ", strip=True)).strip()
+        if not disp or disp in ("进化", "交换", "赠送", "友好商店", "宝可梦中心", "百货公司", "小卖部", "商店", "朋友狩猎", "道具打印机"):
+            continue
+        cand = (a.get("title") or "").strip() or (a.get("href") or "")
+        if not cand or cand.startswith(("http", "#", "File:", "Category:")):
+            continue
+        lid = resolve_wiki_location_id(cand, loc_ctx)
+        if lid:
+            out.append((disp, lid))
+    return out
+
+
+def _build_tm_spans(text: str, links: list[tuple[str, str]], pool_list: list[str], pool_idx: dict[str, int]) -> list[str | list[Any]] | None:
+    if not text or not links:
+        return None
+    spans: list[str | list[Any]] = []
+    pos = 0
+    matched = False
+    for disp, lid in links:
+        idx = text.find(disp, pos)
+        if idx < 0:
+            continue
+        if idx > pos:
+            spans.append(text[pos:idx])
+        if lid not in pool_idx:
+            pool_idx[lid] = len(pool_list)
+            pool_list.append(lid)
+        spans.append([disp, pool_idx[lid]])
+        pos = idx + len(disp)
+        matched = True
+    if not matched:
+        return None
+    if pos < len(text):
+        spans.append(text[pos:])
+    merged: list[str | list[Any]] = []
+    for sp in spans:
+        if isinstance(sp, str) and merged and isinstance(merged[-1], str):
+            merged[-1] += sp
+        else:
+            merged.append(sp)
+    return merged
+
+
+def _parse_tm_page_obtains(
+    zim: Archive,
+    tm_num: int,
+    loc_ctx: dict[str, Any] | None = None,
+) -> tuple[dict[tuple[int, str], str], dict[tuple[int, str], list[tuple[str, str]]]]:
     """
-    解析单页「招式学习器XXX」（或 00），返回 {(gen, gameGroup): obtain_text}。
-    特殊处理 Gen 6 TM94（XY=碎岩 / ORAS=秘密之力）的键：同时写入 (6, 'X/Y/ORAS:XY') / (6, 'X/Y/ORAS:ORAS')。
+    解析单页「招式学习器XXX」（或 00），返回 ({(gen, gameGroup): obtain_text}, {(gen, gameGroup): [(disp, locId), ...]})。
     """
     cands = []
     if tm_num == 0:
@@ -1998,9 +2050,10 @@ def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], s
         if soup is not None:
             break
     if soup is None:
-        return {}
+        return {}, {}
 
     grouped_parts: dict[tuple[int, str], list[str]] = defaultdict(list)
+    grouped_links: dict[tuple[int, str], list[tuple[str, str]]] = defaultdict(list)
 
     for tb in soup.find_all("table"):
         if tb.find("table"):
@@ -2011,7 +2064,6 @@ def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], s
         if len(trs) < 2:
             continue
 
-        # 从外层祖先表头判断所属世代
         anc = tb.find_parent("table")
         anc_gen: int | None = None
         if anc and anc.find("tr"):
@@ -2022,12 +2074,11 @@ def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], s
 
         last_group: tuple[int, str] | None = None
         for tr in trs[1:]:
-            cells = [to_clean_simp(c.get_text(" ", strip=True)) for c in tr.find_all(["th", "td"])]
-            cells = [c for c in cells]
+            raw_tds = tr.find_all(["th", "td"])
+            cells = [to_clean_simp(c.get_text(" ", strip=True)) for c in raw_tds]
             if not cells or all(not c for c in cells):
                 continue
 
-            # 制作材料行（朱/紫）
             joined_row = " ".join(c for c in cells if c)
             if "制作材料" in joined_row and last_group == (9, "朱/紫"):
                 mat = _clean_obtain_text(joined_row, 140)
@@ -2056,7 +2107,6 @@ def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], s
             if not loc_raw or loc_raw in ("未知", "无", "—", "-"):
                 continue
 
-            # 购买价格（若有有意义价格可附简注）
             price_note = ""
             if len(cells) >= 3:
                 buy = cells[2]
@@ -2068,20 +2118,22 @@ def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], s
             if not loc_clean:
                 continue
             piece = f"{short_ver}：{loc_clean}{price_note}" if short_ver else f"{loc_clean}{price_note}"
+            row_links = _extract_links_from_cell(raw_tds[1], loc_ctx)
 
-            # Gen 6 TM94 特殊版本分流
             if tm_num == 94 and grp == (6, "X/Y/ORAS"):
                 if short_ver == "XY":
                     grouped_parts[(6, "X/Y/ORAS:XY")].append(loc_clean)
+                    grouped_links[(6, "X/Y/ORAS:XY")].extend(row_links)
                 else:
                     grouped_parts[(6, "X/Y/ORAS:ORAS")].append(loc_clean)
+                    grouped_links[(6, "X/Y/ORAS:ORAS")].extend(row_links)
 
             if piece not in grouped_parts[grp]:
                 grouped_parts[grp].append(piece)
+                grouped_links[grp].extend(row_links)
 
     out: dict[tuple[int, str], str] = {}
     for grp, parts in grouped_parts.items():
-        # 若同组多个版本地点完全相同（如 SM 和 USUM 同地点），合并成一句去重
         if len(parts) == 2 and "：" in parts[0] and "：" in parts[1]:
             p0_v, p0_loc = parts[0].split("：", 1)
             p1_v, p1_loc = parts[1].split("：", 1)
@@ -2089,32 +2141,37 @@ def _parse_tm_page_obtains(zim: Archive, tm_num: int) -> dict[tuple[int, str], s
                 out[grp] = p0_loc
                 continue
         out[grp] = _clean_obtain_text("；".join(parts), 220)
-    return out
+    return out, grouped_links
 
 
-def _parse_tr_page_obtain(zim: Archive, tr_num: int) -> str:
+def _parse_tr_page_obtain(zim: Archive, tr_num: int, loc_ctx: dict[str, Any] | None = None) -> tuple[str, list[tuple[str, str]]]:
     title = f"招式记录{_to_fullwidth_digits(str(tr_num).zfill(2))}"
     soup = read_zim_soup(zim, title, do_strip_hidden=True)
     if soup is None:
-        return "瓦特商店/极巨团体战"
+        return "瓦特商店/极巨团体战", []
     for tb in soup.find_all("table"):
         if tb.find("table"):
             continue
         trs = tb.find_all("tr")
         for tr in trs:
-            cells = [to_clean_simp(c.get_text(" ", strip=True)) for c in tr.find_all(["th", "td"])]
+            raw_cells = tr.find_all(["th", "td"])
+            cells = [to_clean_simp(c.get_text(" ", strip=True)) for c in raw_cells]
             if len(cells) >= 2 and cells[0] == "地点" and cells[1]:
                 loc = _clean_obtain_text(cells[1], 36)
-                # 附带瓦特价格
+                links = _extract_links_from_cell(raw_cells[1], loc_ctx)
                 for tr2 in trs:
                     c2 = [to_clean_simp(c.get_text(" ", strip=True)) for c in tr2.find_all(["th", "td"])]
                     if len(c2) >= 2 and c2[0] == "买入价格" and c2[1] and c2[1] not in ("无", "—"):
-                        return f"{loc}（{c2[1].replace(' ', '')}）"
-                return loc
-    return "瓦特商店/极巨团体战"
+                        return f"{loc}（{c2[1].replace(' ', '')}）", links
+                return loc, links
+    return "瓦特商店/极巨团体战", []
 
 
-def _extract_hms(zim: Archive, move_lookup: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
+def _extract_hms(
+    zim: Archive,
+    move_lookup: dict[str, dict[str, Any]],
+    loc_ctx: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
     """从「秘传学习器」页面提取 Gen 1–6 全量 HM（含地点与所需徽章），合并同代同招式。"""
     soup = read_zim_soup(zim, "秘传学习器", do_strip_hidden=True)
     if soup is None:
@@ -2173,17 +2230,22 @@ def _extract_hms(zim: Archive, move_lookup: dict[str, dict[str, Any]]) -> list[d
             if gen == 5:
                 loc_bw = to_clean_simp(cells[2].get_text(" ", strip=True)) if cells[2] else ""
                 loc_b2 = to_clean_simp(cells[3].get_text(" ", strip=True)) if len(cells) > 3 and cells[3] else ""
+                lk_bw = _extract_links_from_cell(cells[2], loc_ctx) if cells[2] else []
+                lk_b2 = _extract_links_from_cell(cells[3], loc_ctx) if len(cells) > 3 and cells[3] else []
                 if loc_b2 and loc_b2 != loc_bw:
                     obtain = f"BW：{loc_bw}；B2W2：{loc_b2}"
+                    links_row = lk_bw + lk_b2
                 else:
                     obtain = loc_bw
-                per_num_rows[num] = {"move": mv_entry, "locs": [obtain], "badges": []}
+                    links_row = lk_bw
+                per_num_rows[num] = {"move": mv_entry, "locs": [obtain], "badges": [], "links": links_row}
             else:
                 loc = to_clean_simp(cells[2].get_text(" ", strip=True)) if cells[2] else ""
                 badge = to_clean_simp(cells[3].get_text(" ", strip=True)) if len(cells) > 3 and cells[3] else ""
-                rec = per_num_rows.setdefault(num, {"move": mv_entry, "locs": [], "badges": []})
+                rec = per_num_rows.setdefault(num, {"move": mv_entry, "locs": [], "badges": [], "links": []})
                 if loc and loc not in rec["locs"]:
                     rec["locs"].append(loc)
+                    rec["links"].extend(_extract_links_from_cell(cells[2], loc_ctx))
                 if badge and badge not in rec["badges"]:
                     rec["badges"].append(badge)
 
@@ -2195,10 +2257,9 @@ def _extract_hms(zim: Archive, move_lookup: dict[str, dict[str, Any]]) -> list[d
             key = (gen, game_group, id_prefix, num, mv["id"])
             if key not in grouped:
                 order_keys.append(key)
-            grouped[key].append((ver_label, part))
+            grouped[key].append((ver_label, part, rec.get("links") or []))
             move_name_by_id[mv["id"]] = mv["nameZh"]
 
-    # 找出同 (gen, gameGroup, num) 有多个不同 moveId 的编号，给 id 加版本后缀防冲突
     num_multi: Counter[tuple[int, str, int]] = Counter()
     for gen, gg, _p, num, _mid in order_keys:
         num_multi[(gen, gg, num)] += 1
@@ -2206,15 +2267,18 @@ def _extract_hms(zim: Archive, move_lookup: dict[str, dict[str, Any]]) -> list[d
     entries: list[dict[str, Any]] = []
     for gen, gg, id_prefix, num, mid in order_keys:
         ver_parts = grouped[(gen, gg, id_prefix, num, mid)]
+        all_links: list[tuple[str, str]] = []
+        for vp in ver_parts:
+            all_links.extend(vp[2])
         if len(ver_parts) == 1:
-            vl, txt = ver_parts[0]
+            vl, txt, _lks = ver_parts[0]
             obtain = f"{vl}：{txt}" if (vl and vl != "BW/B2W2" and num_multi[(gen, gg, num)] > 1) else txt
             ver_slug = f"-{vl.lower()}" if (vl and num_multi[(gen, gg, num)] > 1) else ""
         else:
-            obtain = "；".join(f"{vl}：{txt}" if vl else txt for vl, txt in ver_parts)
+            obtain = "；".join(f"{vl}：{txt}" if vl else txt for vl, txt, _lks in ver_parts)
             ver_slug = ""
 
-        entries.append({
+        e_obj: dict[str, Any] = {
             "id": f"{id_prefix}-hm{num:02d}{ver_slug}",
             "gen": gen,
             "gameGroup": gg,
@@ -2224,7 +2288,10 @@ def _extract_hms(zim: Archive, move_lookup: dict[str, dict[str, Any]]) -> list[d
             "moveId": mid,
             "moveNameZh": move_name_by_id[mid],
             "obtain": _clean_obtain_text(obtain, 115),
-        })
+        }
+        if all_links:
+            e_obj["_rawLinks"] = all_links
+        entries.append(e_obj)
     return entries
 
 
@@ -2234,11 +2301,17 @@ def build_tm_catalog_dataset(
 ) -> dict[str, Any]:
     t0 = time.time()
     print("[tm] 正在解析全世代招式学习器（TM）、招式记录（TR）、秘传学习器（HM）...")
+    from extract_52poke import load_location_link_context
+    loc_ctx = load_location_link_context()
+    pool_list: list[str] = []
+    pool_idx: dict[str, int] = {}
 
-    # 1. 预解析全部 230 页 TM 单页的获取地点（00 + 001..229）
     tm_obtains_by_num: dict[int, dict[tuple[int, str], str]] = {}
+    tm_links_by_num: dict[int, dict[tuple[int, str], list[tuple[str, str]]]] = {}
     for num in range(0, 230):
-        tm_obtains_by_num[num] = _parse_tm_page_obtains(zim, num)
+        obt_m, lk_m = _parse_tm_page_obtains(zim, num, loc_ctx)
+        tm_obtains_by_num[num] = obt_m
+        tm_links_by_num[num] = lk_m
     print(f"[tm] 已解析 230 页 TM 单页获取地点（{time.time() - t0:.1f}s）")
 
     # 2. 解析「招式学习器」12 张总表
@@ -2285,16 +2358,21 @@ def build_tm_catalog_dataset(
 
             ver_suffix = ""
             obt_map = tm_obtains_by_num.get(num, {})
+            lk_map = tm_links_by_num.get(num, {})
+            row_links: list[tuple[str, str]] = []
             obtain_missing = False
             if seen_num_in_table[num] > 1 and gen == 6 and num == 94:
                 if "ΩR" in full_cell or "αS" in full_cell or mv["nameZh"] == "秘密之力":
                     ver_suffix = "-oras"
                     obtain = f"ORAS：{obt_map.get((6, 'X/Y/ORAS:ORAS'), '111号道路')}"
+                    row_links = lk_map.get((6, "X/Y/ORAS:ORAS"), [])
                 else:
                     ver_suffix = "-xy"
                     obtain = f"XY：{obt_map.get((6, 'X/Y/ORAS:XY'), '古香镇')}"
+                    row_links = lk_map.get((6, "X/Y/ORAS:XY"), [])
             else:
                 obtain = obt_map.get((gen, gg), "")
+                row_links = lk_map.get((gen, gg), [])
                 if not obtain:
                     if gg == "传说 Z-A":
                         obtain = "归档暂未收录具体地点"
@@ -2316,6 +2394,9 @@ def build_tm_catalog_dataset(
             }
             if obtain_missing:
                 tm_rec["obtainMissing"] = True
+            spans = _build_tm_spans(obtain, row_links, pool_list, pool_idx)
+            if spans:
+                tm_rec["locSpans"] = spans
             entries_by_group[(gen, gg)].append(tm_rec)
 
     # 3. 解析「招式记录」（Gen 8 剑/盾 TR00–TR99）
@@ -2336,8 +2417,8 @@ def build_tm_catalog_dataset(
         mv = move_lookup.get(normalize_move_lookup_key(mv_raw))
         if not mv:
             raise RuntimeError(f"TR 招式未匹配 moves.json: TR{num:02d} {mv_raw!r}")
-        obtain = _parse_tr_page_obtain(zim, num)
-        entries_by_group[(8, "剑/盾")].append({
+        obtain, tr_links = _parse_tr_page_obtain(zim, num, loc_ctx)
+        tr_rec: dict[str, Any] = {
             "id": f"gen8-tr{num:02d}",
             "gen": 8,
             "gameGroup": "剑/盾",
@@ -2347,11 +2428,19 @@ def build_tm_catalog_dataset(
             "moveId": mv["id"],
             "moveNameZh": mv["nameZh"],
             "obtain": obtain,
-        })
+        }
+        tr_spans = _build_tm_spans(obtain, tr_links, pool_list, pool_idx)
+        if tr_spans:
+            tr_rec["locSpans"] = tr_spans
+        entries_by_group[(8, "剑/盾")].append(tr_rec)
 
     # 4. 解析「秘传学习器」（Gen 1–6 HM）
-    hm_entries = _extract_hms(zim, move_lookup)
+    hm_entries = _extract_hms(zim, move_lookup, loc_ctx)
     for e in hm_entries:
+        raw_lks = e.pop("_rawLinks", [])
+        hm_spans = _build_tm_spans(e["obtain"], raw_lks, pool_list, pool_idx)
+        if hm_spans:
+            e["locSpans"] = hm_spans
         entries_by_group[(e["gen"], e["gameGroup"])].append(e)
 
     # 5. 组装 generations 与扁平 entries（按世代顺序、TM -> TR -> HM、编号升序）
@@ -2378,6 +2467,7 @@ def build_tm_catalog_dataset(
         "archiveDate": ARCHIVE_DATE,
         "entryCount": len(all_entries),
         "generations": generations,
+        "locPool": pool_list,
         "entries": all_entries,
     }
     print(f"[tm] 提取完成：{len(all_entries)} 条招式机记录（{len(generations)} 个游戏组），耗时 {time.time() - t0:.1f}s")
@@ -2474,12 +2564,27 @@ def validate_outputs(
 
 
 def main() -> None:
+    import argparse
+    parser = argparse.ArgumentParser(description="构建道具与招式机离线数据")
+    parser.add_argument("--tm-only", action="store_true", help="仅重生成 tm-catalog.json（含 locPool/locSpans）")
+    args = parser.parse_args()
+
     zim_path = find_zim_path(WIKI_DATA_DIR)
     print(f"[build_items_tm_data] 读取离线归档: {zim_path}")
     zim = Archive(str(zim_path))
 
     moves, move_lookup = load_moves_lookup()
     pokedex_by_id = load_pokedex_index()
+
+    if args.tm_only:
+        tm_ds = build_tm_catalog_dataset(zim, move_lookup)
+        items_ds = json.loads(OUT_ITEMS_PATH.read_text(encoding="utf-8"))
+        validate_outputs(items_ds, tm_ds, moves, pokedex_by_id)
+        OUT_TM_PATH.write_text(json.dumps(tm_ds, ensure_ascii=False, separators=(",", ":")) + "\n", encoding="utf-8")
+        tm_kb = OUT_TM_PATH.stat().st_size / 1024
+        linked = sum(1 for e in tm_ds["entries"] if e.get("locSpans"))
+        print(f"[build_items_tm_data] --tm-only 完成: {tm_ds['entryCount']} 条, locPool={len(tm_ds.get('locPool') or [])}, linked={linked}, 体积={tm_kb:.1f} KB")
+        return
 
     items_ds = build_items_dataset(zim, pokedex_by_id)
     tm_ds = build_tm_catalog_dataset(zim, move_lookup)

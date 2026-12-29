@@ -76,6 +76,8 @@ export interface ItemAcquisitionEntry {
   condition?: string
   rawText?: string
   confidence?: 1 | 2 | 3
+  locSpans?: Array<string | [string, number]>
+  condLocSpans?: Array<string | [string, number]>
 }
 
 export interface ItemPickupAbilityEntry {
@@ -117,6 +119,7 @@ export interface ItemAcquisitionsDataset {
   itemCount: number
   coveredCount: number
   versionGroups: Record<string, string[]>
+  locPool?: string[]
   items: Record<string, ItemAcquisitionRecord>
 }
 
@@ -348,6 +351,12 @@ export function hydrateItemAcquisitionsDataset(raw: unknown): ItemAcquisitionsDa
           }
           if (typeof e[9] === 'string') out.condition = e[9]
           if (typeof e[10] === 'string') out.rawText = e[10]
+          if (Array.isArray(e[12])) {
+            out.locSpans = e[12] as Array<string | [string, number]>
+          }
+          if (Array.isArray(e[13])) {
+            out.condLocSpans = e[13] as Array<string | [string, number]>
+          }
           return out
         }
         return e as ItemAcquisitionEntry
@@ -371,7 +380,7 @@ export function hydrateItemAcquisitionsDataset(raw: unknown): ItemAcquisitionsDa
     hydratedItems[itemId] = rec
   }
 
-  return {
+  const result: ItemAcquisitionsDataset = {
     version: Number(doc.version ?? 1),
     source: String(doc.source ?? '52poke-wiki'),
     archiveDate: String(doc.archiveDate ?? '2026-09-27'),
@@ -380,6 +389,10 @@ export function hydrateItemAcquisitionsDataset(raw: unknown): ItemAcquisitionsDa
     versionGroups: doc.versionGroups as Record<string, string[]>,
     items: hydratedItems,
   }
+  if (Array.isArray(doc.locPool)) {
+    result.locPool = doc.locPool.filter((v): v is string => typeof v === 'string')
+  }
+  return result
 }
 
 export async function loadItemAcquisitions(force = false): Promise<ItemAcquisitionsDataset> {
