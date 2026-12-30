@@ -14,6 +14,8 @@ import {
   ArrowLeft,
   Backpack,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Compass,
   Disc3,
   ExternalLink,
@@ -27,6 +29,13 @@ import {
 import { LocationMapStage } from '@/components/maps/LocationMapStage'
 import { MediaImage } from '@/components/MediaImage'
 import { useBackHandler } from '@/lib/backHandler'
+import {
+  buildFullMapUrl,
+  PEEK_ITEMS_PREVIEW_LIMIT,
+  PEEK_WILD_PREVIEW_LIMIT,
+  prioritizeLocationItems,
+  prioritizeLocationWild,
+} from '@/lib/locationPeekHelpers'
 import {
   clearEncyclopediaHistory,
   ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT,
@@ -145,6 +154,8 @@ export function LocationPeekDrawer({
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [activeTab, setActiveTab] = useState<DrawerTab>('wild')
+  const [expandedItems, setExpandedItems] = useState(false)
+  const [expandedWild, setExpandedWild] = useState(false)
   const [walkTrail, setWalkTrail] = useState<string[]>([])
   const [localLocId, setLocalLocId] = useState<string | null>(locationId)
   const [retryNonce, setRetryNonce] = useState(0)
@@ -153,6 +164,17 @@ export function LocationPeekDrawer({
     setLocalLocId(locationId)
     setWalkTrail([])
   }, [locationId, open])
+
+  useEffect(() => {
+    setExpandedItems(false)
+    setExpandedWild(false)
+  }, [open, localLocId, sourceContext?.kind, sourceContext?.id])
+
+  const isAtSourceLocation = Boolean(
+    sourceContext &&
+      locationId &&
+      localLocId === locationId,
+  )
 
   // 打开期间注册全局返回栈（priority: 10）、Esc 关闭与五方互斥
   useBackHandler(
@@ -251,19 +273,45 @@ export function LocationPeekDrawer({
     }
   }, [open, localLocId, retryNonce])
 
-  // 根据来源上下文自动聚焦合适的速览标签页
+  // 根据来源上下文自动聚焦合适的速览标签页（仅在来源地点生效，漫步后恢复默认顺序）
   useEffect(() => {
-    if (!detail) return
-    if (sourceContext?.kind === 'item' || sourceContext?.kind === 'tm') {
+    if (!open || !detail) return
+    if (isAtSourceLocation && (sourceContext?.kind === 'item' || sourceContext?.kind === 'tm')) {
       if (detail.items.length > 0) {
         setActiveTab('items')
+        return
+      }
+    }
+    if (isAtSourceLocation && sourceContext?.kind === 'pokemon') {
+      if (detail.wildEncounters.length > 0) {
+        setActiveTab('wild')
         return
       }
     }
     if (detail.wildEncounters.length > 0) setActiveTab('wild')
     else if (detail.items.length > 0) setActiveTab('items')
     else setActiveTab('connections')
-  }, [detail?.id, sourceContext?.kind])
+  }, [open, detail?.id, isAtSourceLocation, sourceContext?.kind, sourceContext?.id])
+
+  const prioritizedItems = useMemo(
+    () =>
+      prioritizeLocationItems(
+        detail?.items ?? [],
+        isAtSourceLocation ? sourceContext : undefined,
+        expandedItems,
+      ),
+    [detail?.items, isAtSourceLocation, sourceContext, expandedItems],
+  )
+
+  const prioritizedWild = useMemo(
+    () =>
+      prioritizeLocationWild(
+        detail?.wildEncounters ?? [],
+        isAtSourceLocation ? sourceContext : undefined,
+        expandedWild,
+      ),
+    [detail?.wildEncounters, isAtSourceLocation, sourceContext, expandedWild],
+  )
 
   const derived = useMemo(
     () => (indexData ? getLocationsDerivedIndex(indexData) : null),
@@ -289,12 +337,6 @@ export function LocationPeekDrawer({
     return derived.byCanvas.get(activeCanvas.id) ?? []
   }, [derived, activeCanvas])
 
-  const isAtSourceLocation = Boolean(
-    sourceContext &&
-      locationId &&
-      localLocId === locationId,
-  )
-
   const handleWalkTo = useCallback(
     (nextLocId: string) => {
       if (!nextLocId || nextLocId === localLocId) return
@@ -319,9 +361,14 @@ export function LocationPeekDrawer({
   const handleOpenFullMap = () => {
     const targetId = indexItem?.id ?? canonicalId ?? localLocId
     if (!targetId) return
-    const query = versionId ? `?ver=${encodeURIComponent(versionId)}` : ''
+    const url = buildFullMapUrl(targetId, {
+      versionId,
+      activeTab,
+      sourceContext,
+      isAtSourceLocation,
+    })
     onOpenChange(false)
-    navigate(`/maps/${encodeURIComponent(targetId)}${query}`)
+    navigate(url)
   }
 
   const makeCurrentHistory = (): EncyclopediaHistoryItem | undefined => {
@@ -585,60 +632,105 @@ export function LocationPeekDrawer({
               ) : activeTab === 'wild' ? (
                 detail && detail.wildEncounters.length > 0 ? (
                   <div className="flex flex-col gap-1.5">
-                    {detail.wildEncounters.slice(0, 20).map((enc, idx) => {
-                      const isSourceHighlight =
-                        isAtSourceLocation &&
-                        sourceContext?.kind === 'pokemon' &&
-                        Number(sourceContext.id) === enc.pokemonId
+                    {prioritizedWild.visible.map(({ entry: enc, originalIndex, isSourceMatch }, idx) => {
+                      const showRestDivider =
+                        prioritizedWild.matchedCount > 0 && idx === prioritizedWild.matchedCount
                       return (
-                        <button
-                          key={`${enc.pokemonId}-${enc.formKey ?? 'base'}-${enc.gen}-${idx}`}
-                          type="button"
-                          onClick={() => handleOpenPokemon(enc.pokemonId, enc.formKey)}
-                          className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
-                            isSourceHighlight
-                              ? 'border-[var(--dex-accent)] bg-[var(--dex-accent-soft)]'
-                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] hover:border-[var(--dex-accent)]/60'
-                          }`}
+                        <div
+                          key={`${enc.pokemonId}-${enc.formKey ?? 'base'}-${enc.gen}-${originalIndex}`}
+                          className="contents"
                         >
-                          <MediaImage
-                            id={enc.pokemonId}
-                            variant="artwork"
-                            alt={enc.nameZh}
-                            className="size-9 shrink-0"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="truncate text-xs font-bold text-[var(--dex-text)]">
-                                {enc.nameZh}
+                          {showRestDivider && (
+                            <div className="flex items-center gap-2 pt-1.5 pb-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+                              <span className="h-px flex-1 bg-[var(--dex-border)]/70" />
+                              <span className="lg-num shrink-0">
+                                其余野生宝可梦（{detail.wildEncounters.length - prioritizedWild.matchedCount}）
                               </span>
-                              <span className="text-[11px] text-[var(--dex-text-muted)]">
-                                {enc.method}
-                              </span>
-                              {enc.sourceSubPage && (
-                                <span className="rounded-full bg-[var(--dex-panel-subtle)] px-1.5 py-0 text-[10px] text-[var(--dex-text-muted)]">
-                                  {enc.sourceSubPage}
-                                </span>
-                              )}
+                              <span className="h-px flex-1 bg-[var(--dex-border)]/70" />
                             </div>
-                            <p className="mt-0.5 truncate text-[11px] text-[var(--dex-text-muted)]">
-                              {enc.versions}
-                              {enc.level ? ` · Lv.${enc.level}` : ''}
-                              {enc.condition ? ` · ${enc.condition}` : ''}
-                            </p>
-                          </div>
-                          {enc.rate && (
-                            <span className="lg-num shrink-0 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--dex-text)]">
-                              {enc.rate}
-                            </span>
                           )}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenPokemon(enc.pokemonId, enc.formKey)}
+                            className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${
+                              isSourceMatch
+                                ? 'border-[var(--dex-accent)] bg-[var(--dex-accent-soft)]'
+                                : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] hover:border-[var(--dex-accent)]/60'
+                            }`}
+                          >
+                            <MediaImage
+                              id={enc.pokemonId}
+                              variant="artwork"
+                              alt={enc.nameZh}
+                              className="size-9 shrink-0"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`text-xs font-bold text-[var(--dex-text)] ${
+                                    isSourceMatch ? '' : 'truncate'
+                                  }`}
+                                >
+                                  {enc.nameZh}
+                                </span>
+                                {isSourceMatch && (
+                                  <span className="shrink-0 rounded-full bg-[var(--dex-accent)] px-1.5 py-0 text-[10px] font-semibold text-[var(--dex-accent-contrast)]">
+                                    定位命中
+                                  </span>
+                                )}
+                                <span className="text-[11px] text-[var(--dex-text-muted)]">
+                                  {enc.method}
+                                </span>
+                                {enc.sourceSubPage && (
+                                  <span className="rounded-full bg-[var(--dex-panel-subtle)] px-1.5 py-0 text-[10px] text-[var(--dex-text-muted)]">
+                                    {enc.sourceSubPage}
+                                  </span>
+                                )}
+                              </div>
+                              <p
+                                className={`mt-0.5 text-[11px] ${
+                                  isSourceMatch
+                                    ? 'whitespace-normal break-words leading-relaxed text-[var(--dex-text)]/85'
+                                    : 'truncate text-[var(--dex-text-muted)]'
+                                }`}
+                              >
+                                {enc.versions}
+                                {enc.level ? ` · Lv.${enc.level}` : ''}
+                                {enc.condition ? ` · ${enc.condition}` : ''}
+                              </p>
+                            </div>
+                            {enc.rate && (
+                              <span className="lg-num shrink-0 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2 py-0.5 text-[11px] font-bold text-[var(--dex-text)]">
+                                {enc.rate}
+                              </span>
+                            )}
+                          </button>
+                        </div>
                       )
                     })}
-                    {detail.wildEncounters.length > 20 && (
-                      <p className="pt-1 text-center text-[11px] text-[var(--dex-text-muted)]">
-                        仅预览前 20 条，完整 {detail.wildEncounters.length} 条请点击下方进入地区地图查看。
-                      </p>
+                    {detail.wildEncounters.length >
+                      Math.max(PEEK_WILD_PREVIEW_LIMIT, prioritizedWild.matchedCount) && (
+                      <button
+                        type="button"
+                        aria-expanded={expandedWild}
+                        onClick={() => setExpandedWild((prev) => !prev)}
+                        className="mt-1 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--dex-text)] transition-colors hover:border-[var(--dex-accent)]/60 hover:text-[var(--dex-accent)]"
+                      >
+                        {expandedWild ? (
+                          <>
+                            <span>收起其余条目</span>
+                            <ChevronUp className="size-3.5" />
+                          </>
+                        ) : (
+                          <>
+                            <span className="lg-num">
+                              展开其余 {prioritizedWild.hiddenCount} 条（共{' '}
+                              {detail.wildEncounters.length} 条）
+                            </span>
+                            <ChevronDown className="size-3.5" />
+                          </>
+                        )}
+                      </button>
                     )}
                   </div>
                 ) : (
@@ -649,64 +741,105 @@ export function LocationPeekDrawer({
               ) : activeTab === 'items' ? (
                 detail && detail.items.length > 0 ? (
                   <div className="flex flex-col gap-1.5">
-                    {detail.items.slice(0, 24).map((it, idx) => {
+                    {prioritizedItems.visible.map(({ entry: it, originalIndex, isSourceMatch }, idx) => {
                       const isTm = it.bucket === 'tm' || Boolean(it.tmCode)
-                      const isSourceHighlight =
-                        isAtSourceLocation &&
-                        ((sourceContext?.kind === 'item' &&
-                          (sourceContext.id === it.itemId ||
-                            sourceContext.nameZh === it.nameZh)) ||
-                          (sourceContext?.kind === 'tm' &&
-                            (sourceContext.id === it.tmId ||
-                              sourceContext.nameZh === it.tmCode)))
+                      const showRestDivider =
+                        prioritizedItems.matchedCount > 0 && idx === prioritizedItems.matchedCount
                       return (
-                        <button
-                          key={`${it.nameZh}-${it.tmCode ?? ''}-${it.gen}-${idx}`}
-                          type="button"
-                          onClick={() => {
-                            if (isTm && (it.moveNameZh || it.tmCode)) {
-                              handleOpenMove(it.moveNameZh ?? it.tmCode ?? it.nameZh)
-                            } else {
-                              handleOpenItem(it.itemId ?? it.nameZh)
-                            }
-                          }}
-                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
-                            isSourceHighlight
-                              ? 'border-[var(--dex-accent)] bg-[var(--dex-accent-soft)]'
-                              : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] hover:border-[var(--dex-accent)]/60'
-                          }`}
+                        <div
+                          key={`${it.nameZh}-${it.tmCode ?? ''}-${it.gen}-${originalIndex}`}
+                          className="contents"
                         >
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {isTm && (
-                                <Disc3 className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
-                              )}
-                              <span className="truncate text-xs font-bold text-[var(--dex-text)]">
-                                {it.tmCode ? `${it.tmCode} ${it.moveNameZh ?? it.nameZh}` : it.nameZh}
+                          {showRestDivider && (
+                            <div className="flex items-center gap-2 pt-1.5 pb-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
+                              <span className="h-px flex-1 bg-[var(--dex-border)]/70" />
+                              <span className="lg-num shrink-0">
+                                其余道具与招式机（{detail.items.length - prioritizedItems.matchedCount}）
                               </span>
-                              {it.sourceSubPage && (
-                                <span className="rounded-full bg-[var(--dex-panel-subtle)] px-1.5 py-0 text-[10px] text-[var(--dex-text-muted)]">
-                                  {it.sourceSubPage}
-                                </span>
-                              )}
+                              <span className="h-px flex-1 bg-[var(--dex-border)]/70" />
                             </div>
-                            <p className="mt-0.5 truncate text-[11px] text-[var(--dex-text-muted)]">
-                              {it.versions}
-                              {it.condition ? ` · ${it.condition}` : ''}
-                            </p>
-                          </div>
-                          {it.price && (
-                            <span className="lg-num shrink-0 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
-                              {it.price}
-                            </span>
                           )}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (isTm && (it.moveNameZh || it.tmCode)) {
+                                handleOpenMove(it.moveNameZh ?? it.tmCode ?? it.nameZh)
+                              } else {
+                                handleOpenItem(it.itemId ?? it.nameZh)
+                              }
+                            }}
+                            className={`flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${
+                              isSourceMatch
+                                ? 'border-[var(--dex-accent)] bg-[var(--dex-accent-soft)]'
+                                : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)] hover:border-[var(--dex-accent)]/60'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {isTm && (
+                                  <Disc3 className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
+                                )}
+                                <span
+                                  className={`text-xs font-bold text-[var(--dex-text)] ${
+                                    isSourceMatch ? '' : 'truncate'
+                                  }`}
+                                >
+                                  {it.tmCode ? `${it.tmCode} ${it.moveNameZh ?? it.nameZh}` : it.nameZh}
+                                </span>
+                                {isSourceMatch && (
+                                  <span className="shrink-0 rounded-full bg-[var(--dex-accent)] px-1.5 py-0 text-[10px] font-semibold text-[var(--dex-accent-contrast)]">
+                                    定位命中
+                                  </span>
+                                )}
+                                {it.sourceSubPage && (
+                                  <span className="rounded-full bg-[var(--dex-panel-subtle)] px-1.5 py-0 text-[10px] text-[var(--dex-text-muted)]">
+                                    {it.sourceSubPage}
+                                  </span>
+                                )}
+                              </div>
+                              <p
+                                className={`mt-0.5 text-[11px] ${
+                                  isSourceMatch
+                                    ? 'whitespace-normal break-words leading-relaxed text-[var(--dex-text)]/85'
+                                    : 'truncate text-[var(--dex-text-muted)]'
+                                }`}
+                              >
+                                {it.versions}
+                                {it.condition ? ` · ${it.condition}` : ''}
+                              </p>
+                            </div>
+                            {it.price && (
+                              <span className="lg-num shrink-0 font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                                {it.price}
+                              </span>
+                            )}
+                          </button>
+                        </div>
                       )
                     })}
-                    {detail.items.length > 24 && (
-                      <p className="pt-1 text-center text-[11px] text-[var(--dex-text-muted)]">
-                        仅预览前 24 条，完整 {detail.items.length} 条请点击下方进入地区地图查看。
-                      </p>
+                    {detail.items.length >
+                      Math.max(PEEK_ITEMS_PREVIEW_LIMIT, prioritizedItems.matchedCount) && (
+                      <button
+                        type="button"
+                        aria-expanded={expandedItems}
+                        onClick={() => setExpandedItems((prev) => !prev)}
+                        className="mt-1 inline-flex w-full cursor-pointer items-center justify-center gap-1 rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--dex-text)] transition-colors hover:border-[var(--dex-accent)]/60 hover:text-[var(--dex-accent)]"
+                      >
+                        {expandedItems ? (
+                          <>
+                            <span>收起其余条目</span>
+                            <ChevronUp className="size-3.5" />
+                          </>
+                        ) : (
+                          <>
+                            <span className="lg-num">
+                              展开其余 {prioritizedItems.hiddenCount} 条（共{' '}
+                              {detail.items.length} 条）
+                            </span>
+                            <ChevronDown className="size-3.5" />
+                          </>
+                        )}
+                      </button>
                     )}
                   </div>
                 ) : (

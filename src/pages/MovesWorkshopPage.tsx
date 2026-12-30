@@ -319,7 +319,20 @@ export function MovesWorkshopPage({ items }: MovesWorkshopPageProps) {
               },
               {
                 value: 'combo',
-                label: '多招式反查',
+                label: (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>多招式反查</span>
+                    {comboSelectedMoveCount > 0 && (
+                      <span className="lg-num inline-flex min-w-[18px] items-center justify-center rounded-full bg-amber-400/90 px-1.5 text-[11px] leading-[18px] font-bold text-neutral-950 shadow-2xs dark:bg-amber-400/25 dark:text-amber-200 dark:ring-1 dark:ring-amber-400/40">
+                        {comboSelectedMoveCount}
+                      </span>
+                    )}
+                  </span>
+                ),
+                'aria-label':
+                  comboSelectedMoveCount > 0
+                    ? `多招式反查（已选 ${comboSelectedMoveCount} 个招式）`
+                    : '多招式反查',
                 icon: <Sparkles />,
               },
             ]}

@@ -1,15 +1,28 @@
+import { useEffect, useState } from 'react'
 import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  ChevronDown,
+  ChevronUp,
   Compass,
   CornerUpLeft,
   Layers,
   MapPin,
   Undo2,
 } from 'lucide-react'
-import type { LocationConnection } from '@/types/location'
+import type { LocationCategory, LocationConnection, LocationSubRef } from '@/types/location'
+
+const SUB_CATEGORY_SHORT_LABELS: Record<LocationCategory, string> = {
+  town: '城镇',
+  route: '道路',
+  water: '水路',
+  dungeon: '秘境',
+  facility: '设施',
+  wild_area: '旷野',
+  other: '地点',
+}
 
 export interface LocationBreadcrumbEntry {
   id: string
@@ -21,6 +34,8 @@ export interface LocationCompassNavProps {
   currentNameZh: string
   connections: LocationConnection[]
   breadcrumbs?: LocationBreadcrumbEntry[]
+  parentLocation?: { id: string; nameZh: string }
+  subLocations?: LocationSubRef[]
   onNavigateLocation: (locationId: string) => void
   onBackBreadcrumb?: () => void
   compact?: boolean
@@ -157,11 +172,21 @@ export function LocationCompassNav({
   currentNameZh,
   connections,
   breadcrumbs = [],
+  parentLocation,
+  subLocations = [],
   onNavigateLocation,
   onBackBreadcrumb,
   compact = false,
   className = '',
 }: LocationCompassNavProps) {
+  const [subExpanded, setSubExpanded] = useState<boolean>(
+    () => subLocations.length > 0 && subLocations.length <= 12,
+  )
+
+  useEffect(() => {
+    setSubExpanded(subLocations.length > 0 && subLocations.length <= 12)
+  }, [currentNameZh, subLocations.length])
+
   const north: LocationConnection[] = []
   const south: LocationConnection[] = []
   const east: LocationConnection[] = []
@@ -220,6 +245,24 @@ export function LocationCompassNav({
             </span>
           </div>
         </div>
+      )}
+
+      {/* 开放世界/子区域：所属大区一键返回条 */}
+      {parentLocation && (
+        <button
+          type="button"
+          onClick={() => onNavigateLocation(parentLocation.id)}
+          className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl border border-[var(--dex-accent-border)] bg-[var(--dex-accent-soft)] px-3 py-2 text-left text-xs transition-colors hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF]"
+          title={`返回所属大区：${parentLocation.nameZh}`}
+        >
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-semibold text-[var(--dex-accent-text)]">
+            <CornerUpLeft className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">所属大区：{parentLocation.nameZh}</span>
+          </span>
+          <span className="shrink-0 rounded-full bg-[var(--dex-panel-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--dex-accent-text)]">
+            返回
+          </span>
+        </button>
       )}
 
       {/* 标题行 */}
@@ -339,6 +382,58 @@ export function LocationCompassNav({
             )
           })}
         </div>
+      )}
+
+      {/* 开放世界/大区：下属子区域导览卡 */}
+      {subLocations.length > 0 && (
+        <section
+          aria-label={`下属子区域（共 ${subLocations.length} 处）`}
+          className="overflow-hidden rounded-xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45"
+        >
+          <button
+            type="button"
+            aria-expanded={subExpanded}
+            onClick={() => setSubExpanded((prev) => !prev)}
+            className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left transition-colors hover:bg-[var(--dex-panel-subtle)]/80"
+          >
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[var(--dex-text)]">
+              <Layers className="size-3.5 text-[var(--dex-accent-text)]" aria-hidden="true" />
+              <span>下属子区域（{subLocations.length} 处）</span>
+            </span>
+            {subExpanded ? (
+              <ChevronUp className="size-4 shrink-0 text-[var(--dex-text-muted)]" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="size-4 shrink-0 text-[var(--dex-text-muted)]" aria-hidden="true" />
+            )}
+          </button>
+
+          {subExpanded && (
+            <div
+              className={`grid border-t border-[var(--dex-border)]/70 p-2 ${
+                compact ? 'grid-cols-2 gap-1.5' : 'grid-cols-2 gap-1.5 sm:grid-cols-2'
+              }`}
+            >
+              {subLocations.map((sub) => (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => onNavigateLocation(sub.id)}
+                  title={`探索子区域：${sub.nameZh}`}
+                  className="group flex cursor-pointer flex-col items-start gap-0.5 rounded-lg border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] px-2.5 py-1.5 text-left transition-colors hover:border-[var(--dex-accent-border)] hover:bg-[var(--dex-accent-soft)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF]"
+                >
+                  <span className="line-clamp-1 w-full text-[11px] font-bold text-[var(--dex-text)] group-hover:text-[var(--dex-accent-text)]">
+                    {sub.nameZh}
+                  </span>
+                  <span className="flex flex-wrap items-center gap-x-1.5 text-[10px] tabular-nums text-[var(--dex-text-muted)]">
+                    <span>{SUB_CATEGORY_SHORT_LABELS[sub.category] ?? '地点'}</span>
+                    {sub.wildCount > 0 && <span>· 野 {sub.wildCount}</span>}
+                    {sub.itemCount > 0 && <span>· 物 {sub.itemCount}</span>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </section>
       )}
     </div>
   )

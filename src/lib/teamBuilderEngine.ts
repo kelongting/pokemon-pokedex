@@ -1884,6 +1884,7 @@ export function generateTeamFromCore(
   // 决定本次生成真正生效的游玩世代（方案 A：自动匹配本命初登场世代 / 不兼容时自动升级至本命世代）
   let effectiveGen: number | null = options.genFilter ?? null
   let genNotice: string | null = null
+  let switchedForCompat = false
   const wantsAutoGen = Boolean(options.autoMatchCoreGen)
 
   if (options.coreEntry) {
@@ -1895,6 +1896,7 @@ export function generateTeamFromCore(
     } else if (effectiveGen !== null && !options.coreEntry.gens.includes(effectiveGen)) {
       const oldGen = effectiveGen
       effectiveGen = coreFirstGen
+      switchedForCompat = true
       genNotice = `「${coreName}」未在第 ${oldGen} 世代登场，已自动切至${getGenNoticeLabel(coreFirstGen)}配队`
     }
   } else if (wantsAutoGen) {
@@ -1907,9 +1909,11 @@ export function generateTeamFromCore(
     }
   }
 
+  const wantsNativeOnly = switchedForCompat ? false : Boolean(options.nativeGenOnly && effectiveGen !== null)
   const effectiveOptions: TeamRecommendOptions = {
     ...options,
     genFilter: effectiveGen,
+    nativeGenOnly: wantsNativeOnly,
   }
 
   if (options.coreEntry) {
@@ -1942,7 +1946,6 @@ export function generateTeamFromCore(
 
   let fallbackNote: string | null = null
   const wantsCaughtOnly = Boolean(options.caughtOnly)
-  const wantsNativeOnly = Boolean(options.nativeGenOnly && effectiveGen !== null)
 
   while (slots.length < 6) {
     let recs = recommendTeamAdditions(slots, roster, {
@@ -2329,9 +2332,12 @@ export function generateTeamForBoss(
   roster: readonly BattleRosterEntry[],
   options: Omit<TeamRecommendOptions, 'limit' | 'focus'> & { branch?: StarterBranch | null } = {},
 ): CoreGenerationResult {
-  const analysis = analyzeBossTeam(battle, roster, {
+  const targetGen = options.genFilter ?? null
+  const wantsNativeOnly = Boolean(options.nativeGenOnly && targetGen !== null)
+  let mvpFallbackNote: string | null = null
+
+  const baseAnalyzeOptions = {
     branch: options.branch ?? null,
-    onlyInGen: Boolean(options.genFilter),
     excludeLegendary: options.excludeLegendary ?? true,
     includeSpecialBattleForms: options.includeSpecialBattleForms ?? false,
     caughtOnly: options.caughtOnly ?? false,
@@ -2339,7 +2345,26 @@ export function generateTeamForBoss(
     limit: 10,
     movesMap: options.movesMap ?? undefined,
     learnsetData: options.learnsetData ?? undefined,
-  })
+  }
+
+  let analysis = wantsNativeOnly && targetGen !== null
+    ? analyzeBossTeam(
+        battle,
+        roster.filter((entry) => entry.gens.includes(targetGen) && getEntryFirstGen(entry) === targetGen),
+        { ...baseAnalyzeOptions, onlyInGen: false },
+      )
+    : analyzeBossTeam(battle, roster, {
+        ...baseAnalyzeOptions,
+        onlyInGen: Boolean(targetGen),
+      })
+
+  if (wantsNativeOnly && targetGen !== null && analysis.mvpCounters.length === 0) {
+    analysis = analyzeBossTeam(battle, roster, {
+      ...baseAnalyzeOptions,
+      onlyInGen: Boolean(targetGen),
+    })
+    mvpFallbackNote = `第 ${targetGen} 世代本土新宠不足以凑齐攻坚核心，已放宽至同世代过签池。`
+  }
 
   const slots: TeamMemberSlot[] = []
   const usedIds = new Set<number>()
@@ -2373,14 +2398,15 @@ export function generateTeamForBoss(
 
   const filled = generateTeamFromCore(slots, roster, {
     ...options,
-    genFilter: options.genFilter ?? null,
+    genFilter: targetGen,
+    nativeGenOnly: wantsNativeOnly,
     coreEntry: null,
   })
 
   return {
     members: filled.members,
     teamName: `攻坚·${bossTrainerName}队`,
-    fallbackNote: filled.fallbackNote,
+    fallbackNote: [mvpFallbackNote, filled.fallbackNote].filter(Boolean).join(' · ') || null,
     resolvedGen: filled.resolvedGen,
     genNotice: filled.genNotice,
   }

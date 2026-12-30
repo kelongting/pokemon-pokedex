@@ -28,7 +28,6 @@ import {
   WEATHER_RULES,
 } from '@/lib/battleEngine'
 import { isAndroidApp } from '@/lib/platform'
-import { getEffectivenessStyle } from '@/lib/typeColors'
 import type {
   BattleRosterEntry,
   CounterSortMode,
@@ -141,7 +140,6 @@ export function CounterLabPanel({
   const [selectedAbility, setSelectedAbility] = useState<string | null>(null)
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [showAllHints, setShowAllHints] = useState(false)
-  const [showAllTypeMatrix, setShowAllTypeMatrix] = useState(false)
 
   // 打手顶部 3 枚一键开关胶囊 + 世代下拉 + 方案 A（弱点属性快筛 / 4 档大白话排序）
   const [finalEvoOnly, setFinalEvoOnly] = useState(true)
@@ -741,27 +739,23 @@ export function CounterLabPanel({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className={isAndroid ? 'flex flex-wrap items-center gap-1.5' : 'flex flex-wrap items-center gap-2'}>
-                <h2 className="text-sm font-bold text-[var(--dex-text)]">防御相性速览</h2>
-                <div className="flex flex-wrap items-center gap-1">
-                  {activeTera ? (
-                    <>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:bg-amber-500/25 dark:text-amber-200">
-                        <Sparkles className="size-3" />
-                        太晶
+                <h2 className="text-sm font-bold text-[var(--dex-text)]">弱点与抗性</h2>
+                {activeTera && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:bg-amber-500/25 dark:text-amber-200">
+                      <Sparkles className="size-3" />
+                      太晶
+                    </span>
+                    <TypeBadge type={activeTera} size="sm" />
+                    {origTypes.length > 0 && (
+                      <span className="text-[11px] text-[var(--dex-text-muted)]">
+                        {isAndroid
+                          ? `（原:${origTypes.join('/')}）`
+                          : `（原属性：${origTypes.join('/')}，仍纳入来袭威胁）`}
                       </span>
-                      <TypeBadge type={activeTera} size="sm" />
-                      {origTypes.length > 0 && (
-                        <span className="text-[11px] text-[var(--dex-text-muted)]">
-                          {isAndroid
-                            ? `（原:${origTypes.join('/')}）`
-                            : `（原属性：${origTypes.join('/')}，仍纳入来袭威胁）`}
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    origTypes.map((t) => <TypeBadge key={t} type={t} size="sm" />)
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
                 {era !== 'gen6+' && (
                   <span className="rounded-full bg-sky-500/12 px-2 py-0.5 text-[11px] font-semibold text-sky-800 dark:text-sky-200">
                     {ERA_LABELS[era]}
@@ -863,55 +857,6 @@ export function CounterLabPanel({
                 </div>
               ))}
             </div>
-
-            {/* 18（或当世代）属性紧凑条：安卓端可折叠以将推荐打手结论大幅上移 */}
-            {isAndroid ? (
-              <div className="flex flex-col gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setShowAllTypeMatrix((v) => !v)}
-                  className="inline-flex w-fit cursor-pointer items-center gap-1 text-[11px] font-semibold text-[var(--dex-text-muted)]"
-                >
-                  {showAllTypeMatrix ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-                  <span>{showAllTypeMatrix ? '收起全属性倍率表' : `展开全 ${matchupResult.activeTypes.length} 属性倍率明细`}</span>
-                </button>
-                {showAllTypeMatrix && (
-                  <div className="grid grid-cols-6 gap-1">
-                    {matchupResult.activeTypes.map((atk) => {
-                      const mult = matchupResult.multipliers[atk] ?? 1
-                      const eff = getEffectivenessStyle(mult)
-                      return (
-                        <span
-                          key={atk}
-                          title={`受「${atk}」属性攻击倍率：${mult}×`}
-                          className={`lg-num inline-flex flex-col items-center justify-center rounded-lg px-1 py-1 text-[10px] font-semibold leading-tight whitespace-nowrap ${eff.className}`}
-                        >
-                          <span>{atk}</span>
-                          <span className="opacity-85">{eff.label}</span>
-                        </span>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-1.5 pt-0.5">
-                {matchupResult.activeTypes.map((atk) => {
-                  const mult = matchupResult.multipliers[atk] ?? 1
-                  const eff = getEffectivenessStyle(mult)
-                  return (
-                    <span
-                      key={atk}
-                      title={`受「${atk}」属性攻击倍率：${mult}×`}
-                      className={`lg-num inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${eff.className}`}
-                    >
-                      <span>{atk}</span>
-                      <span className="opacity-85">{eff.label}</span>
-                    </span>
-                  )
-                })}
-              </div>
-            )}
 
             {/* 1 行清爽「实战避坑提醒」 */}
             {unsupportedTypes.length > 0 && (

@@ -88,6 +88,7 @@ class CanvasSpec:
     parent_canvas_id: str | None = None
     template_name: str | None = None
     template_branch: str | None = None
+    crop_rect: tuple[int, int, int, int] | None = None  # (crop_x, crop_y, crop_w, crop_h)
 
 
 CANVAS_SPECS: list[CanvasSpec] = [
@@ -95,10 +96,24 @@ CANVAS_SPECS: list[CanvasSpec] = [
         id="kanto",
         region_id="kanto",
         label_zh="关都地区",
+        source_file="关都 LGPE Map.jpg",
+        out_file="kanto.webp",
+        render_mode="smooth",
+        strategy="lossy_webp",
+        quality=88,
+        template_name="Template:关都地图",
+        template_branch="lgpe",
+        crop_rect=(44, 20, 1106, 992),
+    ),
+    CanvasSpec(
+        id="kanto-hgss",
+        region_id="kanto",
+        label_zh="关都·城都边界（HGSS）",
         source_file="关都 HGSS Map.png",
-        out_file="kanto.png",
+        out_file="kanto-hgss.png",
         render_mode="pixelated",
         strategy="copy_png",
+        parent_canvas_id="kanto",
         template_name="Template:关都地图",
         template_branch="hgss",
     ),
@@ -390,6 +405,39 @@ def read_webp_size(path: Path) -> tuple[int, int]:
     raise ValueError(f"无法解析 WebP 尺寸: {path}")
 
 
+def read_jpeg_size(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    if len(data) < 4 or data[:2] != b"\xff\xd8":
+        raise ValueError(f"非有效 JPEG 文件头: {path}")
+    pos = 2
+    while pos + 4 <= len(data):
+        if data[pos] != 0xFF:
+            raise ValueError(f"JPEG 标记异常: {path} @ {pos}")
+        marker = data[pos + 1]
+        if marker in (0xD8, 0xD9) or (0xD0 <= marker <= 0xD7) or marker == 0x01:
+            pos += 2
+            continue
+        if marker == 0xDA:
+            break
+        seg_len = struct.unpack(">H", data[pos + 2 : pos + 4])[0]
+        if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            h, w = struct.unpack(">HH", data[pos + 5 : pos + 9])
+            return int(w), int(h)
+        pos += 2 + seg_len
+    raise ValueError(f"无法解析 JPEG 尺寸: {path}")
+
+
+def read_image_size(path: Path) -> tuple[int, int]:
+    magic = detect_magic(path.read_bytes()[:16])
+    if magic == "png":
+        return read_png_size(path)
+    if magic == "jpg":
+        return read_jpeg_size(path)
+    if magic == "webp":
+        return read_webp_size(path)
+    raise ValueError(f"不支持读取尺寸的图片格式: {magic} ({path})")
+
+
 def read_sips_size(path: Path) -> tuple[int, int] | None:
     if not SIPS_BIN.exists():
         return None
@@ -486,6 +534,14 @@ def extract_branch_wikitext(template_name: str, branch: str, text: str) -> str:
     """精确切片到目标地图模板分支，避免混入其他世代/版本坐标。"""
     if template_name == "Template:关都地图" and branch == "hgss":
         marker = "File:关都 HGSS Map.png"
+        idx = text.find(marker)
+        if idx < 0:
+            raise ValueError(f"{template_name} 未找到 {marker}")
+        end = text.find("desc none", idx)
+        return text[idx : end if end > idx else len(text)]
+
+    if template_name == "Template:关都地图" and branch == "lgpe":
+        marker = "|LGPE|LPLE="
         idx = text.find(marker)
         if idx < 0:
             raise ValueError(f"{template_name} 未找到 {marker}")
@@ -615,17 +671,18 @@ def parse_imagemap_bounds(branch_text: str) -> dict[str, Any]:
     }
 
 
-def download_raw_png(filename: str, dest: Path, force: bool = False) -> Path:
+def download_raw_image(filename: str, dest: Path, force: bool = False) -> Path:
+    allowed_magics = {"jpg", "jpeg"} if dest.suffix.lower() in (".jpg", ".jpeg") else {"png"}
     if dest.exists() and not force:
         magic = detect_magic(dest.read_bytes()[:16])
-        if magic == "png":
+        if magic in allowed_magics:
             return dest
 
     url = wiki_raw_url(filename)
     headers = {
         "User-Agent": USER_AGENT,
         "Referer": "https://wiki.52poke.com/",
-        "Accept": "image/png,image/*;q=0.8",
+        "Accept": "image/jpeg,image/png,image/*;q=0.8",
     }
     dest.parent.mkdir(parents=True, exist_ok=True)
     last_err = ""
@@ -638,9 +695,9 @@ def download_raw_png(filename: str, dest: Path, force: bool = False) -> Path:
                     raise RuntimeError(f"HTTP {status}")
                 data = resp.read()
             magic = detect_magic(data[:16])
-            if magic != "png":
-                raise RuntimeError(f"返回内容非 PNG（magic={magic}, size={len(data)}B）")
-            tmp = dest.with_suffix(".tmp")
+            if magic not in allowed_magics:
+                raise RuntimeError(f"返回内容格式不符（magic={magic}, expect={allowed_magics}, size={len(data)}B）")
+            tmp = dest.with_suffix(dest.suffix + ".tmp")
             tmp.write_bytes(data)
             tmp.replace(dest)
             return dest
@@ -680,6 +737,11 @@ def convert_canvas_image(spec: CanvasSpec, raw_path: Path, out_path: Path, orig_
     if tmp_path.exists():
         tmp_path.unlink()
 
+    crop_args: list[str] = []
+    if spec.crop_rect:
+        cx, cy, cw, ch = spec.crop_rect
+        crop_args = ["-crop", str(cx), str(cy), str(cw), str(ch)]
+
     note = ""
     if spec.strategy == "copy_png":
         shutil.copy2(raw_path, tmp_path)
@@ -687,12 +749,12 @@ def convert_canvas_image(spec: CanvasSpec, raw_path: Path, out_path: Path, orig_
         pw, ph = read_png_size(out_path)
         note = "无损PNG直拷"
     elif spec.strategy == "lossless_webp":
-        run_cwebp(["-quiet", "-lossless", "-z", "9", str(raw_path), "-o", str(tmp_path)])
+        run_cwebp(["-quiet", *crop_args, "-lossless", "-z", "9", str(raw_path), "-o", str(tmp_path)])
         size = tmp_path.stat().st_size
         if size > MAX_SINGLE_BYTES:
             # 超限则退回高质量有损 WebP，但保持原分辨率
             for q in (90, 85, 80, 75):
-                run_cwebp(["-quiet", "-q", str(q), "-m", "6", str(raw_path), "-o", str(tmp_path)])
+                run_cwebp(["-quiet", *crop_args, "-q", str(q), "-m", "6", str(raw_path), "-o", str(tmp_path)])
                 if tmp_path.stat().st_size <= MAX_SINGLE_BYTES:
                     note = f"原分辨率WebP(q={q})"
                     break
@@ -705,7 +767,7 @@ def convert_canvas_image(spec: CanvasSpec, raw_path: Path, out_path: Path, orig_
     elif spec.strategy == "lossy_webp":
         chosen_q = spec.quality
         for q in (spec.quality, 80, 75, 70):
-            run_cwebp(["-quiet", "-q", str(q), "-m", "6", str(raw_path), "-o", str(tmp_path)])
+            run_cwebp(["-quiet", *crop_args, "-q", str(q), "-m", "6", str(raw_path), "-o", str(tmp_path)])
             chosen_q = q
             if tmp_path.stat().st_size <= MAX_SINGLE_BYTES:
                 break
@@ -713,7 +775,7 @@ def convert_canvas_image(spec: CanvasSpec, raw_path: Path, out_path: Path, orig_
             raise RuntimeError(f"{spec.id} 体积超限: {tmp_path.stat().st_size}B > {MAX_SINGLE_BYTES}B")
         tmp_path.replace(out_path)
         pw, ph = read_webp_size(out_path)
-        note = f"原分辨率WebP(q={chosen_q})"
+        note = f"裁切WebP({pw}×{ph}, q={chosen_q})" if spec.crop_rect else f"原分辨率WebP(q={chosen_q})"
     elif spec.strategy == "resize_webp":
         if spec.target_size:
             tw, th = spec.target_size
@@ -726,6 +788,7 @@ def convert_canvas_image(spec: CanvasSpec, raw_path: Path, out_path: Path, orig_
             run_cwebp(
                 [
                     "-quiet",
+                    *crop_args,
                     "-resize",
                     str(tw),
                     str(th),
@@ -756,15 +819,16 @@ def convert_canvas_image(spec: CanvasSpec, raw_path: Path, out_path: Path, orig_
     return pw, ph, out_path.stat().st_size, note
 
 
-def check_bounds_against_canvas(spec: CanvasSpec, bounds: dict[str, Any], orig_w: int, orig_h: int) -> str:
-    min_x, max_x = bounds["minX"], bounds["maxX"]
-    min_y, max_y = bounds["minY"], bounds["maxY"]
-    overflow_x = max(0, -min_x, max_x - orig_w)
-    overflow_y = max(0, -min_y, max_y - orig_h)
-    ratio_x = overflow_x / orig_w if orig_w else 0.0
-    ratio_y = overflow_y / orig_h if orig_h else 0.0
+def check_bounds_against_canvas(spec: CanvasSpec, bounds: dict[str, Any], coord_w: int, coord_h: int) -> str:
+    off_x, off_y = (spec.crop_rect[0], spec.crop_rect[1]) if spec.crop_rect else (0, 0)
+    min_x, max_x = bounds["minX"] - off_x, bounds["maxX"] - off_x
+    min_y, max_y = bounds["minY"] - off_y, bounds["maxY"] - off_y
+    overflow_x = max(0, -min_x, max_x - coord_w)
+    overflow_y = max(0, -min_y, max_y - coord_h)
+    ratio_x = overflow_x / coord_w if coord_w else 0.0
+    ratio_y = overflow_y / coord_h if coord_h else 0.0
     max_ratio = max(ratio_x, ratio_y)
-    status = f"shapes={bounds['shapeCount']} x:[{min_x},{max_x}]/{orig_w} y:[{min_y},{max_y}]/{orig_h}"
+    status = f"shapes={bounds['shapeCount']} x:[{min_x},{max_x}]/{coord_w} y:[{min_y},{max_y}]/{coord_h}"
     if overflow_x > 0 or overflow_y > 0:
         status += f" (越界 dx={overflow_x}px/{ratio_x*100:.2f}%, dy={overflow_y}px/{ratio_y*100:.2f}%)"
     if max_ratio > MAX_OVERFLOW_RATIO:
@@ -840,21 +904,23 @@ def main() -> int:
         real_fn = resolved_files[s.source_file]
         if real_fn != s.source_file:
             print(f"  [重定向] {s.id}: {s.source_file} -> {real_fn}")
-        raw_path = CACHE_DIR / f"{s.id}.png"
-        download_raw_png(real_fn, raw_path, force=args.force_download)
+        raw_ext = ".jpg" if real_fn.lower().endswith((".jpg", ".jpeg")) else ".png"
+        raw_path = CACHE_DIR / f"{s.id}{raw_ext}"
+        download_raw_image(real_fn, raw_path, force=args.force_download)
 
-        orig_w, orig_h = read_png_size(raw_path)
+        orig_w, orig_h = read_image_size(raw_path)
         sips_orig = read_sips_size(raw_path)
         if sips_orig and sips_orig != (orig_w, orig_h):
             raise RuntimeError(f"{s.id} 原图图头与 sips 尺寸不一致: {(orig_w, orig_h)} vs {sips_orig}")
 
+        coord_w, coord_h = (s.crop_rect[2], s.crop_rect[3]) if s.crop_rect else (orig_w, orig_h)
         if s.id in template_bounds:
-            bounds_info = check_bounds_against_canvas(s, template_bounds[s.id], orig_w, orig_h)
+            bounds_info = check_bounds_against_canvas(s, template_bounds[s.id], coord_w, coord_h)
         else:
             bounds_info = "无模板 imagemap（直接全图坐标）"
 
         out_path = OUT_DIR / s.out_file
-        pw, ph, out_bytes, note = convert_canvas_image(s, raw_path, out_path, orig_w, orig_h)
+        pw, ph, out_bytes, note = convert_canvas_image(s, raw_path, out_path, coord_w, coord_h)
 
         entry: dict[str, Any] = {
             "id": s.id,
@@ -862,13 +928,15 @@ def main() -> int:
             "labelZh": s.label_zh,
             "file": f"/maps/regions/{s.out_file}",
             "sourceFile": real_fn,
-            "coordWidth": orig_w,
-            "coordHeight": orig_h,
+            "coordWidth": coord_w,
+            "coordHeight": coord_h,
             "pixelWidth": pw,
             "pixelHeight": ph,
             "renderMode": s.render_mode,
             "bytes": out_bytes,
         }
+        if s.crop_rect:
+            entry["cropOrigin"] = [s.crop_rect[0], s.crop_rect[1]]
         if s.parent_canvas_id:
             entry["parentCanvasId"] = s.parent_canvas_id
         canvases[s.id] = entry

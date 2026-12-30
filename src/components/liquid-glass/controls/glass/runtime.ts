@@ -568,6 +568,11 @@ async function createRuntime() {
     'pointermove',
     (e) => {
       if (!LIGHT.on || e.pointerId !== beam.id) return
+      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+        lift(e)
+        wake()
+        return
+      }
       beam.x = e.clientX
       beam.y = e.clientY
       beam.over = e.target
@@ -592,6 +597,18 @@ async function createRuntime() {
   }
   window.addEventListener('pointerup', lift, { passive: true, capture: true })
   window.addEventListener('pointercancel', lift, { passive: true, capture: true })
+  const releaseAll = () => {
+    beam.id = -1
+    for (const v of views) {
+      v.light.press = false
+      v.light.key = false
+    }
+    wake()
+  }
+  window.addEventListener('blur', releaseAll)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseAll()
+  })
   const key = (e: KeyboardEvent) => {
     if (e.key !== ' ' && e.key !== 'Enter') return
     const down = e.type === 'keydown'

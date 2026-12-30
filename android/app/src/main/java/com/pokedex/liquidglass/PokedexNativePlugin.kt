@@ -193,6 +193,7 @@ class PokedexNativePlugin : Plugin() {
                     put("requiredBytes", inspect.requiredBytes)
                     put("availableBytes", inspect.availableBytes)
                     put("hasSpace", inspect.hasSpace)
+                    if (inspect.detectedSlot != null) put("detectedSlot", inspect.detectedSlot)
                     if (inspect.error != null) put("error", inspect.error)
                     if (inspect.errorCode != null) put("errorCode", inspect.errorCode)
                 }
@@ -302,8 +303,13 @@ class PokedexNativePlugin : Plugin() {
             call.reject("图包正在导入中，请等待导入完成或先取消导入", "IMPORT_IN_PROGRESS")
             return
         }
+        val rawSlot = call.getString("slot")?.trim()?.lowercase() ?: "all"
+        if (rawSlot != "all" && rawSlot != "core" && rawSlot != "locations") {
+            call.reject("不支持的图包槽位参数：$rawSlot", "INVALID_SLOT")
+            return
+        }
         ioExecutor.execute {
-            val result = runtime.mediaPackStore.clearPack(runtime.queryAvailableInternalBytes())
+            val result = runtime.mediaPackStore.clearPack(runtime.queryAvailableInternalBytes(), rawSlot)
             runtime.importManager.resetAfterClear()
             val stats = result.stats
             runtime.dispatchEvent(

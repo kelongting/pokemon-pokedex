@@ -4,7 +4,7 @@
 // Needs @ui-sdk/core and @ui-sdk/react.
 
 import { Switch as SwitchControl } from '@ui-sdk/react/switch'
-import { useId, useRef, type PointerEvent } from 'react'
+import { useEffect, useId, useRef, type PointerEvent } from 'react'
 
 import { drawTrack, scaleOptics } from './glass/draw'
 import { PRESS, pressedLens, saturate, sliderOptics, stepSpring, type Spring } from './glass/physics'
@@ -70,8 +70,18 @@ export function Switch({
   // One pointer at a time (a second finger changes nothing), and where it has been lately: a flick toggles whatever the knob's place.
   const drag = useRef<{ id: number; startX: number; startPos: number; moved: boolean; trail: { x: number; t: number }[] } | null>(null)
   const pointerToggled = useRef(false)
+  const targetRef = useRef<HTMLButtonElement | null>(null)
+  const cleanupWindowRef = useRef<(() => void) | null>(null)
+  const latestRef = useRef({ on, setOn })
+  latestRef.current = { on, setOn }
+  const clearWindowCleanup = () => {
+    const cleanup = cleanupWindowRef.current
+    cleanupWindowRef.current = null
+    cleanup?.()
+  }
+  useEffect(() => () => clearWindowCleanup(), [])
 
-  const { canvasRef } = useGlassCanvas({
+  const { canvasRef, invalidate } = useGlassCanvas({
     width: (TRACK.w + MARGIN.x * 2) * unit,
     height: (TRACK.h + MARGIN.top + MARGIN.bottom) * unit,
     unit,
@@ -119,42 +129,104 @@ export function Switch({
     },
   })
 
-  const localX = (e: PointerEvent<HTMLButtonElement>) => e.clientX - e.currentTarget.getBoundingClientRect().left
+  const localX = (e: { clientX: number }) => {
+    const target = targetRef.current
+    return target ? e.clientX - target.getBoundingClientRect().left : 0
+  }
+  const cancelDrag = (pointerId?: number) => {
+    const d = drag.current
+    if (!d) {
+      if (sim.current.pressed || sim.current.dragPos !== null) {
+        sim.current.pressed = false
+        sim.current.dragPos = null
+        invalidate()
+      }
+      clearWindowCleanup()
+      return
+    }
+    if (pointerId !== undefined && d.id !== pointerId) return
+    const id = d.id
+    drag.current = null
+    sim.current.pressed = false
+    sim.current.dragPos = null
+    clearWindowCleanup()
+    try {
+      if (targetRef.current?.hasPointerCapture?.(id)) targetRef.current.releasePointerCapture(id)
+    } catch {}
+    invalidate()
+  }
+  const finishPointerUp = (e: { pointerId: number; clientX: number; timeStamp: number; type: string }) => {
+    if (e.type === 'pointercancel') {
+      cancelDrag(e.pointerId)
+      return
+    }
+    const d = drag.current
+    if (!d || e.pointerId !== d.id) return
+    const s = sim.current
+    const dragPos = s.dragPos
+    drag.current = null
+    clearWindowCleanup()
+    s.pressed = false
+    s.dragPos = null
+    try {
+      if (targetRef.current?.hasPointerCapture?.(d.id)) targetRef.current.releasePointerCapture(d.id)
+    } catch {}
+    const endX = localX(e)
+    const first = d.trail[0]
+    const span = e.timeStamp - first.t
+    const speed = span > 0 && span <= FLICK.window * 2 ? (endX - first.x) / span : 0
+    const currentOn = latestRef.current.on
+    const next = !d.moved ? !currentOn : Math.abs(speed) >= FLICK.speed ? speed > 0 : (dragPos ?? 0) > 0.5
+    pointerToggled.current = true
+    latestRef.current.setOn(next)
+    invalidate()
+  }
   const onPointerDown = (e: PointerEvent<HTMLButtonElement>) => {
-    if (disabled || e.button !== 0 || drag.current) return
-    e.currentTarget.setPointerCapture(e.pointerId)
+    if (disabled || e.button !== 0) return
+    if (drag.current) {
+      if (e.pointerType !== 'mouse') return
+      cancelDrag()
+    }
+    targetRef.current = e.currentTarget
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {}
+    const x = localX(e)
     sim.current.pressed = true
-    drag.current = { id: e.pointerId, startX: localX(e), startPos: on ? 1 : 0, moved: false, trail: [{ x: localX(e), t: e.timeStamp }] }
+    drag.current = { id: e.pointerId, startX: x, startPos: on ? 1 : 0, moved: false, trail: [{ x, t: e.timeStamp }] }
+    invalidate()
+    clearWindowCleanup()
+    const onWindowUp = (ev: globalThis.PointerEvent) => finishPointerUp(ev)
+    const onWindowCancel = (ev: globalThis.PointerEvent) => cancelDrag(ev.pointerId)
+    const onWindowBlur = () => cancelDrag()
+    const onVisibilityChange = () => {
+      if (document.hidden) cancelDrag()
+    }
+    window.addEventListener('pointerup', onWindowUp, { capture: true })
+    window.addEventListener('pointercancel', onWindowCancel, { capture: true })
+    window.addEventListener('blur', onWindowBlur)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    cleanupWindowRef.current = () => {
+      window.removeEventListener('pointerup', onWindowUp, { capture: true })
+      window.removeEventListener('pointercancel', onWindowCancel, { capture: true })
+      window.removeEventListener('blur', onWindowBlur)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
   }
   const onPointerMove = (e: PointerEvent<HTMLButtonElement>) => {
     const d = drag.current
     if (!d || e.pointerId !== d.id) return
-    d.trail.push({ x: localX(e), t: e.timeStamp })
+    if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+      cancelDrag(e.pointerId)
+      return
+    }
+    const x = localX(e)
+    d.trail.push({ x, t: e.timeStamp })
     while (d.trail.length > 2 && e.timeStamp - d.trail[0].t > FLICK.window) d.trail.shift()
-    const dx = localX(e) - d.startX
+    const dx = x - d.startX
     if (!d.moved && Math.abs(dx) < 3) return
     d.moved = true
     sim.current.dragPos = saturate(d.startPos + dx / (travel * unit))
-  }
-  const onPointerUp = (e: PointerEvent<HTMLButtonElement>) => {
-    const d = drag.current
-    if (d && e.pointerId !== d.id) return
-    drag.current = null
-    const s = sim.current
-    s.pressed = false
-    if (!d) return
-    // Taken by the browser (a scroll, a system gesture): nothing is toggled.
-    if (e.type === 'pointercancel') {
-      s.dragPos = null
-      return
-    }
-    const first = d.trail[0]
-    const span = e.timeStamp - first.t
-    const speed = span > 0 && span <= FLICK.window * 2 ? (localX(e) - first.x) / span : 0
-    const next = !d.moved ? !on : Math.abs(speed) >= FLICK.speed ? speed > 0 : (s.dragPos ?? 0) > 0.5
-    s.dragPos = null
-    pointerToggled.current = true
-    setOn(next)
   }
 
   const control = (
@@ -171,8 +243,9 @@ export function Switch({
       name={name}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
+      onPointerUp={(e) => finishPointerUp(e)}
+      onPointerCancel={(e) => cancelDrag(e.pointerId)}
+      onLostPointerCapture={(e) => cancelDrag(e.pointerId)}
       className={`relative shrink-0 cursor-pointer touch-none rounded-full disabled:cursor-not-allowed disabled:opacity-40 ${focusRing}`}
       style={{ width: w, height: h }}
     >

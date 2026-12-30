@@ -229,6 +229,8 @@ async function main() {
       process.exit(1)
     }
 
+    const isLocationsPreset = manifest.preset === 'locations'
+
     const mediaEntries = []
     const variantCounts = {}
     const baseVariantCounts = {}
@@ -245,6 +247,25 @@ async function main() {
     let locationSceneAssetFilesTotal = 0
     for (const e of entries) {
       if (e.name === 'manifest.json' || e.name.endsWith('/')) continue
+      if (isLocationsPreset) {
+        const locMatch = e.name.match(
+          /^image\/(location-map|location-scene)\/([a-z0-9][a-z0-9-]{0,63})\.(png|gif|webp|jpg|jpeg)$/,
+        )
+        if (!locMatch) {
+          console.error(`FAIL: 地点扩展包包含非白名单杂项条目: ${e.name}`)
+          process.exit(1)
+        }
+        const [, category, slug] = locMatch
+        variantCounts[category] = (variantCounts[category] || 0) + 1
+        assetSlugsByCategory[category].add(slug)
+        categoryRawBytes[category] += e.uncompSize
+        entryByKey.set(`${category}/${slug}`, e)
+        if (category === 'location-map') locationMapAssetFilesTotal += 1
+        else locationSceneAssetFilesTotal += 1
+        totalRawBytes += e.uncompSize
+        mediaEntries.push(e)
+        continue
+      }
       const assetMatch = e.name.match(
         /^image\/(trainer|badge|item|location-map|location-scene)\/([a-z0-9][a-z0-9-]{0,63})\.(png|gif|webp|jpg|jpeg)$/,
       )
@@ -283,153 +304,173 @@ async function main() {
     }
 
     console.log('-'.repeat(68))
-    console.log(
-      `变体统计（总图片=${mediaEntries.length}，其中多形态=${formFilesTotal}，对战原图=${battleAssetFilesTotal}，道具图标=${itemAssetFilesTotal}，地点定位图=${locationMapAssetFilesTotal}，地点实景图=${locationSceneAssetFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`,
-    )
-    for (const v of IMAGE_VARIANT_NAMES) {
-      const baseCnt = baseVariantCounts[v] || 0
-      const formCnt = formVariantCounts[v] || 0
-      const maxId = IMAGE_VARIANTS[v].maxId
-      const formNote = formCnt > 0 ? `  [+多形态 ${formCnt}]` : ''
-      console.log(`  ${v.padEnd(16)} 基础 ${String(baseCnt).padStart(4)}/${String(maxId).padStart(4)} (${((baseCnt / maxId) * 100).toFixed(1)}%)${formNote}`)
-    }
-    for (const cat of ASSET_IMAGE_CATEGORIES) {
-      const cnt = variantCounts[cat] || 0
-      const label =
-        cat === 'item'
-          ? '道具图标'
-          : cat === 'location-map'
-            ? '地点定位图'
-            : cat === 'location-scene'
-              ? '地点实景图'
-              : '对战原图'
-      console.log(`  ${cat.padEnd(16)} ${label} ${String(cnt).padStart(4)} 张 (${formatBytes(categoryRawBytes[cat] || 0)})`)
+    if (isLocationsPreset) {
+      console.log(
+        `地点扩展包统计（总图片=${mediaEntries.length}，地点定位图=${locationMapAssetFilesTotal}，地点实景图=${locationSceneAssetFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`,
+      )
+      for (const cat of LOCATION_ASSET_CATEGORIES) {
+        const cnt = variantCounts[cat] || 0
+        const label = cat === 'location-map' ? '地点定位图' : '地点实景图'
+        console.log(`  ${cat.padEnd(16)} ${label} ${String(cnt).padStart(4)} 张 (${formatBytes(categoryRawBytes[cat] || 0)})`)
+      }
+    } else {
+      console.log(
+        `变体统计（总图片=${mediaEntries.length}，其中多形态=${formFilesTotal}，对战原图=${battleAssetFilesTotal}，道具图标=${itemAssetFilesTotal}，地点定位图=${locationMapAssetFilesTotal}，地点实景图=${locationSceneAssetFilesTotal}，原始大小=${formatBytes(totalRawBytes)}）:`,
+      )
+      for (const v of IMAGE_VARIANT_NAMES) {
+        const baseCnt = baseVariantCounts[v] || 0
+        const formCnt = formVariantCounts[v] || 0
+        const maxId = IMAGE_VARIANTS[v].maxId
+        const formNote = formCnt > 0 ? `  [+多形态 ${formCnt}]` : ''
+        console.log(`  ${v.padEnd(16)} 基础 ${String(baseCnt).padStart(4)}/${String(maxId).padStart(4)} (${((baseCnt / maxId) * 100).toFixed(1)}%)${formNote}`)
+      }
+      for (const cat of ASSET_IMAGE_CATEGORIES) {
+        const cnt = variantCounts[cat] || 0
+        const label =
+          cat === 'item'
+            ? '道具图标'
+            : cat === 'location-map'
+              ? '地点定位图'
+              : cat === 'location-scene'
+                ? '地点实景图'
+                : '对战原图'
+        console.log(`  ${cat.padEnd(16)} ${label} ${String(cnt).padStart(4)} 张 (${formatBytes(categoryRawBytes[cat] || 0)})`)
+      }
     }
 
     const errors = []
-    for (const rv of BASE_REQUIRED_VARIANTS) {
-      const maxId = IMAGE_VARIANTS[rv].maxId
-      if ((baseVariantCounts[rv] || 0) < maxId) {
-        errors.push(`基础必齐变体 ${rv} 覆盖不足: ${baseVariantCounts[rv] || 0}/${maxId}`)
+    if (isLocationsPreset) {
+      if (typeof manifest.fileCount === 'number' && manifest.fileCount !== mediaEntries.length) {
+        errors.push(`manifest.fileCount (${manifest.fileCount}) 与实际地点图片数 (${mediaEntries.length}) 不一致`)
       }
-    }
+      if (!fs.existsSync(LOCATION_MEDIA_PATH)) {
+        errors.push(`缺少地点清单文件: ${LOCATION_MEDIA_PATH}`)
+      }
+    } else {
+      for (const rv of BASE_REQUIRED_VARIANTS) {
+        const maxId = IMAGE_VARIANTS[rv].maxId
+        if ((baseVariantCounts[rv] || 0) < maxId) {
+          errors.push(`基础必齐变体 ${rv} 覆盖不足: ${baseVariantCounts[rv] || 0}/${maxId}`)
+        }
+      }
 
-    // 校验多形态 artwork 覆盖率与必抽 9 个形态 ID
-    if (fs.existsSync(FORMS_MEDIA_PATH)) {
-      const fm = JSON.parse(await fsp.readFile(FORMS_MEDIA_PATH, 'utf8'))
-      const fmIds = (fm.mediaIds || []).filter((x) => Number.isInteger(x) && x > 1025)
-      const presentFormArtwork = fmIds.filter((x) => artworkIds.has(x))
-      const missingFormArtwork = fmIds.filter((x) => !artworkIds.has(x))
-      console.log('-'.repeat(68))
-      console.log(
-        `多形态 artwork 覆盖: ${presentFormArtwork.length}/${fmIds.length} (${((presentFormArtwork.length / Math.max(1, fmIds.length)) * 100).toFixed(2)}%)` +
-        (missingFormArtwork.length ? ` | 缺失: ${missingFormArtwork.slice(0, 15).join(', ')}` : ''),
-      )
-      if (manifest.includesForms !== true) {
-        errors.push('manifest.includesForms 未设为 true')
-      }
-    }
-
-    // 重点形态 ID 魔数抽检
-    let spotOk = 0
-    const spotDetails = []
-    for (const sid of SPOT_FORM_IDS) {
-      const ent = entryByKey.get(`artwork/${sid}`)
-      if (!ent) {
-        errors.push(`必抽多形态官图缺失: artwork/${sid}`)
-        continue
-      }
-      const buf = await readEntryBuffer(fh, ent)
-      if (buf.length >= 32 && hasValidMediaMagic('image', buf)) {
-        spotOk += 1
-        spotDetails.push(`${sid}(${formatBytes(buf.length)})`)
-      } else {
-        errors.push(`必抽多形态魔数失败: artwork/${sid} (${buf.length}B)`)
-      }
-    }
-    console.log(`重点形态 artwork 魔数抽检: ${spotOk}/${SPOT_FORM_IDS.length} -> ${spotDetails.join(', ')}`)
-
-    // 校验对战模块训练家立绘与徽章覆盖率及魔数抽检
-    if (fs.existsSync(BATTLE_MEDIA_PATH)) {
-      const bm = JSON.parse(await fsp.readFile(BATTLE_MEDIA_PATH, 'utf8'))
-      console.log('-'.repeat(68))
-      for (const cat of BATTLE_ASSET_CATEGORIES) {
-        const expectedSlugs = Object.keys(bm?.[cat] || {})
-        const present = expectedSlugs.filter((s) => assetSlugsByCategory[cat].has(s))
-        const missing = expectedSlugs.filter((s) => !assetSlugsByCategory[cat].has(s))
+      // 校验多形态 artwork 覆盖率与必抽 9 个形态 ID
+      if (fs.existsSync(FORMS_MEDIA_PATH)) {
+        const fm = JSON.parse(await fsp.readFile(FORMS_MEDIA_PATH, 'utf8'))
+        const fmIds = (fm.mediaIds || []).filter((x) => Number.isInteger(x) && x > 1025)
+        const presentFormArtwork = fmIds.filter((x) => artworkIds.has(x))
+        const missingFormArtwork = fmIds.filter((x) => !artworkIds.has(x))
+        console.log('-'.repeat(68))
         console.log(
-          `对战原图 ${cat.padEnd(8)} 覆盖: ${present.length}/${expectedSlugs.length} (${((present.length / Math.max(1, expectedSlugs.length)) * 100).toFixed(2)}%)` +
-            (missing.length ? ` | 缺失: ${missing.slice(0, 15).join(', ')}` : ''),
+          `多形态 artwork 覆盖: ${presentFormArtwork.length}/${fmIds.length} (${((presentFormArtwork.length / Math.max(1, fmIds.length)) * 100).toFixed(2)}%)` +
+          (missingFormArtwork.length ? ` | 缺失: ${missingFormArtwork.slice(0, 15).join(', ')}` : ''),
         )
-        if (missing.length > 0) {
-          errors.push(`对战原图 ${cat} 缺失 ${missing.length} 张: ${missing.slice(0, 10).join(', ')}`)
+        if (manifest.includesForms !== true) {
+          errors.push('manifest.includesForms 未设为 true')
         }
       }
-      if (manifest.includesBattleAssets !== true) {
-        errors.push('manifest.includesBattleAssets 未设为 true')
-      }
 
-      let battleSpotOk = 0
-      const battleSpotDetails = []
-      for (const key of SPOT_BATTLE_ASSETS) {
-        const ent = entryByKey.get(key)
+      // 重点形态 ID 魔数抽检
+      let spotOk = 0
+      const spotDetails = []
+      for (const sid of SPOT_FORM_IDS) {
+        const ent = entryByKey.get(`artwork/${sid}`)
         if (!ent) {
-          errors.push(`必抽对战原图缺失: ${key}`)
+          errors.push(`必抽多形态官图缺失: artwork/${sid}`)
           continue
         }
         const buf = await readEntryBuffer(fh, ent)
         if (buf.length >= 32 && hasValidMediaMagic('image', buf)) {
-          battleSpotOk += 1
-          battleSpotDetails.push(`${key}(${formatBytes(buf.length)})`)
+          spotOk += 1
+          spotDetails.push(`${sid}(${formatBytes(buf.length)})`)
         } else {
-          errors.push(`必抽对战原图魔数失败: ${key} (${buf.length}B)`)
+          errors.push(`必抽多形态魔数失败: artwork/${sid} (${buf.length}B)`)
         }
       }
-      console.log(
-        `重点对战原图魔数抽检: ${battleSpotOk}/${SPOT_BATTLE_ASSETS.length} -> ${battleSpotDetails.join(', ')}`,
-      )
-    }
+      console.log(`重点形态 artwork 魔数抽检: ${spotOk}/${SPOT_FORM_IDS.length} -> ${spotDetails.join(', ')}`)
 
-    // 校验道具百科图标覆盖率及核心道具魔数抽检
-    if (fs.existsSync(ITEM_MEDIA_PATH)) {
-      const im = JSON.parse(await fsp.readFile(ITEM_MEDIA_PATH, 'utf8'))
-      const expectedItemSlugs = Object.keys(im?.item || {})
-      const presentItems = expectedItemSlugs.filter((s) => assetSlugsByCategory.item.has(s))
-      const missingItems = expectedItemSlugs.filter((s) => !assetSlugsByCategory.item.has(s))
-      console.log('-'.repeat(68))
-      console.log(
-        `道具图标 ${'item'.padEnd(8)} 覆盖: ${presentItems.length}/${expectedItemSlugs.length} (${((presentItems.length / Math.max(1, expectedItemSlugs.length)) * 100).toFixed(2)}%)` +
-          (missingItems.length ? ` | 缺失: ${missingItems.slice(0, 15).join(', ')}` : ''),
-      )
-      if (missingItems.length > 0) {
-        errors.push(`道具图标 item 缺失 ${missingItems.length} 张: ${missingItems.slice(0, 10).join(', ')}`)
-      }
-      if (manifest.includesItemAssets !== true) {
-        errors.push('manifest.includesItemAssets 未设为 true')
-      }
-      if (typeof manifest.itemAssetCount === 'number' && manifest.itemAssetCount !== itemAssetFilesTotal) {
-        errors.push(`manifest.itemAssetCount (${manifest.itemAssetCount}) 与实际道具图标数 (${itemAssetFilesTotal}) 不一致`)
+      // 校验对战模块训练家立绘与徽章覆盖率及魔数抽检
+      if (fs.existsSync(BATTLE_MEDIA_PATH)) {
+        const bm = JSON.parse(await fsp.readFile(BATTLE_MEDIA_PATH, 'utf8'))
+        console.log('-'.repeat(68))
+        for (const cat of BATTLE_ASSET_CATEGORIES) {
+          const expectedSlugs = Object.keys(bm?.[cat] || {})
+          const present = expectedSlugs.filter((s) => assetSlugsByCategory[cat].has(s))
+          const missing = expectedSlugs.filter((s) => !assetSlugsByCategory[cat].has(s))
+          console.log(
+            `对战原图 ${cat.padEnd(8)} 覆盖: ${present.length}/${expectedSlugs.length} (${((present.length / Math.max(1, expectedSlugs.length)) * 100).toFixed(2)}%)` +
+              (missing.length ? ` | 缺失: ${missing.slice(0, 15).join(', ')}` : ''),
+          )
+          if (missing.length > 0) {
+            errors.push(`对战原图 ${cat} 缺失 ${missing.length} 张: ${missing.slice(0, 10).join(', ')}`)
+          }
+        }
+        if (manifest.includesBattleAssets !== true) {
+          errors.push('manifest.includesBattleAssets 未设为 true')
+        }
+
+        let battleSpotOk = 0
+        const battleSpotDetails = []
+        for (const key of SPOT_BATTLE_ASSETS) {
+          const ent = entryByKey.get(key)
+          if (!ent) {
+            errors.push(`必抽对战原图缺失: ${key}`)
+            continue
+          }
+          const buf = await readEntryBuffer(fh, ent)
+          if (buf.length >= 32 && hasValidMediaMagic('image', buf)) {
+            battleSpotOk += 1
+            battleSpotDetails.push(`${key}(${formatBytes(buf.length)})`)
+          } else {
+            errors.push(`必抽对战原图魔数失败: ${key} (${buf.length}B)`)
+          }
+        }
+        console.log(
+          `重点对战原图魔数抽检: ${battleSpotOk}/${SPOT_BATTLE_ASSETS.length} -> ${battleSpotDetails.join(', ')}`,
+        )
       }
 
-      let itemSpotOk = 0
-      const itemSpotDetails = []
-      for (const key of SPOT_ITEM_ASSETS) {
-        const ent = entryByKey.get(key)
-        if (!ent) {
-          errors.push(`必抽道具图标缺失: ${key}`)
-          continue
+      // 校验道具百科图标覆盖率及核心道具魔数抽检
+      if (fs.existsSync(ITEM_MEDIA_PATH)) {
+        const im = JSON.parse(await fsp.readFile(ITEM_MEDIA_PATH, 'utf8'))
+        const expectedItemSlugs = Object.keys(im?.item || {})
+        const presentItems = expectedItemSlugs.filter((s) => assetSlugsByCategory.item.has(s))
+        const missingItems = expectedItemSlugs.filter((s) => !assetSlugsByCategory.item.has(s))
+        console.log('-'.repeat(68))
+        console.log(
+          `道具图标 ${'item'.padEnd(8)} 覆盖: ${presentItems.length}/${expectedItemSlugs.length} (${((presentItems.length / Math.max(1, expectedItemSlugs.length)) * 100).toFixed(2)}%)` +
+            (missingItems.length ? ` | 缺失: ${missingItems.slice(0, 15).join(', ')}` : ''),
+        )
+        if (missingItems.length > 0) {
+          errors.push(`道具图标 item 缺失 ${missingItems.length} 张: ${missingItems.slice(0, 10).join(', ')}`)
         }
-        const buf = await readEntryBuffer(fh, ent)
-        if (buf.length >= 32 && hasValidMediaMagic('image', buf)) {
-          itemSpotOk += 1
-          itemSpotDetails.push(`${key}(${formatBytes(buf.length)})`)
-        } else {
-          errors.push(`必抽道具图标魔数失败: ${key} (${buf.length}B)`)
+        if (manifest.includesItemAssets !== true) {
+          errors.push('manifest.includesItemAssets 未设为 true')
         }
+        if (typeof manifest.itemAssetCount === 'number' && manifest.itemAssetCount !== itemAssetFilesTotal) {
+          errors.push(`manifest.itemAssetCount (${manifest.itemAssetCount}) 与实际道具图标数 (${itemAssetFilesTotal}) 不一致`)
+        }
+
+        let itemSpotOk = 0
+        const itemSpotDetails = []
+        for (const key of SPOT_ITEM_ASSETS) {
+          const ent = entryByKey.get(key)
+          if (!ent) {
+            errors.push(`必抽道具图标缺失: ${key}`)
+            continue
+          }
+          const buf = await readEntryBuffer(fh, ent)
+          if (buf.length >= 32 && hasValidMediaMagic('image', buf)) {
+            itemSpotOk += 1
+            itemSpotDetails.push(`${key}(${formatBytes(buf.length)})`)
+          } else {
+            errors.push(`必抽道具图标魔数失败: ${key} (${buf.length}B)`)
+          }
+        }
+        console.log(
+          `重点道具图标魔数抽检: ${itemSpotOk}/${SPOT_ITEM_ASSETS.length} -> ${itemSpotDetails.join(', ')}`,
+        )
       }
-      console.log(
-        `重点道具图标魔数抽检: ${itemSpotOk}/${SPOT_ITEM_ASSETS.length} -> ${itemSpotDetails.join(', ')}`,
-      )
     }
 
     // 校验地点增强媒体覆盖率与 4 项动图/实景必抽硬断言
@@ -445,7 +486,13 @@ async function main() {
           `地点增强 ${cat.padEnd(14)} 覆盖: ${present.length}/${expectedSlugs.length} (${(ratio * 100).toFixed(2)}%)，原始体积=${formatBytes(categoryRawBytes[cat] || 0)}` +
             (missing.length ? ` | 缺失(${missing.length}): ${missing.slice(0, 15).join(', ')}` : ''),
         )
-        if (ratio < LOCATION_MIN_COVERAGE) {
+        if (isLocationsPreset) {
+          if (missing.length > 0) {
+            errors.push(
+              `地点扩展包 ${cat} 未满覆: ${present.length}/${expectedSlugs.length} (缺失 ${missing.slice(0, 10).join(', ')})`,
+            )
+          }
+        } else if (ratio < LOCATION_MIN_COVERAGE) {
           errors.push(
             `地点增强 ${cat} 覆盖率不足 95%: ${present.length}/${expectedSlugs.length} (${(ratio * 100).toFixed(2)}%)`,
           )

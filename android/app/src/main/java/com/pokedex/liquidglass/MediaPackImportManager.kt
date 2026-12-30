@@ -155,6 +155,7 @@ class MediaPackImportManager(
             put("importedFiles", outcome.importedFiles)
             put("skippedFiles", outcome.skippedFiles)
             put("totalBytes", outcome.totalBytes)
+            put("targetSlot", outcome.targetSlot)
             put("stats", stats.toJsonObject())
         }
 

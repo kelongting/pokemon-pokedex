@@ -5,6 +5,7 @@
  * 用法：
  *   node scripts/build-image-pack.mjs --preset=all --concurrency=24 --out=packs/pokemon-all-images-gen1-9.zip
  *   node scripts/build-image-pack.mjs --preset=all --reuse-pack=packs/pokemon-all-images-gen1-9.zip --out=packs/pokemon-all-images-gen1-9.zip
+ *   node scripts/build-image-pack.mjs --preset=locations --reuse-pack=packs/pokemon-all-images-gen1-9.zip
  *   node scripts/build-image-pack.mjs --preset=core
  *   node scripts/build-image-pack.mjs --preset=core --limit=5 --keep-staging
  *   node scripts/build-image-pack.mjs --preset=all --no-item-assets
@@ -38,6 +39,7 @@ const BATTLE_ASSET_CATEGORIES = Object.freeze(['trainer', 'badge'])
 const LOCATION_ASSET_CATEGORIES = Object.freeze(['location-map', 'location-scene'])
 const LOCATION_ASSET_CONCURRENCY = 5
 const DEFAULT_OUT = 'packs/pokemon-all-images-gen1-9.zip'
+const DEFAULT_LOCATIONS_OUT = 'packs/pokemon-locations-pack.zip'
 const CORE_VARIANTS = ['artwork', 'artwork-shiny']
 const FORM_ALL_VARIANTS = new Set([
   'artwork',
@@ -59,6 +61,7 @@ const MAX_RETRIES = 3
 // CLI 参数解析
 // ---------------------------------------------------------------------------
 function parseArgs(argv) {
+  let outExplicit = false
   const opts = {
     preset: 'all',
     concurrency: 24,
@@ -111,6 +114,7 @@ function parseArgs(argv) {
       const out = takeValue('--out')
       if (out !== null) {
         opts.out = out
+        outExplicit = true
         continue
       }
       const limit = takeValue('--limit')
@@ -120,8 +124,11 @@ function parseArgs(argv) {
       }
     }
   }
-  if (opts.preset !== 'all' && opts.preset !== 'core') {
-    throw new Error(`不支持的 --preset 参数: ${opts.preset}（仅支持 all | core）`)
+  if (opts.preset !== 'all' && opts.preset !== 'core' && opts.preset !== 'locations') {
+    throw new Error(`不支持的 --preset 参数: ${opts.preset}（仅支持 all | core | locations）`)
+  }
+  if (opts.preset === 'locations' && !outExplicit) {
+    opts.out = DEFAULT_LOCATIONS_OUT
   }
   return opts
 }
@@ -198,11 +205,11 @@ function readReusePackManifest(zipPath) {
   }
 }
 
-function restorePackToStaging(zipPath, stagingDir) {
+function restorePackToStaging(zipPath, stagingDir, includeGlobs = ['image/*']) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       '/usr/bin/unzip',
-      ['-oq', zipPath, 'image/*', '-x', '*.DS_Store', '*/.DS_Store', '__MACOSX/*', '-d', stagingDir],
+      ['-oq', zipPath, ...includeGlobs, '-x', '*.DS_Store', '*/.DS_Store', '__MACOSX/*', '-d', stagingDir],
       {
         stdio: 'inherit',
       },
@@ -563,11 +570,11 @@ async function createStoreZipNode(stagingDir, outZipPath, relEntries) {
   }
 }
 
-function runSystemZip(stagingDir, outZipPath) {
+function runSystemZip(stagingDir, outZipPath, includePaths = ['manifest.json', 'image']) {
   return new Promise((resolve, reject) => {
     const child = spawn(
       '/usr/bin/zip',
-      ['-0', '-rq', outZipPath, 'manifest.json', 'image', '-x', '*.tmp', '.DS_Store', '*.DS_Store', '*/.DS_Store', '__MACOSX/*'],
+      ['-0', '-rq', outZipPath, ...includePaths, '-x', '*.tmp', '.DS_Store', '*.DS_Store', '*/.DS_Store', '__MACOSX/*'],
       {
         cwd: stagingDir,
         stdio: 'inherit',
@@ -601,7 +608,7 @@ async function cleanupStagingDir(stagingDir) {
   }
 }
 
-async function packZip(stagingDir, outZipPath, relEntries) {
+async function packZip(stagingDir, outZipPath, relEntries, includePaths = ['manifest.json', 'image']) {
   await fsp.mkdir(path.dirname(outZipPath), { recursive: true })
   const tmpZip = `${outZipPath}.${process.pid}.building.zip`
   await fsp.rm(tmpZip, { force: true })
@@ -609,7 +616,7 @@ async function packZip(stagingDir, outZipPath, relEntries) {
   if (fs.existsSync('/usr/bin/zip')) {
     console.log(`[pack] 使用 /usr/bin/zip -0 -rq 原子打包 -> ${outZipPath}`)
     try {
-      await runSystemZip(stagingDir, tmpZip)
+      await runSystemZip(stagingDir, tmpZip, includePaths)
       await fsp.rename(tmpZip, outZipPath)
       return 'system-zip'
     } catch (err) {
@@ -632,11 +639,16 @@ async function main() {
   const reuseZipPath = opts.reusePack
     ? (path.isAbsolute(opts.reusePack) ? opts.reusePack : path.join(ROOT_DIR, opts.reusePack))
     : ''
-  const targetVariants = opts.preset === 'core' ? CORE_VARIANTS : [...IMAGE_VARIANT_NAMES]
-  const formMediaIds = !opts.noForms && opts.limit === 0 ? loadFormMediaIds() : []
+  const isLocationsPreset = opts.preset === 'locations'
+  const targetVariants = opts.preset === 'core'
+    ? CORE_VARIANTS
+    : isLocationsPreset
+      ? []
+      : [...IMAGE_VARIANT_NAMES]
+  const formMediaIds = !isLocationsPreset && !opts.noForms && opts.limit === 0 ? loadFormMediaIds() : []
   const wantBattleAssets = opts.preset === 'all' && !opts.noBattleAssets && opts.limit === 0
   const wantItemAssets = opts.preset === 'all' && !opts.noItemAssets && opts.limit === 0
-  const wantLocationAssets = opts.preset === 'all' && !opts.noLocationAssets && opts.limit === 0
+  const wantLocationAssets = (opts.preset === 'all' || isLocationsPreset) && !opts.noLocationAssets && opts.limit === 0
   const assetManifest = loadAssetMediaManifests({
     includeBattleAssets: wantBattleAssets,
     includeItemAssets: wantItemAssets,
@@ -662,6 +674,10 @@ async function main() {
   console.log(`[pack] 暂存目录: ${STAGING_DIR}`)
   console.log(`[pack] 输出文件: ${outZipPath}`)
 
+  if (isLocationsPreset) {
+    // 独立地点扩展包构建前清空暂存区，防止残留精灵/对战/道具条目混入
+    await cleanupStagingDir(STAGING_DIR)
+  }
   await fsp.mkdir(path.join(STAGING_DIR, 'image'), { recursive: true })
 
   let reuseManifest = null
@@ -671,11 +687,14 @@ async function main() {
     }
     reuseManifest = readReusePackManifest(reuseZipPath)
     const rStart = Date.now()
-    console.log(`[pack] 正在从旧包恢复基础图片 -> ${reuseZipPath}`)
-    await restorePackToStaging(reuseZipPath, STAGING_DIR)
+    const restoreGlobs = isLocationsPreset
+      ? ['image/location-map/*', 'image/location-scene/*']
+      : ['image/*']
+    console.log(`[pack] 正在从旧包恢复${isLocationsPreset ? '地点增强图片' : '基础图片'} -> ${reuseZipPath}`)
+    await restorePackToStaging(reuseZipPath, STAGING_DIR, restoreGlobs)
     console.log(
       `[pack] ✓ 旧包恢复完成 (${((Date.now() - rStart) / 1000).toFixed(1)}s)` +
-        (reuseManifest?.includesForms ? '，旧包已含多形态，将跳过重复探测直接增量补齐缺失资产' : ''),
+        (!isLocationsPreset && reuseManifest?.includesForms ? '，旧包已含多形态，将跳过重复探测直接增量补齐缺失资产' : ''),
     )
   }
 
@@ -976,15 +995,16 @@ async function main() {
   const manifest = {
     format: 'pokedex-image-pack',
     version: 1,
-    packName:
-      opts.preset === 'core'
+    packName: isLocationsPreset
+      ? '宝可梦地区地图增强离线包 (原版动图+实景)'
+      : opts.preset === 'core'
         ? '宝可梦核心官图离线包 (Gen 1-9)'
         : '宝可梦全世代图片离线包 (Gen 1-9)',
     preset: opts.preset,
     createdAt: new Date().toISOString(),
-    pokemonRange: [1, opts.limit > 0 ? opts.limit : 1025],
+    ...(isLocationsPreset ? {} : { pokemonRange: [1, opts.limit > 0 ? opts.limit : 1025] }),
     includesForms,
-    basePokemonCount: 1025,
+    basePokemonCount: isLocationsPreset ? 0 : 1025,
     formMediaIdsCount: formMediaIds.length,
     formFileCount,
     includesBattleAssets: trainerAssetCount > 0 || badgeAssetCount > 0,
@@ -1014,7 +1034,15 @@ async function main() {
     }
     packerUsed = 'node-store'
   } else {
-    packerUsed = await packZip(STAGING_DIR, outZipPath, relEntries)
+    const includePaths = isLocationsPreset
+      ? [
+          'manifest.json',
+          ...LOCATION_ASSET_CATEGORIES.filter((cat) => fs.existsSync(path.join(STAGING_DIR, 'image', cat))).map(
+            (cat) => `image/${cat}`,
+          ),
+        ]
+      : ['manifest.json', 'image']
+    packerUsed = await packZip(STAGING_DIR, outZipPath, relEntries, includePaths)
   }
 
   const zipStat = await fsp.stat(outZipPath)

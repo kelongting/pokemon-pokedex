@@ -54,6 +54,7 @@ data class MediaPackInspectResult(
     val hasSpace: Boolean = false,
     val error: String? = null,
     val errorCode: String? = null,
+    val detectedSlot: String? = null,
 )
 
 data class MediaPackImportProgressEvent(
@@ -72,6 +73,7 @@ data class MediaPackImportOutcome(
     val skippedFiles: Int,
     val totalBytes: Long,
     val snapshot: ActivePackSnapshot,
+    val targetSlot: String = PackSlot.CORE.id,
 )
 
 /**
@@ -102,6 +104,18 @@ object MediaPackImporter {
     private val DRIVE_LETTER_RE = Regex("^[a-zA-Z]:")
     private val ASSET_ENTRY_RE = Regex("^image/(trainer|badge|item|location-map|location-scene)/([a-z0-9][a-z0-9-]{0,63})\\.([a-z0-9]+)$")
     private val MEDIA_ENTRY_RE = Regex("^(image|audio)/([a-z0-9-]+)/([1-9]\\d{0,5})\\.([a-z0-9]+)$")
+    private val LOCATION_VARIANT_SET = setOf("location-map", "location-scene")
+
+    /**
+     * 若有效条目分类全部落在 location-map / location-scene 内则归入独立 locations 槽位，否则归入 core 主槽位。
+     */
+    fun detectPackSlotFromVariants(variants: Collection<String>): PackSlot {
+        return if (variants.isNotEmpty() && variants.all { LOCATION_VARIANT_SET.contains(it) }) {
+            PackSlot.LOCATIONS
+        } else {
+            PackSlot.CORE
+        }
+    }
 
     /**
      * 探测 FileChannel 是否支持随机 seek 读取，返回文件大小；不可 seek 时返回 null。
@@ -219,6 +233,7 @@ object MediaPackImporter {
         val commonPrefix = detectCommonTopPrefix(safeCandidates.map { it.second })
 
         val seenKeys = HashSet<String>()
+        val validVariants = HashSet<String>()
         var validEntryCount = 0
         var estimatedBytes = 0L
 
@@ -244,6 +259,7 @@ object MediaPackImporter {
             if (!seenKeys.add(target.canonicalKey)) {
                 continue
             }
+            validVariants.add(target.variant)
             validEntryCount += 1
             estimatedBytes += entry.uncompressedSize
             if (validEntryCount > MAX_TOTAL_ENTRIES || estimatedBytes > MAX_TOTAL_WRITTEN_BYTES) {
@@ -280,6 +296,8 @@ object MediaPackImporter {
             )
         }
 
+        val detectedSlot = detectPackSlotFromVariants(validVariants).id
+
         if (!hasSpace) {
             return MediaPackInspectResult(
                 seekable = true,
@@ -292,6 +310,7 @@ object MediaPackImporter {
                 hasSpace = false,
                 error = "设备可用存储空间不足（导入需要约 ${formatMiB(requiredBytes)}，当前可用 ${formatMiB(availableBytes)}）",
                 errorCode = "INSUFFICIENT_SPACE",
+                detectedSlot = detectedSlot,
             )
         }
 
@@ -306,6 +325,7 @@ object MediaPackImporter {
             hasSpace = true,
             error = null,
             errorCode = null,
+            detectedSlot = detectedSlot,
         )
     }
 
@@ -623,7 +643,15 @@ object MediaPackImporter {
 
             checkCancelled()
 
-            val activatedSnapshot = store.activateStagedPack(stagedDir, packId)
+            val targetSlot = detectPackSlotFromVariants(variantsCount.keys)
+            val clearOverlappingLocations =
+                targetSlot == PackSlot.CORE && variantsCount.keys.any { LOCATION_VARIANT_SET.contains(it) }
+            val activatedSnapshot = store.activateStagedPack(
+                stagedDir = stagedDir,
+                packId = packId,
+                slot = targetSlot,
+                clearLocationsSlotIfOverlapping = clearOverlappingLocations,
+            )
             success = true
 
             emit(
@@ -645,6 +673,7 @@ object MediaPackImporter {
                 skippedFiles = skipped,
                 totalBytes = totalWritten,
                 snapshot = activatedSnapshot,
+                targetSlot = targetSlot.id,
             )
         } finally {
             if (!success && stagedDir.exists()) {

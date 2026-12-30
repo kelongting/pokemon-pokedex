@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { createPortal } from 'react-dom'
 import {
   Camera,
+  Crosshair,
   Info,
   Layers,
   Map as MapIcon,
@@ -11,6 +12,7 @@ import {
   Radar,
   X,
 } from 'lucide-react'
+import { HisuiInteractiveMap } from '@/components/maps/HisuiInteractiveMap'
 import { useBackHandler } from '@/lib/backHandler'
 import { getShapeCenter } from '@/lib/locationResolver'
 import {
@@ -27,7 +29,7 @@ import type {
   RegionCanvasMeta,
 } from '@/types/location'
 
-type StageViewMode = 'interactive' | 'original-map' | 'scene'
+type StageViewMode = 'interactive' | 'hisui-detail' | 'original-map' | 'scene'
 
 interface MediaNaturalSize {
   key: string
@@ -88,6 +90,7 @@ export interface LocationMapStageProps {
   activeLocation: LocationIndexItem
   canvasLocations?: LocationIndexItem[]
   onSelectLocation?: (locationId: string) => void
+  onNavigatePokemon?: (pokemonId: number, formKey?: string) => void
   compact?: boolean
   className?: string
 }
@@ -147,6 +150,7 @@ export function LocationMapStage({
   activeLocation,
   canvasLocations,
   onSelectLocation,
+  onNavigatePokemon,
   compact = false,
   className = '',
 }: LocationMapStageProps) {
@@ -154,7 +158,18 @@ export function LocationMapStage({
   const [motionPaused, setMotionPaused] = useState(false)
   const [hoveredLoc, setHoveredLoc] = useState<LocationIndexItem | null>(null)
   const [lightboxOpen, setLightboxOpen] = useState(false)
-  const [viewMode, setViewMode] = useState<StageViewMode>('interactive')
+  const [viewMode, setViewMode] = useState<StageViewMode>(() =>
+    activeLocation.coordinateType === 'region_only' &&
+    Boolean(activeLocation.hasOriginalMap) &&
+    !activeLocation.hisuiZoneId
+      ? 'original-map'
+      : 'interactive',
+  )
+  const autoSwitchedToOriginalRef = useRef<boolean>(
+    activeLocation.coordinateType === 'region_only' &&
+      Boolean(activeLocation.hasOriginalMap) &&
+      !activeLocation.hisuiZoneId,
+  )
   const [mediaNotice, setMediaNotice] = useState<string | null>(null)
   const [mediaNaturalSize, setMediaNaturalSize] = useState<MediaNaturalSize | null>(null)
   const [mediaStatus, setMediaStatus] = useState<MediaStatusState>({ key: '', loaded: false })
@@ -162,22 +177,25 @@ export function LocationMapStage({
 
   const packVersion = useSyncExternalStore(subscribeMediaPackVersion, getMediaPackVersion, () => 0)
 
+  const hasHisuiDetail = Boolean(activeLocation.hisuiZoneId)
   const hasOriginalMap = Boolean(activeLocation.hasOriginalMap)
   const hasSceneImage = Boolean(activeLocation.hasSceneImage)
-  const hasAnyMediaView = hasOriginalMap || hasSceneImage
+  const hasAnyMediaView = hasHisuiDetail || hasOriginalMap || hasSceneImage
   const originalMapLabel = activeLocation.originalMapAnimated ? '原版闪烁动图' : '原版定位图'
   const originalMapFormatLabel = getOriginalMapFormatLabel(
     activeLocation.originalMapAnimated,
     activeLocation.originalMapSourceFile,
   )
 
-  // 即时收敛有效视角：切点到无对应图片的地点时零闪烁、零多余请求
+  // 即时收敛有效视角：切点到无对应能力/非洗翠主区的地点时零闪烁、零多余请求
   const effectiveViewMode: StageViewMode =
-    viewMode === 'original-map' && hasOriginalMap
-      ? 'original-map'
-      : viewMode === 'scene' && hasSceneImage
-        ? 'scene'
-        : 'interactive'
+    viewMode === 'hisui-detail' && hasHisuiDetail
+      ? 'hisui-detail'
+      : viewMode === 'original-map' && hasOriginalMap
+        ? 'original-map'
+        : viewMode === 'scene' && hasSceneImage
+          ? 'scene'
+          : 'interactive'
 
   const activeMediaCategory: AssetMediaCategory | null =
     effectiveViewMode === 'original-map'
@@ -199,19 +217,40 @@ export function LocationMapStage({
   const activeMediaKeyRef = useRef(activeMediaKey)
   activeMediaKeyRef.current = activeMediaKey
 
-  // 切换地点或默认画布时：回到目标地点所在画布、清空失败提示，并按新地点能力顺滑记忆/回落视角
+  // 切换地点或默认画布时：回到目标地点所在画布、清空失败提示；
+  // 无互动坐标且有原版定位图（非洗翠精细图）时智能默认切至原版定位图，切回有坐标地点时自动恢复互动总图
   useEffect(() => {
     setViewCanvasId(canvas.id)
     setHoveredLoc(null)
     setMediaNotice(null)
     setMediaNaturalSize(null)
     setMediaStatus({ key: '', loaded: false })
+    const shouldAutoOriginal =
+      activeLocation.coordinateType === 'region_only' && hasOriginalMap && !hasHisuiDetail
     setViewMode((prev) => {
-      if (prev === 'original-map' && !hasOriginalMap) return 'interactive'
-      if (prev === 'scene' && !hasSceneImage) return 'interactive'
+      if (shouldAutoOriginal && prev === 'interactive') {
+        autoSwitchedToOriginalRef.current = true
+        return 'original-map'
+      }
+      if (!shouldAutoOriginal && prev === 'original-map' && autoSwitchedToOriginalRef.current) {
+        autoSwitchedToOriginalRef.current = false
+        return 'interactive'
+      }
+      if (prev === 'hisui-detail' && !hasHisuiDetail) {
+        autoSwitchedToOriginalRef.current = shouldAutoOriginal
+        return shouldAutoOriginal ? 'original-map' : 'interactive'
+      }
+      if (prev === 'original-map' && !hasOriginalMap) {
+        autoSwitchedToOriginalRef.current = false
+        return 'interactive'
+      }
+      if (prev === 'scene' && !hasSceneImage) {
+        autoSwitchedToOriginalRef.current = shouldAutoOriginal
+        return shouldAutoOriginal ? 'original-map' : 'interactive'
+      }
       return prev
     })
-  }, [activeLocation.id, canvas.id, hasOriginalMap, hasSceneImage])
+  }, [activeLocation.id, activeLocation.coordinateType, canvas.id, hasHisuiDetail, hasOriginalMap, hasSceneImage])
 
   // 切换图包版本时清理已加载态，确保热刷新平滑衔接
   useEffect(() => {
@@ -233,7 +272,7 @@ export function LocationMapStage({
 
   // slug 不合法导致无法构造受控地址时立即优雅降级，绝不展示空 src 破图
   useEffect(() => {
-    if (effectiveViewMode === 'interactive' || mediaResolving) return
+    if (effectiveViewMode === 'interactive' || effectiveViewMode === 'hisui-detail' || mediaResolving) return
     if (!mediaProxyUrl || !mediaSrc) {
       handleFallbackToInteractive(activeMediaKey, activeMediaLabel)
     }
@@ -241,7 +280,7 @@ export function LocationMapStage({
 
   // 浏览器缓存命中时可能跳过 onLoad，主动检测 complete 状态
   useEffect(() => {
-    if (effectiveViewMode === 'interactive' || !mediaSrc) return
+    if (effectiveViewMode === 'interactive' || effectiveViewMode === 'hisui-detail' || !mediaSrc) return
     const img = mediaImgRef.current
     if (img && img.complete) {
       if (img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -254,6 +293,7 @@ export function LocationMapStage({
   }, [effectiveViewMode, mediaSrc, activeMediaKey, activeMediaLabel, lightboxOpen, handleFallbackToInteractive])
 
   const handleSelectViewMode = useCallback((nextMode: StageViewMode) => {
+    autoSwitchedToOriginalRef.current = false
     setMediaNotice(null)
     setHoveredLoc(null)
     setViewMode(nextMode)
@@ -656,12 +696,30 @@ export function LocationMapStage({
 
       {isRegionOnly && (
         <div className="pointer-events-none absolute right-2 bottom-2 left-2 flex justify-start">
-          <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-amber-400/70 bg-amber-50/95 px-2.5 py-0.5 text-[11px] font-medium text-amber-950 shadow-xs dark:border-amber-500/50 dark:bg-amber-950/90 dark:text-amber-100">
+          <div className="pointer-events-auto inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-full border border-amber-400/70 bg-amber-50/95 px-2.5 py-0.5 text-[11px] font-medium text-amber-950 shadow-xs dark:border-amber-500/50 dark:bg-amber-950/90 dark:text-amber-100">
             <Info aria-hidden className="size-3 shrink-0 text-amber-600 dark:text-amber-400" />
             <span className="truncate">
               {activeLocation.coordinateNote ?? '展示地区总图 · 百科暂未提供单点坐标'}
             </span>
-          </span>
+            {hasOriginalMap && (
+              <button
+                type="button"
+                onClick={() => handleSelectViewMode('original-map')}
+                className="cursor-pointer rounded-full bg-amber-200/80 px-2 py-px text-[10px] font-semibold text-amber-950 transition-colors hover:bg-amber-300 dark:bg-amber-800/80 dark:text-amber-100 dark:hover:bg-amber-700"
+              >
+                查看{originalMapLabel} →
+              </button>
+            )}
+            {!hasOriginalMap && hasHisuiDetail && (
+              <button
+                type="button"
+                onClick={() => handleSelectViewMode('hisui-detail')}
+                className="cursor-pointer rounded-full bg-amber-200/80 px-2 py-px text-[10px] font-semibold text-amber-950 transition-colors hover:bg-amber-300 dark:bg-amber-800/80 dark:text-amber-100 dark:hover:bg-amber-700"
+              >
+                打开精细刷新图 →
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -711,6 +769,22 @@ export function LocationMapStage({
             <span>互动总图</span>
           </button>
 
+          {hasHisuiDetail && (
+            <button
+              type="button"
+              aria-pressed={effectiveViewMode === 'hisui-detail'}
+              onClick={() => handleSelectViewMode('hisui-detail')}
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--dex-accent)] ${
+                effectiveViewMode === 'hisui-detail'
+                  ? 'border-[var(--dex-accent)] bg-[var(--dex-accent)] text-[var(--dex-accent-contrast)]'
+                  : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
+              }`}
+            >
+              <Crosshair className="size-3 shrink-0" aria-hidden="true" />
+              <span>精细刷新图</span>
+            </button>
+          )}
+
           {hasOriginalMap && (
             <button
               type="button"
@@ -745,12 +819,12 @@ export function LocationMapStage({
         </div>
       )}
 
-      {/* 阿罗拉等存在总览图/子岛详图层级时提供快捷切换胶囊 */}
+      {/* 阿罗拉/关都等多画布地区提供快捷切换胶囊 */}
       {hasSubViewToggle && (
         <div
           className="flex flex-wrap items-center gap-1.5"
           role="group"
-          aria-label="切换总览图或子岛详图"
+          aria-label="切换地区底图或分图"
         >
           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[var(--dex-text-muted)]">
             <Layers className="size-3" />
@@ -767,7 +841,7 @@ export function LocationMapStage({
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
                 }`}
               >
-                子岛详图 · {canvas.labelZh}
+                {canvas.regionId === 'alola' ? `子岛详图 · ${canvas.labelZh}` : canvas.labelZh}
               </button>
               <button
                 type="button"
@@ -778,7 +852,7 @@ export function LocationMapStage({
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
                 }`}
               >
-                总览图 · {parentCanvas.labelZh}
+                {canvas.regionId === 'alola' ? `总览图 · ${parentCanvas.labelZh}` : `主图 · ${parentCanvas.labelZh}`}
               </button>
             </>
           ) : (
@@ -792,7 +866,7 @@ export function LocationMapStage({
                     : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] text-[var(--dex-text-muted)] hover:text-[var(--dex-text)]'
                 }`}
               >
-                总览图 · {canvas.labelZh}
+                {canvas.regionId === 'alola' ? `总览图 · ${canvas.labelZh}` : `主图 · ${canvas.labelZh}`}
               </button>
               {siblingOrChildCanvases.map((child) => (
                 <button
@@ -813,38 +887,50 @@ export function LocationMapStage({
         </div>
       )}
 
-      {effectiveViewMode === 'interactive'
-        ? renderMapViewport(false)
-        : renderMediaViewport(false)}
+      {effectiveViewMode === 'hisui-detail' && activeLocation.hisuiZoneId ? (
+        <HisuiInteractiveMap
+          zoneId={activeLocation.hisuiZoneId}
+          locationNameZh={activeLocation.fullNameZh}
+          compact={compact}
+          onNavigatePokemon={onNavigatePokemon}
+        />
+      ) : effectiveViewMode === 'interactive' ? (
+        renderMapViewport(false)
+      ) : (
+        renderMediaViewport(false)
+      )}
 
-      {/* 图幅说明行 */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5 text-[11px] text-[var(--dex-text-muted)]">
-        {mediaNotice ? (
-          <span
-            role="status"
-            className="inline-flex min-w-0 items-center gap-1 text-amber-700 dark:text-amber-300"
-          >
-            <Info className="size-3 shrink-0" aria-hidden="true" />
-            <span className="truncate">{mediaNotice}</span>
+      {/* 图幅说明行（精细刷新图自带归档与点位统计行，避免重复） */}
+      {effectiveViewMode !== 'hisui-detail' && (
+        <div className="flex flex-wrap items-center justify-between gap-1.5 px-0.5 text-[11px] text-[var(--dex-text-muted)]">
+          {mediaNotice ? (
+            <span
+              role="status"
+              className="inline-flex min-w-0 items-center gap-1 text-amber-700 dark:text-amber-300"
+            >
+              <Info className="size-3 shrink-0" aria-hidden="true" />
+              <span className="truncate">{mediaNotice}</span>
+            </span>
+          ) : effectiveViewMode === 'original-map' ? (
+            <span className="truncate">{originalMapLabel}</span>
+          ) : effectiveViewMode === 'scene' ? (
+            <span className="truncate">游戏实景图</span>
+          ) : (
+            <span className="truncate">{displayCanvas.labelZh}</span>
+          )}
+          <span className="lg-num shrink-0 opacity-80">
+            {effectiveViewMode === 'original-map'
+              ? `${currentNaturalSize ? `${currentNaturalSize.w}×${currentNaturalSize.h} · ` : ''}${originalMapFormatLabel}${usePixelatedOriginalMap ? ' · 像素锐化' : ''}`
+              : effectiveViewMode === 'scene'
+                ? `${currentNaturalSize ? `${currentNaturalSize.w}×${currentNaturalSize.h} · ` : ''}游戏实景`
+                : `${displayCanvas.coordWidth}×${displayCanvas.coordHeight}${displayCanvas.renderMode === 'pixelated' ? ' · 像素原图' : ''}`}
           </span>
-        ) : effectiveViewMode === 'original-map' ? (
-          <span className="truncate">{originalMapLabel}</span>
-        ) : effectiveViewMode === 'scene' ? (
-          <span className="truncate">游戏实景图</span>
-        ) : (
-          <span className="truncate">{displayCanvas.labelZh}</span>
-        )}
-        <span className="lg-num shrink-0 opacity-80">
-          {effectiveViewMode === 'original-map'
-            ? `${currentNaturalSize ? `${currentNaturalSize.w}×${currentNaturalSize.h} · ` : ''}${originalMapFormatLabel}${usePixelatedOriginalMap ? ' · 像素锐化' : ''}`
-            : effectiveViewMode === 'scene'
-              ? `${currentNaturalSize ? `${currentNaturalSize.w}×${currentNaturalSize.h} · ` : ''}游戏实景`
-              : `${displayCanvas.coordWidth}×${displayCanvas.coordHeight}${displayCanvas.renderMode === 'pixelated' ? ' · 像素原图' : ''}`}
-        </span>
-      </div>
+        </div>
+      )}
 
       {/* 全屏放大灯箱（原生轻浮层，接入 useBackHandler priority: 15） */}
       {lightboxOpen &&
+        effectiveViewMode !== 'hisui-detail' &&
         typeof document !== 'undefined' &&
         createPortal(
           <div

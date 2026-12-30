@@ -421,6 +421,15 @@ export function WorldMapPage() {
     return regionDetailMap[activeIndexItem.id] ?? null
   }, [activeIndexItem, regionDetailMap, regionDetailRegion])
 
+  const parentLocationRef = useMemo<{ id: string; nameZh: string } | undefined>(() => {
+    if (!activeIndexItem?.parentLocationId || !derived) return undefined
+    const parentItem = derived.byId.get(activeIndexItem.parentLocationId)
+    return {
+      id: activeIndexItem.parentLocationId,
+      nameZh: parentItem?.nameZh ?? activeIndexItem.parentNameZh ?? activeIndexItem.parentLocationId,
+    }
+  }, [activeIndexItem, derived])
+
   // 懒加载 Boss 数据（仅切到设施机制与关联 Boss 且存在 relatedBossIds 时触发）
   useEffect(() => {
     if (detailTab !== 'facilities') return
@@ -1096,6 +1105,7 @@ export function WorldMapPage() {
             activeLocation={activeIndexItem}
             canvasLocations={canvasLocations}
             onSelectLocation={(id: string) => navigateToLocation(id, { pushBreadcrumb: true })}
+            onNavigatePokemon={handleNavigatePokemon}
             compact
           />
         )}
@@ -1129,6 +1139,8 @@ export function WorldMapPage() {
               currentNameZh={activeIndexItem.nameZh}
               connections={activeDetail?.connections ?? []}
               breadcrumbs={breadcrumbs}
+              parentLocation={parentLocationRef}
+              subLocations={activeDetail?.subLocations}
               onNavigateLocation={(id) => navigateToLocation(id, { pushBreadcrumb: true })}
               onBackBreadcrumb={handleBackBreadcrumb}
               compact
@@ -1592,6 +1604,7 @@ export function WorldMapPage() {
                       activeLocation={activeIndexItem}
                       canvasLocations={canvasLocations}
                       onSelectLocation={(id: string) => navigateToLocation(id, { pushBreadcrumb: true })}
+                      onNavigatePokemon={handleNavigatePokemon}
                     />
                   ) : (
                     <div className="flex h-[280px] items-center justify-center rounded-2xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40 text-xs text-[var(--dex-text-muted)]">
@@ -1660,6 +1673,8 @@ export function WorldMapPage() {
                       currentNameZh={activeIndexItem.nameZh}
                       connections={activeDetail?.connections ?? []}
                       breadcrumbs={breadcrumbs}
+                      parentLocation={parentLocationRef}
+                      subLocations={activeDetail?.subLocations}
                       onNavigateLocation={(id) => navigateToLocation(id, { pushBreadcrumb: true })}
                       onBackBreadcrumb={handleBackBreadcrumb}
                     />

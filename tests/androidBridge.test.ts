@@ -29,8 +29,11 @@ import {
   syncAndroidGlassDomAttributes,
 } from '../src/lib/androidPrefs.ts'
 import {
+  clearAndroidMediaPack,
   copyTextSafely,
+  getAndroidMediaPackStats,
   openExternalUrlSafely,
+  pickAndroidMediaPack,
 } from '../src/lib/androidNative.ts'
 import {
   BACKUP_STORAGE_KEYS,
@@ -1019,5 +1022,111 @@ describe('安卓横向标签居中与详情页置顶滚动隔离', () => {
 
     assert.equal(battleSrc.includes('.scrollIntoView('), false)
     assert.equal(battleSrc.includes('centerHorizontalTabInContainer('), true)
+  })
+})
+
+describe('androidNative.ts 双槽位图包参数透传与字段兼容', () => {
+  it('支持 detectedSlot / slots 返回兼容并正确透传 clearAndroidMediaPack 槽位参数', async () => {
+    const snap = captureEnv()
+    const clearArgs: Array<{ slot?: 'all' | 'core' | 'locations' } | undefined> = []
+
+    try {
+      const g = globalThis as Record<string, unknown>
+      g.window = {}
+      const { capacitor } = createAndroidMock({
+        pickMediaPack: async () => ({
+          canceled: false,
+          uri: 'content://downloads/pokemon-locations-pack.zip',
+          displayName: 'pokemon-locations-pack.zip',
+          fileSize: 102400,
+          seekable: true,
+          entryCount: 2025,
+          validEntryCount: 2024,
+          estimatedBytes: 100000,
+          requiredBytes: 314_672_800,
+          availableBytes: 2_000_000_000,
+          hasSpace: true,
+          detectedSlot: 'locations',
+        }),
+        getMediaPackStats: async () => ({
+          fileCount: 15227,
+          totalBytes: 2_067_503_890,
+          importedDir: '/data/files/media-packs',
+          hasPack: true,
+          packName: '宝可梦全世代图片离线包 (Gen 1-9)',
+          importedAt: '2026-12-29T12:00:00Z',
+          variants: { artwork: 1302, 'location-map': 792, 'location-scene': 1232 },
+          lastManifest: { includesLocationAssets: true, locationMapAssetCount: 792, locationSceneAssetCount: 1232 },
+          packVersion: 3,
+          availableBytes: 5_000_000_000,
+          source: 'proxy',
+          slots: {
+            core: {
+              packName: '宝可梦全世代图片离线包 (Gen 1-9)',
+              fileCount: 13203,
+              totalBytes: 1_900_000_000,
+              importedAt: '2026-12-28T10:00:00Z',
+            },
+            locations: {
+              packName: '宝可梦地区地图增强离线包 (原版动图+实景)',
+              fileCount: 2024,
+              totalBytes: 167_503_890,
+              importedAt: '2026-12-29T12:00:00Z',
+            },
+          },
+        }),
+        clearMediaPack: async (opts?: { slot?: 'all' | 'core' | 'locations' }) => {
+          clearArgs.push(opts)
+          return {
+            cleared: true,
+            deletedFiles: opts?.slot === 'locations' ? 2024 : 15227,
+            deletedBytes: opts?.slot === 'locations' ? 167_503_890 : 2_067_503_890,
+            fileCount: opts?.slot === 'locations' ? 13203 : 0,
+            totalBytes: opts?.slot === 'locations' ? 1_900_000_000 : 0,
+            importedDir: '/data/files/media-packs',
+            hasPack: opts?.slot === 'locations',
+            packName: opts?.slot === 'locations' ? '宝可梦全世代图片离线包 (Gen 1-9)' : null,
+            importedAt: opts?.slot === 'locations' ? '2026-12-28T10:00:00Z' : null,
+            variants: opts?.slot === 'locations' ? { artwork: 1302 } : {},
+            lastManifest: null,
+            packVersion: 4,
+            availableBytes: 5_167_503_890,
+            source: 'proxy',
+            slots:
+              opts?.slot === 'locations'
+                ? {
+                    core: {
+                      packName: '宝可梦全世代图片离线包 (Gen 1-9)',
+                      fileCount: 13203,
+                      totalBytes: 1_900_000_000,
+                      importedAt: '2026-12-28T10:00:00Z',
+                    },
+                  }
+                : {},
+          }
+        },
+      })
+      g.Capacitor = capacitor
+
+      const picked = await pickAndroidMediaPack()
+      assert.equal(picked.detectedSlot, 'locations')
+
+      const stats = await getAndroidMediaPackStats()
+      assert.equal(stats.slots?.core?.fileCount, 13203)
+      assert.equal(stats.slots?.locations?.fileCount, 2024)
+
+      const clearedLoc = await clearAndroidMediaPack('locations')
+      assert.equal(clearedLoc.hasPack, true)
+      assert.equal(clearedLoc.deletedFiles, 2024)
+      assert.equal(clearedLoc.slots?.locations, undefined)
+      assert.equal(clearedLoc.slots?.core?.fileCount, 13203)
+
+      const clearedDefault = await clearAndroidMediaPack()
+      assert.equal(clearedDefault.hasPack, false)
+
+      assert.deepEqual(clearArgs, [{ slot: 'locations' }, undefined])
+    } finally {
+      restoreEnv(snap)
+    }
   })
 })

@@ -3360,8 +3360,13 @@ function createEngine(): GlassEngine | null {
   window.addEventListener(
     'pointermove',
     (e) => {
-      for (const p of pulls.values()) {
+      for (const [v, p] of pulls) {
         if (p.by?.id !== e.pointerId) continue
+        if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+          letGo(v, p)
+          wake()
+          continue
+        }
         p.by.nowX = e.clientX
         p.by.nowY = e.clientY
         wake()
@@ -3389,6 +3394,10 @@ function createEngine(): GlassEngine | null {
     (e) => {
       // Only the held pointer counts (a lens may come under it): one that moves over the page without pressing asks for nothing.
       if (!LIGHT.on || e.pointerId !== beam.id) return
+      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+        lift(e)
+        return
+      }
       beam.x = e.clientX
       beam.y = e.clientY
       beam.over = e.target
@@ -3450,6 +3459,32 @@ function createEngine(): GlassEngine | null {
   }
   window.addEventListener('pointerup', unflash, { passive: true, capture: true })
   window.addEventListener('pointercancel', unflash, { passive: true, capture: true })
+  const releaseAllPointers = () => {
+    let changed = false
+    for (const [v, p] of pulls) {
+      if (!p.by) continue
+      letGo(v, p)
+      changed = true
+    }
+    let lightChanged = beam.id !== -1
+    beam.id = -1
+    for (const s of lights.values()) {
+      if (!s.press) continue
+      s.press = false
+      lightChanged = true
+    }
+    for (const f of flashes.values()) {
+      if (f.by === -1) continue
+      f.by = -1
+      changed = true
+    }
+    if (lightChanged) lightMoved()
+    else if (changed) wake()
+  }
+  window.addEventListener('blur', releaseAllPointers)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseAllPointers()
+  })
   const flashKey = (e: KeyboardEvent) => {
     if (e.key !== ' ' && e.key !== 'Enter') return
     const down = e.type === 'keydown'

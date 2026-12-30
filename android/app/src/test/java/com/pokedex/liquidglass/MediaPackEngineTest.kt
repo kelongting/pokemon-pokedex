@@ -231,6 +231,7 @@ class MediaPackEngineTest {
             val inspect = MediaPackImporter.inspectZipChannel(ch, availableBytes = 1024L * 1024 * 1024)
             assertTrue(inspect.seekable)
             assertEquals(4, inspect.validEntryCount)
+            assertEquals("locations", inspect.detectedSlot)
             assertTrue(inspect.hasSpace)
         }
 
@@ -238,6 +239,7 @@ class MediaPackEngineTest {
             MediaPackImporter.importFromChannel(ch, locationZip.name, null, store)
         }
         assertTrue(outcome.ok)
+        assertEquals("locations", outcome.targetSlot)
         assertEquals(4, outcome.importedFiles)
         assertEquals(1, outcome.skippedFiles)
         assertEquals(2, outcome.snapshot.meta.variants["location-map"])
@@ -499,6 +501,205 @@ class MediaPackEngineTest {
         assertEquals(listOf(true, false), screenStates)
         assertTrue(packUpdatedCount.isEmpty())
         assertTrue(progressEvents.last().phase == "canceled")
+    }
+
+    @Test
+    fun dualSlotCoexistenceSelectiveClearOverlapCleanupAndLegacyUpgrade() {
+        val fakePngCore = ByteArray(128) { 0x11 }.apply {
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).copyInto(this, 0)
+        }
+        val fakePngNewCore = ByteArray(160) { 0x33 }.apply {
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).copyInto(this, 0)
+        }
+        val fakeGifLoc = ByteArray(96) { 0x47 }.apply {
+            "GIF89a".toByteArray(StandardCharsets.US_ASCII).copyInto(this, 0)
+        }
+        val fakeWebpScene = ByteArray(96) { 0x57 }.apply {
+            "RIFF".toByteArray(StandardCharsets.US_ASCII).copyInto(this, 0)
+            "WEBP".toByteArray(StandardCharsets.US_ASCII).copyInto(this, 8)
+        }
+        val fakePngSceneAlt = ByteArray(120) { 0x66 }.apply {
+            byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A).copyInto(this, 0)
+        }
+
+        // 构造老版主包（无地点资产）
+        val coreOnlyZip = File(tempFolder.root, "core-only.zip")
+        ZipOutputStream(FileOutputStream(coreOnlyZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("manifest.json"))
+            zos.write(
+                """{"format":"pokedex-image-pack","version":1,"packName":"旧版主包","includesLocationAssets":false}"""
+                    .toByteArray(StandardCharsets.UTF_8),
+            )
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/artwork/25.png"))
+            zos.write(fakePngCore)
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/item/master-ball.png"))
+            zos.write(fakePngCore)
+            zos.closeEntry()
+        }
+
+        // 构造纯地点扩展包
+        val locationsZip = File(tempFolder.root, "locations-addon.zip")
+        ZipOutputStream(FileOutputStream(locationsZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("manifest.json"))
+            zos.write(
+                """{"format":"pokedex-image-pack","version":1,"preset":"locations","packName":"地区地图增强包","includesLocationAssets":true,"locationMapAssetCount":1,"locationSceneAssetCount":1}"""
+                    .toByteArray(StandardCharsets.UTF_8),
+            )
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/location-map/kanto-gen1.gif"))
+            zos.write(fakeGifLoc)
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/location-scene/vermilion-city.webp"))
+            zos.write(fakeWebpScene)
+            zos.closeEntry()
+        }
+
+        // 构造新版含地点资产全量主包
+        val fullCoreZip = File(tempFolder.root, "core-with-locations.zip")
+        ZipOutputStream(FileOutputStream(fullCoreZip)).use { zos ->
+            zos.putNextEntry(ZipEntry("manifest.json"))
+            zos.write(
+                """{"format":"pokedex-image-pack","version":1,"preset":"all","packName":"新版全量主包","includesLocationAssets":true,"locationMapAssetCount":1,"locationSceneAssetCount":1}"""
+                    .toByteArray(StandardCharsets.UTF_8),
+            )
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/artwork/25.png"))
+            zos.write(fakePngNewCore)
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/location-map/kanto-gen1.gif"))
+            zos.write(fakeGifLoc)
+            zos.closeEntry()
+
+            zos.putNextEntry(ZipEntry("image/location-scene/vermilion-city.png"))
+            zos.write(fakePngSceneAlt)
+            zos.closeEntry()
+        }
+
+        // 场景④：老版仅 current.ptr（无 locations.ptr）启动兼容
+        val legacyBaseDir = tempFolder.newFolder("legacy-single-slot")
+        val legacyStore = MediaPackStore(legacyBaseDir, delayedCleanupMs = 0L)
+        val coreOutcome = FileChannel.open(coreOnlyZip.toPath(), StandardOpenOption.READ).use { ch ->
+            val inspect = MediaPackImporter.inspectZipChannel(ch, 2L * 1024 * 1024 * 1024)
+            assertEquals("core", inspect.detectedSlot)
+            MediaPackImporter.importFromChannel(ch, coreOnlyZip.name, null, legacyStore)
+        }
+        assertEquals("core", coreOutcome.targetSlot)
+        assertTrue(legacyStore.currentPtrFile.isFile)
+        assertFalse(legacyStore.locationsPtrFile.exists())
+
+        val reloadedLegacy = MediaPackStore(legacyBaseDir, delayedCleanupMs = 0L)
+        val legacyStats = reloadedLegacy.getStats(1_000_000_000L)
+        assertTrue(legacyStats.hasPack)
+        assertEquals(2, legacyStats.fileCount)
+        assertEquals("旧版主包", legacyStats.packName)
+        assertEquals(1, legacyStats.slots.size)
+        assertNotNull(legacyStats.slots["core"])
+        assertNull(legacyStats.slots["locations"])
+        assertNotNull(reloadedLegacy.lookup("image/artwork/25"))
+
+        // 场景①：先导 core 再导纯 locations 扩展包 -> 双槽共存不覆盖
+        val locOutcome = FileChannel.open(locationsZip.toPath(), StandardOpenOption.READ).use { ch ->
+            val inspect = MediaPackImporter.inspectZipChannel(ch, 2L * 1024 * 1024 * 1024)
+            assertEquals("locations", inspect.detectedSlot)
+            MediaPackImporter.importFromChannel(ch, locationsZip.name, null, reloadedLegacy)
+        }
+        assertEquals("locations", locOutcome.targetSlot)
+        assertTrue(reloadedLegacy.currentPtrFile.isFile)
+        assertTrue(reloadedLegacy.locationsPtrFile.isFile)
+        assertEquals(coreOutcome.snapshot.packId, reloadedLegacy.getSlotSnapshot(PackSlot.CORE)?.packId)
+        assertEquals(locOutcome.snapshot.packId, reloadedLegacy.getSlotSnapshot(PackSlot.LOCATIONS)?.packId)
+
+        val dualStats = reloadedLegacy.getStats(1_000_000_000L)
+        assertTrue(dualStats.hasPack)
+        assertEquals(4, dualStats.fileCount)
+        assertEquals(coreOutcome.totalBytes + locOutcome.totalBytes, dualStats.totalBytes)
+        assertEquals("旧版主包", dualStats.packName)
+        assertEquals(1, dualStats.variants["artwork"])
+        assertEquals(1, dualStats.variants["item"])
+        assertEquals(1, dualStats.variants["location-map"])
+        assertEquals(1, dualStats.variants["location-scene"])
+        assertEquals(2, dualStats.slots.size)
+        assertEquals("旧版主包", dualStats.slots["core"]?.packName)
+        assertEquals(2, dualStats.slots["core"]?.fileCount)
+        assertEquals("地区地图增强包", dualStats.slots["locations"]?.packName)
+        assertEquals(2, dualStats.slots["locations"]?.fileCount)
+        val mergedManifest = org.json.JSONObject(dualStats.lastManifestJson!!)
+        assertTrue(mergedManifest.getBoolean("includesLocationAssets"))
+        assertEquals(1, mergedManifest.getInt("locationMapAssetCount"))
+        assertEquals(1, mergedManifest.getInt("locationSceneAssetCount"))
+
+        // 冷启动重载：双槽目录均不得被清扫误删
+        val reloadedDual = MediaPackStore(legacyBaseDir, delayedCleanupMs = 0L)
+        assertNotNull(reloadedDual.lookup("image/artwork/25"))
+        assertNotNull(reloadedDual.lookup("image/location-map/kanto-gen1"))
+        assertNotNull(reloadedDual.lookup("image/location-scene/vermilion-city"))
+        assertEquals(2, reloadedDual.packsDir.listFiles()?.size ?: 0)
+
+        // 场景②：仅清 locations 槽 -> core 主包纹丝不动
+        val clearLocResult = reloadedDual.clearPack(1_000_000_000L, slot = "locations")
+        assertTrue(clearLocResult.cleared)
+        assertEquals(2, clearLocResult.deletedFiles)
+        assertEquals(locOutcome.totalBytes, clearLocResult.deletedBytes)
+        assertFalse(reloadedDual.locationsPtrFile.exists())
+        assertTrue(reloadedDual.currentPtrFile.isFile)
+        assertTrue(clearLocResult.stats.hasPack)
+        assertEquals(2, clearLocResult.stats.fileCount)
+        assertEquals(coreOutcome.totalBytes, clearLocResult.stats.totalBytes)
+        assertEquals(1, clearLocResult.stats.slots.size)
+        assertNotNull(clearLocResult.stats.slots["core"])
+        assertNull(clearLocResult.stats.slots["locations"])
+        assertNotNull(reloadedDual.lookup("image/artwork/25"))
+        assertNull(reloadedDual.lookup("image/location-map/kanto-gen1"))
+        assertEquals(1, reloadedDual.packsDir.listFiles()?.size ?: 0)
+
+        // 场景③：重新导入纯 locations，验证 locations 优先命中，再导含地点图的新版全量 core -> 自动清理旧 locations 槽
+        val locOutcome2 = FileChannel.open(locationsZip.toPath(), StandardOpenOption.READ).use { ch ->
+            MediaPackImporter.importFromChannel(ch, locationsZip.name, null, reloadedDual)
+        }
+        val oldLocDir = locOutcome2.snapshot.packDir
+        assertTrue(oldLocDir.isDirectory)
+        assertTrue(reloadedDual.locationsPtrFile.isFile)
+
+        // 非法槽位参数拒绝执行，确保不会误删
+        try {
+            reloadedDual.clearPack(1_000_000_000L, slot = "unknown")
+            fail("非法 slot 参数应抛出异常")
+        } catch (_: IllegalArgumentException) {
+            assertNotNull(reloadedDual.lookup("image/artwork/25"))
+            assertNotNull(reloadedDual.lookup("image/location-map/kanto-gen1"))
+        }
+
+        val fullCoreOutcome = FileChannel.open(fullCoreZip.toPath(), StandardOpenOption.READ).use { ch ->
+            val inspect = MediaPackImporter.inspectZipChannel(ch, 2L * 1024 * 1024 * 1024)
+            assertEquals("core", inspect.detectedSlot)
+            MediaPackImporter.importFromChannel(ch, fullCoreZip.name, null, reloadedDual)
+        }
+        assertEquals("core", fullCoreOutcome.targetSlot)
+        assertFalse("含地点资产的新 core 包应清理 locations.ptr", reloadedDual.locationsPtrFile.exists())
+        assertFalse("旧 locations 目录应被清理", oldLocDir.exists())
+        assertNull(reloadedDual.getSlotSnapshot(PackSlot.LOCATIONS))
+        assertEquals(fullCoreOutcome.snapshot.packId, reloadedDual.getSlotSnapshot(PackSlot.CORE)?.packId)
+        assertEquals(1, reloadedDual.packsDir.listFiles()?.size ?: 0)
+
+        // 新 core 的实景图（PNG）生效，不再被旧 locations 的 WEBP 遮蔽
+        val sceneLookup = reloadedDual.lookup("image/location-scene/vermilion-city")
+        assertNotNull(sceneLookup)
+        assertEquals(MediaSpec.MIME_PNG, sceneLookup!!.mimeCode)
+
+        val finalStats = reloadedDual.getStats(1_000_000_000L)
+        assertEquals(3, finalStats.fileCount)
+        assertEquals("新版全量主包", finalStats.packName)
+        assertEquals(1, finalStats.slots.size)
+        assertNotNull(finalStats.slots["core"])
+        assertNull(finalStats.slots["locations"])
     }
 
     @Test

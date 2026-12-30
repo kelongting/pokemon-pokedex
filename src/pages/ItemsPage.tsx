@@ -1730,13 +1730,35 @@ export function ItemsPage() {
                       )}
 
                       {/* 第 3 行：获取方式 / 制作材料 */}
-                      <p
+                      <div
                         className={`text-xs leading-relaxed text-[var(--dex-text-muted)] ${
                           entry.obtainMissing ? 'italic opacity-75' : ''
                         }`}
                       >
-                        {entry.obtain}
-                      </p>
+                        {entry.obtainMissing ? (
+                          <span>{entry.obtain}</span>
+                        ) : (
+                          <LocationRichText
+                            text={entry.obtain}
+                            pooledSpans={entry.locSpans}
+                            locPool={tmDataset?.locPool}
+                            context={{
+                              gen: entry.gen,
+                              versions: entry.gameGroup,
+                              versionId: isCurrentVersionEntry ? currentGameVersion?.id : undefined,
+                            }}
+                            sourceContext={{
+                              kind: 'tm',
+                              id: entry.id,
+                              nameZh: `${entry.code} ${entry.moveNameZh}`,
+                              versionId: isCurrentVersionEntry ? currentGameVersion?.id : undefined,
+                              versions: entry.gameGroup,
+                              gen: entry.gen,
+                              detailText: entry.obtain,
+                            }}
+                          />
+                        )}
+                      </div>
                     </article>
                   )
                 })}

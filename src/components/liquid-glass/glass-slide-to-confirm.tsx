@@ -612,10 +612,26 @@ export function GlassSlideToConfirm({
       measure()
       lensOn = true
     }
+    let cleanupWindowDrag: (() => void) | null = null
+    const stopWindowDrag = () => {
+      const cleanup = cleanupWindowDrag
+      cleanupWindowDrag = null
+      cleanup?.()
+    }
+    const releaseCapture = (id: number) => {
+      if (id === -1) return
+      try {
+        if (root.hasPointerCapture?.(id)) root.releasePointerCapture(id)
+      } catch {}
+    }
     const commit = () => {
+      const id = finger
+      finger = -1
       locked = true
       input = 'none'
+      stopWindowDrag()
       root.style.cursor = ''
+      releaseCapture(id)
     }
 
     /**
@@ -857,8 +873,23 @@ export function GlassSlideToConfirm({
 
     const usable = () => !locked && !live.current.disabled && live.current.state === 'idle'
     const localX = (e: PointerEvent) => e.clientX - root.getBoundingClientRect().left
+    const cancelDrag = () => {
+      if (input !== 'drag') return
+      const id = finger
+      finger = -1
+      input = 'none'
+      trail = []
+      root.style.cursor = ''
+      stopWindowDrag()
+      releaseCapture(id)
+      wake()
+    }
     const onMove = (e: PointerEvent) => {
       if (input !== 'drag' || e.pointerId !== finger) return
+      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+        cancelDrag()
+        return
+      }
       dragGoal = localX(e) - grab
       const t = e.timeStamp
       trail.push({ x: dragGoal, t })
@@ -870,18 +901,47 @@ export function GlassSlideToConfirm({
     }
     const onUp = (e: PointerEvent) => {
       if (input !== 'drag' || e.pointerId !== finger) return
+      const id = finger
       finger = -1
       root.style.cursor = ''
+      stopWindowDrag()
       const way = clamp(dragGoal, 0, travel) / travel
       const first = trail[0]
       const speed = first && e.timeStamp - first.t > 0 && e.timeStamp - first.t <= FLICK.window * 2 ? (dragGoal - first.x) / (e.timeStamp - first.t) : 0
       trail = []
       if (e.type === 'pointerup' && (way >= live.current.threshold || (way >= FLICK.from && speed >= FLICK.speed))) commit()
       else input = 'none'
+      releaseCapture(id)
       wake()
     }
+    const onLostCapture = (e: PointerEvent) => {
+      if (input === 'drag' && e.pointerId === finger) cancelDrag()
+    }
+    const onWindowBlur = () => {
+      cancelDrag()
+    }
+    const onVisibilityChange = () => {
+      if (document.hidden) cancelDrag()
+    }
+    const bindWindowDrag = () => {
+      stopWindowDrag()
+      window.addEventListener('pointerup', onUp, { capture: true })
+      window.addEventListener('pointercancel', onUp, { capture: true })
+      window.addEventListener('blur', onWindowBlur)
+      document.addEventListener('visibilitychange', onVisibilityChange)
+      cleanupWindowDrag = () => {
+        window.removeEventListener('pointerup', onUp, { capture: true })
+        window.removeEventListener('pointercancel', onUp, { capture: true })
+        window.removeEventListener('blur', onWindowBlur)
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
+    }
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || input === 'drag' || !usable()) return
+      if (e.button !== 0 || !usable()) return
+      if (input === 'drag') {
+        if (e.pointerType !== 'mouse') return
+        cancelDrag()
+      }
       const at = localX(e)
       const left = pad + x.x
       // Only the thumb starts a slide: a press elsewhere on the track does nothing.
@@ -897,6 +957,7 @@ export function GlassSlideToConfirm({
         root.setPointerCapture(e.pointerId)
       } catch {}
       root.style.cursor = 'grabbing'
+      bindWindowDrag()
       startLens()
       wake()
     }
@@ -950,6 +1011,7 @@ export function GlassSlideToConfirm({
     root.addEventListener('pointermove', onMove)
     root.addEventListener('pointerup', onUp)
     root.addEventListener('pointercancel', onUp)
+    root.addEventListener('lostpointercapture', onLostCapture)
     root.addEventListener('keydown', onKeyDown)
     root.addEventListener('keyup', onKeyUp)
     root.addEventListener('blur', letGo)
@@ -984,6 +1046,7 @@ export function GlassSlideToConfirm({
     engine?.add(view)
 
     return () => {
+      stopWindowDrag()
       engine?.remove(view)
       cancelAnimationFrame(raf)
       clearInterval(nudge)
@@ -996,6 +1059,7 @@ export function GlassSlideToConfirm({
       root.removeEventListener('pointermove', onMove)
       root.removeEventListener('pointerup', onUp)
       root.removeEventListener('pointercancel', onUp)
+      root.removeEventListener('lostpointercapture', onLostCapture)
       root.removeEventListener('keydown', onKeyDown)
       root.removeEventListener('keyup', onKeyUp)
       root.removeEventListener('blur', letGo)

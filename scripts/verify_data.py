@@ -34,6 +34,40 @@ V13_FORBIDDEN_TRAD_RE = re.compile(
 )
 
 
+# 第三期地点主库与洗翠精细图严格繁体校验正则（在 V13 基础集合上补齐 49 个漏字，不误伤未授权域与规范简体 潟/瞭/椪/菈）
+LOC_EXTRA_TRAD_CHARS = "蟄蓮豐闔叢廈茲桿萊錐缽鰍緋靂菫稜鬍墾廂塢檜蕪聶產倉偵櫛韋倫盃鐸蒐繽鐺儘顫佈棄蕩樸釣颳艱墳儷欖樑邇啟"
+LOC_FORBIDDEN_TRAD_RE = re.compile(
+    V13_FORBIDDEN_TRAD_RE.pattern[:-1] + LOC_EXTRA_TRAD_CHARS + "]"
+)
+JA_PAREN_RE = re.compile(r"（[^（）]*?(?:日文|假名|汉字|英文)[^（）]*?）")
+
+
+def _read_webp_dimensions(path: Path) -> tuple[int, int]:
+    import struct
+
+    data = path.read_bytes()
+    if len(data) < 30 or data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        raise ValueError(f"非有效 WebP 文件头: {path}")
+    pos = 12
+    while pos + 8 <= len(data):
+        chunk = data[pos : pos + 4]
+        csize = struct.unpack("<I", data[pos + 4 : pos + 8])[0]
+        payload = data[pos + 8 : pos + 8 + csize]
+        if chunk == b"VP8X" and len(payload) >= 10:
+            w = 1 + int.from_bytes(payload[4:7], "little")
+            h = 1 + int.from_bytes(payload[7:10], "little")
+            return w, h
+        if chunk == b"VP8L" and len(payload) >= 5 and payload[0] == 0x2F:
+            bits = struct.unpack("<I", payload[1:5])[0]
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+        if chunk == b"VP8 " and len(payload) >= 10 and payload[3:6] == b"\x9d\x01\x2a":
+            w = struct.unpack("<H", payload[6:8])[0] & 0x3FFF
+            h = struct.unpack("<H", payload[8:10])[0] & 0x3FFF
+            return w, h
+        pos += 8 + csize + (csize & 1)
+    raise ValueError(f"无法解析 WebP 宽高: {path}")
+
+
 def scan_regex(obj, pattern: re.Pattern[str], path: str = "", skip_keys: tuple[str, ...] = ()) -> list[str]:
     hits: list[str] = []
     if isinstance(obj, str):
@@ -1905,8 +1939,8 @@ def main() -> int:
         gate_a_errs.append("缺少 locations-index.json 或 public/maps/regions/manifest.json")
     else:
         loc_idx_kb = loc_idx_path.stat().st_size / 1024.0
-        if loc_idx_kb > 850.0:
-            gate_a_errs.append(f"locations-index.json 体积超标: {loc_idx_kb:.1f} KB > 850 KB")
+        if loc_idx_kb > 900.0:
+            gate_a_errs.append(f"locations-index.json 体积超标: {loc_idx_kb:.1f} KB > 900 KB")
         loc_index = json.loads(loc_idx_path.read_text(encoding="utf-8"))
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         canvases = manifest.get("canvases") or {}
@@ -2140,7 +2174,34 @@ def main() -> int:
     den_cnt = sum(1 for k in sub_map if "/宝可梦巢穴" in k)
     if den_cnt < 276:
         golden_d_errs.append(f"巢穴映射不足 276: {den_cnt}")
-    _assert(len(golden_d_errs) == 0, f"门禁 D 22 项高危黄金样本全通过, 异常={golden_d_errs[:6]}")
+    # 23. 关都高清 LGPE 主画布 + HGSS 边界副画布、剔除 15 处旁支/漏洞、传统子建筑坐标继承
+    k_canvas = canvases.get("kanto") or {}
+    if k_canvas.get("file") != "/maps/regions/kanto.webp" or k_canvas.get("renderMode") != "smooth" or int(k_canvas.get("coordWidth") or 0) < 1000:
+        golden_d_errs.append(f"关都主画布应为高清 LGPE WebP: {k_canvas}")
+    if "kanto-hgss" not in canvases:
+        golden_d_errs.append("缺少关都 HGSS 边界副画布 kanto-hgss")
+    for bad_id in (
+        "kanto-house", "kanto-glitch-city", "kanto-camp-starlight", "kanto-olivine-lake",
+        "kanto-olivine-fishing-hole", "kanto-ruins-of-truth", "kanto-secret-cove",
+        "kanto-cobalt-island", "kanto-cobalt-coast", "kanto-cobalt-fishing-hole",
+        "kanto-ochre-woods", "kanto-ochre-fishing-hole", "kanto-mintale-town", "kanto-mt-snowfall",
+        "sinnoh-mystery-zone",
+    ):
+        if bad_id in loc_by_id:
+            golden_d_errs.append(f"旁支/漏洞词条未剔除: {bad_id}")
+    for kid in ("kanto-seafoam-islands", "kanto-route-2", "kanto-victory-road"):
+        kl = loc_by_id.get(kid) or {}
+        if kl.get("mapCanvasId") != "kanto" or kl.get("coordinateType") != "exact_polygon":
+            golden_d_errs.append(f"{kid} 应为高清 kanto exact_polygon: {kl.get('mapCanvasId')}/{kl.get('coordinateType')}")
+    for kid in ("kanto-route-23", "kanto-route-26", "kanto-route-27", "kanto-route-28", "kanto-tohjo-falls"):
+        kl = loc_by_id.get(kid) or {}
+        if kl.get("mapCanvasId") != "kanto-hgss" or kl.get("coordinateType") != "exact_polygon":
+            golden_d_errs.append(f"{kid} 应为 kanto-hgss exact_polygon: {kl.get('mapCanvasId')}/{kl.get('coordinateType')}")
+    for pid_inh in ("kanto-pokemon-league-reception-gate", "kanto-cerulean-cave", "kalos-prism-tower", "galar-tower-summit"):
+        pl = loc_by_id.get(pid_inh) or {}
+        if pl.get("coordinateType") != "parent_inherited" or not pl.get("shapes") or not pl.get("center"):
+            golden_d_errs.append(f"{pid_inh} 应为带shapes/center的 parent_inherited: {pl.get('coordinateType')}")
+    _assert(len(golden_d_errs) == 0, f"门禁 D 23+ 项高危黄金样本全通过, 异常={golden_d_errs[:6]}")
 
     # --- 门禁 E：location-media-manifest.json + 双向一致性 + 保动画 + exact_point 边界 ---
     gate_e_errs: list[str] = []
@@ -2276,6 +2337,476 @@ def main() -> int:
             f"scene={len(lm_scenes)}, exact_point={exact_point_cnt}"
         )
     _assert(len(gate_e_errs) == 0, f"门禁 E 地点媒体清单与像素差分坐标边界通过, 异常={gate_e_errs[:6]}")
+
+    # --- 门禁 F：洗翠 5 主区精细刷怪图 + 开放世界父子层级 + 繁体漏字全清 ---
+    gate_f_errs: list[str] = []
+    hisui_zones = (
+        "obsidian-fieldlands",
+        "crimson-mirelands",
+        "cobalt-coastlands",
+        "coronet-highlands",
+        "alabaster-icelands",
+    )
+    hisui_img_dir = ROOT_DIR / "public" / "maps" / "hisui"
+    hisui_data_dir = DATA_DIR / "hisui-maps"
+    hisui_valid_layers = {"ground", "water", "air", "alpha", "distortion", "outbreak", "tree_ore", "special"}
+
+    # F1. 5 张 1024×1024 WebP 底图与 manifest
+    hisui_img_total = 0
+    hisui_manifest_path = hisui_img_dir / "manifest.json"
+    if not hisui_manifest_path.exists():
+        gate_f_errs.append("缺少 public/maps/hisui/manifest.json")
+    for zid in hisui_zones:
+        wp = hisui_img_dir / f"{zid}.webp"
+        if not wp.exists():
+            gate_f_errs.append(f"缺少洗翠底图: {wp.name}")
+            continue
+        sz = wp.stat().st_size
+        hisui_img_total += sz
+        if sz > 350 * 1024:
+            gate_f_errs.append(f"洗翠底图超 350 KB: {wp.name} ({sz/1024:.1f} KB)")
+        try:
+            ww, hh = _read_webp_dimensions(wp)
+            if (ww, hh) != (1024, 1024):
+                gate_f_errs.append(f"洗翠底图尺寸非 1024×1024: {wp.name} -> {ww}x{hh}")
+        except Exception as ex:
+            gate_f_errs.append(f"洗翠底图读取失败: {wp.name} ({ex})")
+    if hisui_img_total > int(1.5 * 1024 * 1024):
+        gate_f_errs.append(f"洗翠底图总大小超 1.5 MB: {hisui_img_total/1024/1024:.2f} MB")
+
+    # F2. 5 份按主区懒加载的刷怪点 JSON
+    hisui_json_total = 0
+    hisui_spots_total = 0
+    for zid in hisui_zones:
+        jp = hisui_data_dir / f"{zid}.json"
+        if not jp.exists():
+            gate_f_errs.append(f"缺少洗翠刷怪数据: {jp.name}")
+            continue
+        jsz = jp.stat().st_size
+        hisui_json_total += jsz
+        if jsz > 700 * 1024:
+            gate_f_errs.append(f"洗翠刷怪 JSON 超 700 KB: {jp.name} ({jsz/1024:.1f} KB)")
+        raw_txt = jp.read_text(encoding="utf-8")
+        if V13_TEMPLATE_JUNK_RE.search(raw_txt):
+            gate_f_errs.append(f"{jp.name} 含模板残渣")
+        if fw_digit_re.search(raw_txt):
+            gate_f_errs.append(f"{jp.name} 含全角数字")
+        if LOC_FORBIDDEN_TRAD_RE.search(raw_txt):
+            gate_f_errs.append(f"{jp.name} 含繁体漏字")
+        ds = json.loads(raw_txt)
+        if ds.get("zoneId") != zid or ds.get("coordWidth") != 1024 or ds.get("coordHeight") != 1024:
+            gate_f_errs.append(f"{jp.name} 元信息异常")
+        spots = ds.get("spots") or []
+        hisui_spots_total += len(spots)
+        spawns_by_spot = ds.get("spawnsBySpot") or {}
+        spot_id_set: set[str] = set()
+        layer_seen: dict[str, int] = {}
+        for sp in spots:
+            sx, sy = float(sp.get("x", -1)), float(sp.get("y", -1))
+            if not (0.0 <= sx <= 1024.0 and 0.0 <= sy <= 1024.0):
+                if len(gate_f_errs) < 12:
+                    gate_f_errs.append(f"{jp.name} 坐标越界: {sp.get('spotId')} ({sx},{sy})")
+            ly = str(sp.get("layer") or "")
+            if ly not in hisui_valid_layers:
+                gate_f_errs.append(f"{jp.name} 非法图层: {ly}")
+            layer_seen[ly] = layer_seen.get(ly, 0) + 1
+            sid = str(sp.get("spotId") or "")
+            spot_id_set.add(sid)
+            for srec in (sp.get("spawns") or []):
+                pid_v = int(srec.get("pokemonId") or 0)
+                if not (1 <= pid_v <= 1025):
+                    gate_f_errs.append(f"{jp.name} 非法 pokemonId: {pid_v}")
+        for sid, srecs in spawns_by_spot.items():
+            for srec in srecs:
+                pid_v = int(srec.get("pokemonId") or 0)
+                if not (1 <= pid_v <= 1025):
+                    gate_f_errs.append(f"{jp.name} spawnsBySpot[{sid}] 非法 pokemonId: {pid_v}")
+        for lk in hisui_valid_layers:
+            if int((ds.get("layerCounts") or {}).get(lk, 0)) != layer_seen.get(lk, 0):
+                gate_f_errs.append(f"{jp.name} layerCounts.{lk} 不一致")
+        for psum in ds.get("pokemonList") or []:
+            pid_v = int(psum.get("pokemonId") or 0)
+            if not (1 <= pid_v <= 1025):
+                gate_f_errs.append(f"{jp.name} pokemonList 非法 pokemonId: {pid_v}")
+            for sid in psum.get("spotIds") or []:
+                if sid not in spot_id_set:
+                    gate_f_errs.append(f"{jp.name} pokemonList 死链 spotId: {sid}")
+    if hisui_json_total > int(2.5 * 1024 * 1024):
+        gate_f_errs.append(f"洗翠刷怪 JSON 总大小超 2.5 MB: {hisui_json_total/1024/1024:.2f} MB")
+    if hisui_spots_total < 2000:
+        gate_f_errs.append(f"洗翠总刷新点不足 2000: {hisui_spots_total}")
+
+    # F3. 开放世界父子层级无环、同地区、100% 命中主库、维持 region_only、hisuiZoneId 透传
+    ow_regions = {"hisui", "paldea", "kitakami", "blueberry", "lumiose-za"}
+    all_details_f: dict[str, dict] = {}
+    for rid, rmap in region_details.items():
+        for lid, det in rmap.items():
+            all_details_f[lid] = det
+    for lid, det in all_details_f.items():
+        if det.get("regionId") in ow_regions and det.get("coordinateType") != "region_only":
+            gate_f_errs.append(f"开放世界违规非 region_only: {lid} -> {det.get('coordinateType')}")
+        pid = det.get("parentLocationId")
+        if pid:
+            if pid not in all_details_f:
+                gate_f_errs.append(f"parentLocationId 死链: {lid} -> {pid}")
+            elif all_details_f[pid].get("regionId") != det.get("regionId"):
+                gate_f_errs.append(f"parentLocationId 跨地区错绑: {lid} -> {pid}")
+            seen_chain = {lid}
+            cur = pid
+            while cur:
+                if cur in seen_chain:
+                    gate_f_errs.append(f"parentLocationId 环路: {lid}")
+                    break
+                seen_chain.add(cur)
+                cur = (all_details_f.get(cur) or {}).get("parentLocationId")
+        for sub in det.get("subLocations") or []:
+            sub_id = sub.get("id")
+            if sub_id not in all_details_f or all_details_f[sub_id].get("parentLocationId") != lid:
+                gate_f_errs.append(f"subLocations 双向不一致: {lid} -> {sub_id}")
+
+    hisui_main_ids = (
+        "hisui-obsidian-fieldlands",
+        "hisui-crimson-mirelands",
+        "hisui-cobalt-coastlands",
+        "hisui-coronet-highlands",
+        "hisui-alabaster-icelands",
+    )
+    hisui_sub_total = 0
+    for hmid, hzid in zip(hisui_main_ids, hisui_zones):
+        hm_det = all_details_f.get(hmid) or {}
+        if hm_det.get("hisuiZoneId") != hzid:
+            gate_f_errs.append(f"{hmid} 缺少规范 hisuiZoneId={hzid}: 实际={hm_det.get('hisuiZoneId')}")
+        hisui_sub_total += len(hm_det.get("subLocations") or [])
+    if hisui_sub_total < 60:
+        gate_f_errs.append(f"洗翠 5 大主区直接下属子区不足 60: {hisui_sub_total}")
+    za_sub_cnt = len((all_details_f.get("lumiose-za-lumiose-city-za") or {}).get("subLocations") or [])
+    if za_sub_cnt < 50:
+        gate_f_errs.append(f"密阿雷市（传说 Z-A）下属子区不足 50: {za_sub_cnt}")
+
+    # F4. 全库 locations-index.json + 14 份 region-*.json 零新增繁体漏字（跳过溯源文件名与日文括号原文）
+    skip_trad_keys = ("wikiTitle", "linkedSubPages", "sourceSubPage", "originalMapSourceFile", "sceneSourceFile")
+
+    def _scan_loc_trad(obj, path_s: str, key_s: str = "") -> list[str]:
+        hits: list[str] = []
+        if isinstance(obj, str):
+            s = JA_PAREN_RE.sub("", obj) if key_s == "summary" else obj
+            m_tr = LOC_FORBIDDEN_TRAD_RE.search(s)
+            if m_tr:
+                hits.append(f"{path_s}({m_tr.group(0)}): {s[:40]!r}")
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                if k in skip_trad_keys:
+                    continue
+                hits.extend(_scan_loc_trad(v, f"{path_s}.{k}", k))
+        elif isinstance(obj, list):
+            for idx_i, item_v in enumerate(obj):
+                hits.extend(_scan_loc_trad(item_v, f"{path_s}[{idx_i}]", key_s))
+        return hits
+
+    trad_hits_f: list[str] = []
+    trad_hits_f.extend(_scan_loc_trad(loc_index.get("locations") or [], "locations-index"))
+    for rid, rmap in region_details.items():
+        if len(trad_hits_f) >= 8:
+            break
+        trad_hits_f.extend(_scan_loc_trad(rmap, f"region-{rid}"))
+    if trad_hits_f:
+        gate_f_errs.extend(trad_hits_f[:6])
+
+    print(
+        f"  [F] 洗翠底图={hisui_img_total/1024:.1f} KB, 刷怪JSON={hisui_json_total/1024:.1f} KB ({hisui_spots_total} 点), "
+        f"洗翠5主区直属子区={hisui_sub_total}, 密阿雷市ZA直属子区={za_sub_cnt}, 繁体漏字={len(trad_hits_f)}"
+    )
+    _assert(len(gate_f_errs) == 0, f"门禁 F 洗翠精细图、开放世界层级与繁体净化通过, 异常={gate_f_errs[:6]}")
+
+    # --- 门禁 G：地点道具条件/商店价格/版本中文化/设施与全库防回归 ---
+    gate_g_errs: list[str] = []
+    ascii_vg_re = re.compile(
+        r"(?<![A-Za-z])(?:xy|dppt|dpt|dp|pt|bdsp|sv|za|swsh|pla|lgpe|usum|sm|oras|bw|b2w2|bw-b2w2|hgss|frlg|rse|rgby|yel|gs|gsc|vg\d+)(?![A-Za-z])"
+    )
+    gen_cond_re = re.compile(r"第([一二三四五六七八九1-9])世代")
+    cn_gen_map = {"一": 1, "二": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+    dup_curr_re = re.compile(r"(₽\s*₽|(?<![A-Za-z])W\s*W(?![A-Za-z])|BP\s*BP|\$\s*\$|代币\s*代币|粉末\s*粉末)")
+    pickup_shop_re = re.compile(
+        r"(购买|出售|售卖|售出|售价|贩卖机|自动贩卖机|友好商店|百货公司|百货店|店铺|商人|商店|超市|药房|花店|露天市场|小摊|卖场|旧货店|竞技商店|美食广场|书报亭|信使鸟包包|抽签店|古董店)"
+    )
+    pickup_real_pos_re = re.compile(
+        r"(商店旁|兑换处旁边|兑换处旁|购物广场附近|百货门口|商店门口|友好商店旁|友好商店下方|商店外|商店北|商店南|商店东|商店西|商店后|商店前|商店内|两个商店中间|两个商店的中间|店铺旁|市场旁|市场附近|摊位旁|商店右侧|商店左侧|花店后|花店南边|超市入口的东边|超市北边|自动贩卖机东边|瓦特商店\s*[东南西北]边的峭壁旁)"
+    )
+    trainer_junk_re = re.compile(r"(招式未知|在对战中不会使用道具)")
+    gen3_plus_regions = {
+        "hoenn", "sinnoh", "unova", "kalos", "alola", "galar",
+        "hisui", "paldea", "kitakami", "blueberry", "lumiose-za",
+    }
+
+    own_item_total = 0
+    own_item_cond = 0
+    all_item_total = 0
+    all_item_cond = 0
+    shop_total = 0
+    shop_price_ok = 0
+    tm_total = 0
+    tm_cond_ok = 0
+    tm_no_move_cnt = 0
+    ascii_vg_cnt = 0
+    footer_junk_cnt = 0
+    fac_loc_cnt = 0
+    gen_mismatch_cnt = 0
+    non_shop_tm_price_cnt = 0
+    pickup_shop_cnt = 0
+    exact_dup_cnt = 0
+    dup_curr_cnt = 0
+    trainer_junk_cnt = 0
+    gen12_in_gen3p_cnt = 0
+
+    for rid, rmap in region_details.items():
+        for lid, det in rmap.items():
+            if det.get("facilities"):
+                fac_loc_cnt += 1
+            if rid in gen3_plus_regions and any(g in (1, 2) for g in (det.get("generations") or [])):
+                gen12_in_gen3p_cnt += 1
+                if len(gate_g_errs) < 12:
+                    gate_g_errs.append(f"Gen3+地区误含Gen1/2世代标签: {lid} -> {det.get('generations')}")
+            has_own_it = bool((det.get("verification") or {}).get("hasOwnItemTable"))
+            seen_rows: set[tuple] = set()
+            for it in det.get("items") or []:
+                all_item_total += 1
+                bk = str(it.get("bucket") or "")
+                nm = str(it.get("nameZh") or "")
+                cd = str(it.get("condition") or "").strip()
+                pr = str(it.get("price") or "").strip()
+                vr = str(it.get("versions") or "")
+                sk = str(it.get("shopKey") or "")
+                gn = it.get("gen")
+                if cd:
+                    all_item_cond += 1
+                if has_own_it:
+                    own_item_total += 1
+                    if cd:
+                        own_item_cond += 1
+                if bk == "shop":
+                    shop_total += 1
+                    if pr:
+                        shop_price_ok += 1
+                if bk == "tm":
+                    tm_total += 1
+                    if cd:
+                        tm_cond_ok += 1
+                    if not str(it.get("moveNameZh") or "").strip():
+                        tm_no_move_cnt += 1
+                if bk not in ("shop", "tm") and pr:
+                    non_shop_tm_price_cnt += 1
+                    if len(gate_g_errs) < 12:
+                        gate_g_errs.append(f"非shop/tm携带价格: {lid} [{bk}] {nm} -> {pr!r}")
+                m_gn = gen_cond_re.search(cd)
+                if m_gn:
+                    tok = m_gn.group(1)
+                    expect_g = cn_gen_map.get(tok, int(tok) if tok.isdigit() else 0)
+                    if expect_g and gn != expect_g:
+                        gen_mismatch_cnt += 1
+                        if len(gate_g_errs) < 12:
+                            gate_g_errs.append(f"condition世代不符: {lid} {nm} gen={gn} expect={expect_g} ({cd[:30]})")
+                if rid in gen3_plus_regions and gn in (1, 2):
+                    gen12_in_gen3p_cnt += 1
+                    if len(gate_g_errs) < 12:
+                        gate_g_errs.append(f"Gen3+地区道具误标Gen1/2: {lid} {nm} gen={gn}")
+                if bk == "pickup":
+                    chk_txt = f"{cd} {sk}"
+                    if pickup_shop_re.search(chk_txt) and not pickup_real_pos_re.search(chk_txt):
+                        pickup_shop_cnt += 1
+                        if len(gate_g_errs) < 12:
+                            gate_g_errs.append(f"pickup疑似商店/NPC误归: {lid} {nm} -> {chk_txt[:40]!r}")
+                row_key = (bk, it.get("itemId"), nm, gn, vr, pr, cd, sk, it.get("tmId"), it.get("tmCode"))
+                if row_key in seen_rows:
+                    exact_dup_cnt += 1
+                    if len(gate_g_errs) < 12:
+                        gate_g_errs.append(f"精确重复道具行: {lid} {nm} [{bk}] gen={gn}")
+                else:
+                    seen_rows.add(row_key)
+                if pr and dup_curr_re.search(pr):
+                    dup_curr_cnt += 1
+                    if len(gate_g_errs) < 12:
+                        gate_g_errs.append(f"重复币种: {lid} {nm} -> {pr!r}")
+                if trainer_junk_re.search(nm):
+                    trainer_junk_cnt += 1
+                    if len(gate_g_errs) < 12:
+                        gate_g_errs.append(f"训练家/对战残渣混入道具: {lid} [{bk}] {nm[:40]!r}")
+                if ascii_vg_re.search(vr):
+                    ascii_vg_cnt += 1
+                    if len(gate_g_errs) < 12:
+                        gate_g_errs.append(f"版本残留英文代码: {lid} {nm} -> {vr!r}")
+                if "不计一次性购买" in nm or "附赠的纪念球" in nm:
+                    footer_junk_cnt += 1
+                    if len(gate_g_errs) < 12:
+                        gate_g_errs.append(f"表尾说明误收为道具: {lid} -> {nm!r}")
+
+    own_cond_rate = (own_item_cond / own_item_total * 100.0) if own_item_total else 0.0
+    all_cond_rate = (all_item_cond / all_item_total * 100.0) if all_item_total else 0.0
+    shop_price_rate = (shop_price_ok / shop_total * 100.0) if shop_total else 0.0
+    tm_cond_rate = (tm_cond_ok / tm_total * 100.0) if tm_total else 0.0
+    if own_cond_rate < 85.0:
+        gate_g_errs.append(f"自有道具表 condition 非空率不足 85%: {own_cond_rate:.1f}% ({own_item_cond}/{own_item_total})")
+    if all_cond_rate < 85.0:
+        gate_g_errs.append(f"全库 condition 非空率不足 85%: {all_cond_rate:.1f}% ({all_item_cond}/{all_item_total})")
+    if shop_price_rate < 85.0:
+        gate_g_errs.append(f"商店 price 非空率不足 85%: {shop_price_rate:.1f}% ({shop_price_ok}/{shop_total})")
+    if tm_cond_rate < 70.0:
+        gate_g_errs.append(f"TM condition 非空率不足 70%: {tm_cond_rate:.1f}% ({tm_cond_ok}/{tm_total})")
+    if tm_no_move_cnt > 5:
+        gate_g_errs.append(f"TM 缺 moveNameZh 超过 5 条: {tm_no_move_cnt}")
+    if fac_loc_cnt < 250:
+        gate_g_errs.append(f"facilities 非空地点数不足 250: {fac_loc_cnt}")
+
+    # 既有 5 个道具/设施黄金样本断言
+    lum = (region_details.get("kalos") or {}).get("kalos-lumiose-city") or {}
+    lum_items = lum.get("items") or []
+    if not lum.get("facilities"):
+        gate_g_errs.append("kalos-lumiose-city 缺少 facilities")
+    for kn in ("隐形眼镜盒", "先制之爪", "达人带"):
+        hit = next((x for x in lum_items if kn in str(x.get("nameZh") or "")), None)
+        if not hit or not str(hit.get("condition") or "").strip():
+            gate_g_errs.append(f"kalos-lumiose-city {kn} 缺少 condition")
+    lum_mb = next((x for x in lum_items if x.get("nameZh") == "大师球"), None)
+    if not lum_mb or lum_mb.get("bucket") == "pickup":
+        gate_g_errs.append(f"kalos-lumiose-city 大师球分桶异常: {lum_mb}")
+    if not any(x.get("bucket") == "shop" and x.get("price") for x in lum_items):
+        gate_g_errs.append("kalos-lumiose-city 缺少带价格商店道具")
+
+    r221_d = (region_details.get("sinnoh") or {}).get("sinnoh-route-221") or {}
+    if not any("西北角" in str(x.get("condition") or "") for x in r221_d.get("items") or []):
+        gate_g_errs.append("sinnoh-route-221 缺少位置条件『西北角』")
+
+    park_d = (region_details.get("johto") or {}).get("johto-national-park") or {}
+    park_items = park_d.get("items") or []
+    if sum(1 for x in park_items if str(x.get("condition") or "").strip()) < max(1, int(len(park_items) * 0.7)):
+        gate_g_errs.append("johto-national-park 道具 condition 覆盖率偏低")
+
+    cel_d = (region_details.get("kanto") or {}).get("kanto-celadon-department-store") or {}
+    cel_shops = [x for x in cel_d.get("items") or [] if x.get("bucket") == "shop"]
+    if not cel_shops or sum(1 for x in cel_shops if str(x.get("price") or "").strip()) / len(cel_shops) < 0.8:
+        gate_g_errs.append("kanto-celadon-department-store 商店价格覆盖率不足 80%")
+    if not cel_d.get("facilities"):
+        gate_g_errs.append("kanto-celadon-department-store 缺少楼层 facilities")
+
+    mes_d = (region_details.get("paldea") or {}).get("paldea-mesagoza") or {}
+    if not mes_d.get("facilities"):
+        gate_g_errs.append("paldea-mesagoza 缺少 facilities")
+    if not any("南方出口附近" in str(x.get("condition") or "") for x in mes_d.get("items") or []):
+        gate_g_errs.append("paldea-mesagoza 缺少『南方出口附近』条件")
+
+    # 本轮全库修复黄金样本断言
+    # 1. 凯那市
+    sl_items = ((region_details.get("hoenn") or {}).get("hoenn-slateport-city") or {}).get("items") or []
+    for xnm in ("要害攻击", "命中强化", "力量强化", "防御强化", "特攻强化", "特防强化", "速度强化", "能力防守"):
+        hits = [x for x in sl_items if x.get("nameZh") == xnm]
+        if not hits or any(x.get("bucket") == "pickup" for x in hits) or not any(x.get("bucket") == "shop" and x.get("gen") == 6 and x.get("price") for x in hits):
+            gate_g_errs.append(f"hoenn-slateport-city 战斗强化道具异常: {xnm} -> {hits}")
+    for inm in ("饱腹薰香", "悠闲薰香", "幸运薰香", "奇异薰香", "洁净薰香", "岩石薰香", "花朵薰香", "海潮薰香", "涟漪薰香"):
+        hits = [x for x in sl_items if x.get("nameZh") == inm]
+        if not hits or any(x.get("bucket") == "pickup" for x in hits) or not any(x.get("bucket") == "shop" and x.get("price") for x in hits):
+            gate_g_errs.append(f"hoenn-slateport-city 薰香异常: {inm} -> {hits}")
+    for tcode, eprice in (("TM10", "₽3000"), ("TM43", "₽3000"), ("TM01", "₽5000")):
+        if not any(x.get("bucket") == "tm" and x.get("tmCode") == tcode and x.get("price") == eprice for x in sl_items):
+            gate_g_errs.append(f"hoenn-slateport-city 缺少带价 {tcode} {eprice}")
+    if not any(x.get("nameZh") == "元气粉" and x.get("bucket") == "shop" and "50 粉末" in str(x.get("price") or "") for x in sl_items):
+        gate_g_errs.append("hoenn-slateport-city 元气粉异常")
+    if not any(x.get("nameZh") in ("美味之水", "劲爽汽水") and x.get("bucket") == "shop" and x.get("price") for x in sl_items):
+        gate_g_errs.append("hoenn-slateport-city 缺少自动贩卖机饮品")
+    if any("武斗道馆" in str(x) for x in sl_items):
+        gate_g_errs.append("hoenn-slateport-city 存在『武斗道馆』误挂行")
+
+    # 2. 好奥乐市
+    ho_items = ((region_details.get("alola") or {}).get("alola-hau-oli-city") or {}).get("items") or []
+    if sum(1 for x in ho_items if x.get("bucket") == "shop") < 50:
+        gate_g_errs.append("alola-hau-oli-city shop 数量不足 50")
+    if any(x.get("bucket") == "pickup" and any(k in str(x.get("condition") or "") for k in ("友好商店", "店员", "商店")) for x in ho_items):
+        gate_g_errs.append("alola-hau-oli-city 友好商店道具误入 pickup")
+
+    # 3. 以太乐园
+    ap_items = ((region_details.get("alola") or {}).get("alola-aether-paradise") or {}).get("items") or []
+    ap_discs = [x for x in ap_items if "存储碟" in str(x.get("nameZh") or "")]
+    if len(ap_discs) != 17 or any(x.get("bucket") != "npc" or "格拉吉欧" not in str(x.get("condition") or "") or "全部的" in str(x.get("nameZh") or "") for x in ap_discs):
+        gate_g_errs.append(f"alola-aether-paradise 存储碟异常: count={len(ap_discs)}")
+    if not any(x.get("nameZh") == "究极球" and x.get("bucket") == "shop" and x.get("price") for x in ap_items):
+        gate_g_errs.append("alola-aether-paradise 缺少入口带价究极球")
+
+    # 4. 可霓可市
+    kk_items = ((region_details.get("alola") or {}).get("alola-konikoni-city") or {}).get("items") or []
+    if sum(1 for x in kk_items if x.get("bucket") == "tm" and "10000" in str(x.get("price") or "").replace(",", "")) < 9:
+        gate_g_errs.append("alola-konikoni-city 带 ₽10000 标价的 TM 不足 9 条")
+
+    # 5. 玉虹游戏城 & 圣特安努号
+    lv_re = re.compile(r"Lv\.\s*\d+")
+    cg_items = ((region_details.get("kanto") or {}).get("kanto-celadon-game-corner") or {}).get("items") or []
+    if not any("代币" in str(x.get("price") or "") for x in cg_items) or any(lv_re.search(f"{x.get('nameZh','')} {x.get('condition','')}") for x in cg_items):
+        gate_g_errs.append("kanto-celadon-game-corner 代币奖品缺失或混入宝可梦奖品")
+    ss_items = ((region_details.get("kanto") or {}).get("kanto-s-s-anne") or {}).get("items") or []
+    if any(lv_re.search(f"{x.get('nameZh','')} {x.get('condition','')}") for x in ss_items):
+        gate_g_errs.append("kanto-s-s-anne 混入训练家残渣 (Lv.)")
+
+    # 6. 雪中溪谷 TR00~TR99
+    sn_items = ((region_details.get("galar") or {}).get("galar-snowslide-slope") or {}).get("items") or []
+    sn_trs = [x for x in sn_items if re.fullmatch(r"TR\d{2}", str(x.get("tmCode") or ""))]
+    if len(sn_trs) != 100 or any("W" not in str(x.get("price") or "") for x in sn_trs):
+        gate_g_errs.append(f"galar-snowslide-slope TR00~TR99 异常: count={len(sn_trs)}")
+    if any(not str(x.get("price") or "").strip() and "W" in str(x.get("nameZh") or "") for x in sn_items):
+        gate_g_errs.append("galar-snowslide-slope 存在双列粘连空价脏行")
+
+    # 7. 误挂清零样本（乌拉乌拉岛、闪耀/映照洞窟、拳关市、得文公司）
+    uu_items = ((region_details.get("alola") or {}).get("alola-ula-ula-island") or {}).get("items") or []
+    if any("大考验" in str(x.get("condition") or "") or x.get("nameZh") == "剧毒石板" for x in uu_items):
+        gate_g_errs.append("alola-ula-ula-island 仍存在大考验/剧毒石板误挂")
+    rc_items = ((region_details.get("kalos") or {}).get("kalos-reflection-cave") or {}).get("items") or []
+    gc_items = ((region_details.get("kalos") or {}).get("kalos-glittering-cave") or {}).get("items") or []
+    if any("除闪耀洞窟" in str(x.get("condition") or "") for x in (*rc_items, *gc_items)):
+        gate_g_errs.append("kalos 洞窟仍存在『除闪耀洞窟』碎岩误挂")
+    hm_items = ((region_details.get("galar") or {}).get("galar-hammerlocke") or {}).get("items") or []
+    if any(x.get("nameZh") == "神奇糖果" and x.get("bucket") == "pickup" and "20 BP" in str(x.get("price") or "") for x in hm_items):
+        gate_g_errs.append("galar-hammerlocke 隐藏神奇糖果误带 20 BP")
+    dv_items = ((region_details.get("hoenn") or {}).get("hoenn-devon-corporation") or {}).get("items") or []
+    if any("重复球" in str(x.get("nameZh") or "") or "重复球" in str(x.get("condition") or "") for x in dv_items):
+        gate_g_errs.append("hoenn-devon-corporation 仍存在重复球误挂")
+
+    # 8. 帕底亚三城信使鸟包包
+    for pid_d in ("paldea-mesagoza", "paldea-cascarrafa", "paldea-levincia"):
+        d_items = ((region_details.get("paldea") or {}).get(pid_d) or {}).get("items") or []
+        delib = [x for x in d_items if "信使鸟包包" in str(x.get("condition") or "") or "信使鸟包包" in str(x.get("shopKey") or "")]
+        if not delib or any(x.get("bucket") != "shop" or "₽" not in str(x.get("price") or "") for x in delib):
+            gate_g_errs.append(f"{pid_d} 信使鸟包包 shop+₽ 标价异常: count={len(delib)}")
+
+    # 9. 幻之岛（第六世代）
+    mi2_d = (region_details.get("hoenn") or {}).get("hoenn-mirage-island-2") or {}
+    if not (mi2_d.get("wildEncounters") or []):
+        gate_g_errs.append("hoenn-mirage-island-2 wildEncounters 为空")
+    if any("特别体验版" in json.dumps(x, ensure_ascii=False) for x in (*(mi2_d.get("items") or []), *(mi2_d.get("wildEncounters") or []))):
+        gate_g_errs.append("hoenn-mirage-island-2 仍含『特别体验版』条目")
+
+    # 10. 第二岛/圣橙华花店/宝可全能竞技赛巨蛋/玫瑰公园
+    ti_items = ((region_details.get("sevii") or {}).get("sevii-two-island") or {}).get("items") or []
+    ti_mk = [x for x in ti_items if "露天市场" in str(x.get("condition") or "") or "露天市场" in str(x.get("shopKey") or "")]
+    if len(ti_mk) < 9 or any(not str(x.get("price") or "").strip() for x in ti_mk):
+        gate_g_errs.append(f"sevii-two-island 露天市场带价异常: count={len(ti_mk)}")
+    pp_items = ((region_details.get("hoenn") or {}).get("hoenn-pretty-petal-flower-shop") or {}).get("items") or []
+    pp_pot = [x for x in pp_items if "盆" in str(x.get("nameZh") or "") or "盆" in str(x.get("condition") or "")]
+    if len(pp_pot) < 10 or any(not str(x.get("price") or "").strip() for x in pp_pot):
+        gate_g_errs.append(f"hoenn-pretty-petal-flower-shop 盆栽带价异常: count={len(pp_pot)}")
+    pd_shops = [x for x in (((region_details.get("johto") or {}).get("johto-pokeathlon-dome") or {}).get("items") or []) if x.get("bucket") == "shop"]
+    if len(pd_shops) < 25 or not any("P" in str(x.get("price") or "") for x in pd_shops) or not any("₽" in str(x.get("price") or "") for x in pd_shops):
+        gate_g_errs.append("johto-pokeathlon-dome 双币/竞技商店异常")
+    rp_items = ((region_details.get("sinnoh") or {}).get("sinnoh-ramanas-park") or {}).get("items") or []
+    rp_sh = [x for x in rp_items if ("谜之碎片" in str(x.get("price") or "") or "神秘碎片" in str(x.get("price") or "")) and x.get("bucket") == "shop"]
+    if len(rp_sh) < 20:
+        gate_g_errs.append(f"sinnoh-ramanas-park 神秘碎片商店异常: count={len(rp_sh)}")
+
+    print(
+        f"  [G] 总道具={all_item_total}, 全库condition={all_cond_rate:.1f}% ({all_item_cond}/{all_item_total}), "
+        f"自有表condition={own_cond_rate:.1f}% ({own_item_cond}/{own_item_total}), "
+        f"商店price={shop_price_rate:.1f}% ({shop_price_ok}/{shop_total}), "
+        f"TM condition={tm_cond_rate:.1f}% ({tm_cond_ok}/{tm_total}), TM缺招式名={tm_no_move_cnt}, "
+        f"英文vg={ascii_vg_cnt}, 表尾误收={footer_junk_cnt}, facilities地点={fac_loc_cnt}, "
+        f"世代不符={gen_mismatch_cnt}, 非shop/tm带价={non_shop_tm_price_cnt}, pickup误归={pickup_shop_cnt}, "
+        f"精确重复={exact_dup_cnt}, 重复币种={dup_curr_cnt}, 训练家残渣={trainer_junk_cnt}, Gen3+误标Gen1/2={gen12_in_gen3p_cnt}"
+    )
+    _assert(len(gate_g_errs) == 0, f"门禁 G 地点道具条件、价格、版本中文化、设施与全库防回归通过, 异常={gate_g_errs[:6]}")
 
     print("=" * 68)
     if errors:

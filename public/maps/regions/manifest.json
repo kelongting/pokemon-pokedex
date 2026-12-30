@@ -6,14 +6,32 @@
       "id": "kanto",
       "regionId": "kanto",
       "labelZh": "关都地区",
-      "file": "/maps/regions/kanto.png",
+      "file": "/maps/regions/kanto.webp",
+      "sourceFile": "关都 LGPE Map.jpg",
+      "coordWidth": 1106,
+      "coordHeight": 992,
+      "pixelWidth": 1106,
+      "pixelHeight": 992,
+      "renderMode": "smooth",
+      "bytes": 82434,
+      "cropOrigin": [
+        44,
+        20
+      ]
+    },
+    "kanto-hgss": {
+      "id": "kanto-hgss",
+      "regionId": "kanto",
+      "labelZh": "关都·城都边界（HGSS）",
+      "file": "/maps/regions/kanto-hgss.png",
       "sourceFile": "关都 HGSS Map.png",
       "coordWidth": 192,
       "coordHeight": 145,
       "pixelWidth": 192,
       "pixelHeight": 145,
       "renderMode": "pixelated",
-      "bytes": 7700
+      "bytes": 7700,
+      "parentCanvasId": "kanto"
     },
     "sevii-123": {
       "id": "sevii-123",

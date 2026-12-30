@@ -273,10 +273,38 @@ export function TeamBuilderPanel({
     }
   }
 
-  const handleToggleNativeGenOnly = (next: boolean) => {
+  const handleToggleNativeGenOnly = (
+    next: boolean,
+    options?: { offerRebuild?: boolean },
+  ) => {
     setNativeGenOnly(next)
     if (genFilter !== null) {
       updateActiveTeamGenConfig(genFilter, next)
+    }
+    if (options?.offerRebuild && filledCount > 0 && genFilter !== null) {
+      if (next) {
+        toast.info(`已开启「仅限第 ${genFilter} 代本土新宠」`, {
+          description: '当前已有阵容不会自动改写，可点右侧按钮立即保留核心重配。',
+          action: {
+            label: '立即重配',
+            onAction: () => {
+              setMoreMenuOpen(false)
+              handleRebuildForGen(genFilter, true)
+            },
+          },
+        })
+      } else {
+        toast.info(`已关闭「仅限第 ${genFilter} 代本土新宠」`, {
+          description: `后续补位与重配将恢复包含 1–${genFilter} 代过签宝可梦。`,
+          action: {
+            label: '立即重配',
+            onAction: () => {
+              setMoreMenuOpen(false)
+              handleRebuildForGen(genFilter, false)
+            },
+          },
+        })
+      }
     }
   }
 
@@ -401,10 +429,14 @@ export function TeamBuilderPanel({
       caughtOnly,
       caughtSet,
       genFilter,
+      nativeGenOnly: genFilter !== null ? nativeGenOnly : false,
       movesMap,
       learnsetData: learnsetIndex,
     })
-    createTeam(res.teamName, res.members, null)
+    createTeam(res.teamName, res.members, null, {
+      targetGen: res.resolvedGen,
+      nativeGenOnly: genFilter !== null && res.resolvedGen === genFilter ? nativeGenOnly : false,
+    })
     if (!movesMap || !learnsetIndex) onEnsureMoveData()
     setSubView('workbench')
     setFixProposals([])
@@ -420,6 +452,7 @@ export function TeamBuilderPanel({
     caughtOnly,
     caughtSet,
     genFilter,
+    nativeGenOnly,
     movesMap,
     learnsetIndex,
     createTeam,
@@ -480,7 +513,7 @@ export function TeamBuilderPanel({
     })
   }
 
-  const handleRebuildForGen = (targetGen: number | null) => {
+  const handleRebuildForGen = (targetGen: number | null, overrideNativeGenOnly?: boolean) => {
     const coreSlot = activeTeam.members.find((s) => s?.locked) ?? activeTeam.members.find(Boolean)
     const coreEntry = coreSlot ? rosterMap.get(coreSlot.entryKey) ?? null : null
     if (!coreEntry) return
@@ -488,30 +521,35 @@ export function TeamBuilderPanel({
     const prevName = activeTeam.name
     const prevGen = activeTeam.targetGen
     const prevNative = activeTeam.nativeGenOnly
+    const requestedNative = targetGen !== null ? (overrideNativeGenOnly ?? nativeGenOnly) : false
     const res = generateTeamFromCore([], roster, {
       coreEntry,
       excludeLegendary,
       caughtOnly,
       caughtSet,
       genFilter: targetGen,
-      nativeGenOnly: false,
+      nativeGenOnly: requestedNative,
       autoMatchCoreGen: false,
       movesMap,
       learnsetData: learnsetIndex,
     })
+    const resolvedNative =
+      targetGen !== null && res.resolvedGen === targetGen ? requestedNative : false
     setGenMode(res.resolvedGen === null ? 'all' : res.resolvedGen)
-    setNativeGenOnly(false)
+    setNativeGenOnly(resolvedNative)
     replaceActiveTeamMembers(res.members, {
       name: res.teamName,
       sourceTemplateId: null,
       targetGen: res.resolvedGen,
-      nativeGenOnly: false,
+      nativeGenOnly: resolvedNative,
     })
     if (!movesMap || !learnsetIndex) onEnsureMoveData()
     setFixProposals([])
     const targetLabel = targetGen === null ? '全世代混搭' : getGenBadgeText(res.resolvedGen ?? targetGen)
     toast.success(`已按「${targetLabel}」保留核心重配`, {
-      description: res.genNotice ?? `其余 5 位已按${targetLabel}过签池重新匹配。`,
+      description:
+        [res.genNotice, res.fallbackNote].filter(Boolean).join(' · ') ||
+        `其余 5 位已按${targetLabel}${resolvedNative ? '本土新宠池' : '过签池'}重新匹配。`,
       action: {
         label: '撤销',
         onAction: () => {
@@ -744,7 +782,9 @@ export function TeamBuilderPanel({
                         <input
                           type="checkbox"
                           checked={nativeGenOnly}
-                          onChange={(e) => handleToggleNativeGenOnly(e.target.checked)}
+                          onChange={(e) =>
+                            handleToggleNativeGenOnly(e.target.checked, { offerRebuild: true })
+                          }
                           className="accent-violet-500"
                         />
                       </label>
@@ -758,7 +798,9 @@ export function TeamBuilderPanel({
                         }}
                         className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-sky-500/10 py-1.5 text-[11px] font-semibold text-sky-800 dark:text-sky-200"
                       >
-                        按第 {genFilter} 代保留核心重配
+                        {nativeGenOnly
+                          ? `按第 ${genFilter} 代本土新宠重配`
+                          : `按第 ${genFilter} 代保留核心重配`}
                       </button>
                     )}
                     {filledCount > 0 && (
@@ -1187,7 +1229,9 @@ export function TeamBuilderPanel({
                       <input
                         type="checkbox"
                         checked={nativeGenOnly}
-                        onChange={(e) => handleToggleNativeGenOnly(e.target.checked)}
+                        onChange={(e) =>
+                          handleToggleNativeGenOnly(e.target.checked, { offerRebuild: true })
+                        }
                         className="accent-violet-500"
                       />
                     </label>
@@ -1201,7 +1245,9 @@ export function TeamBuilderPanel({
                       }}
                       className="flex w-full cursor-pointer items-center justify-center gap-1 rounded-xl border border-sky-400/45 bg-sky-500/10 py-1.5 text-[11px] font-semibold text-sky-800 hover:bg-sky-500/18 dark:text-sky-200"
                     >
-                      按第 {genFilter} 代保留核心重配
+                      {nativeGenOnly
+                        ? `按第 ${genFilter} 代本土新宠重配`
+                        : `按第 ${genFilter} 代保留核心重配`}
                     </button>
                   )}
                   {filledCount > 0 && (

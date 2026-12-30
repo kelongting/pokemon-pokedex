@@ -12,8 +12,30 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+
+enum class PackSlot(val id: String) {
+    CORE("core"),
+    LOCATIONS("locations"),
+}
+
+data class PackSlotSummarySnapshot(
+    val packName: String?,
+    val fileCount: Int,
+    val totalBytes: Long,
+    val importedAt: String?,
+) {
+    fun toJsonObject(): JSONObject {
+        val obj = JSONObject()
+        obj.put("packName", packName ?: JSONObject.NULL)
+        obj.put("fileCount", fileCount)
+        obj.put("totalBytes", totalBytes)
+        obj.put("importedAt", importedAt ?: JSONObject.NULL)
+        return obj
+    }
+}
 
 data class PackIndexEntry(
     val offset: Long,
@@ -113,6 +135,7 @@ data class MediaPackStatsSnapshot(
     val packVersion: Long,
     val availableBytes: Long,
     val source: String = "proxy",
+    val slots: Map<String, PackSlotSummarySnapshot> = emptyMap(),
 ) {
     fun toJsonObject(): JSONObject {
         val obj = JSONObject()
@@ -136,6 +159,11 @@ data class MediaPackStatsSnapshot(
         } else {
             obj.put("lastManifest", JSONObject.NULL)
         }
+        val slotsObj = JSONObject()
+        for ((k, v) in slots) {
+            slotsObj.put(k, v.toJsonObject())
+        }
+        obj.put("slots", slotsObj)
         obj.put("packVersion", packVersion)
         obj.put("availableBytes", availableBytes)
         obj.put("source", source)
@@ -159,7 +187,7 @@ data class MediaPackClearResult(
 }
 
 /**
- * 单容器图包存储管理器（PKIX Little-Endian + current.ptr 原子切换 + 启动校验后清理残留）。
+ * 双槽位单容器图包存储管理器（PKIX Little-Endian + current.ptr / locations.ptr 原子切换 + 启动校验后清理残留）。
  */
 class MediaPackStore(
     val baseDir: File,
@@ -168,6 +196,7 @@ class MediaPackStore(
     val packsDir: File = File(baseDir, "packs")
     val stagingDir: File = File(baseDir, "staging")
     val currentPtrFile: File = File(baseDir, "current.ptr")
+    val locationsPtrFile: File = File(baseDir, "locations.ptr")
     private val versionFile: File = File(baseDir, "pack-version.txt")
 
     private val lock = Any()
@@ -176,7 +205,10 @@ class MediaPackStore(
     }
 
     @Volatile
-    private var activeSnapshot: ActivePackSnapshot? = null
+    private var coreSnapshot: ActivePackSnapshot? = null
+
+    @Volatile
+    private var locationsSnapshot: ActivePackSnapshot? = null
 
     @Volatile
     private var packVersion: Long = 0L
@@ -192,67 +224,84 @@ class MediaPackStore(
             stagingDir.mkdirs()
 
             packVersion = readPersistedVersion()
-            var loaded: ActivePackSnapshot? = null
 
-            // 先验证 current.ptr 指向的生效包完整合法，再清理残留 staging 和旧包
-            val ptrText = readPointerText()
-            if (!ptrText.isNullOrBlank() && isValidPackDirName(ptrText)) {
-                val candidateDir = File(packsDir, ptrText)
-                if (candidateDir.isDirectory) {
-                    loaded = try {
-                        if (packVersion <= 0L) {
-                            packVersion = 1L
-                            writePersistedVersion(packVersion)
-                        }
-                        loadPackFromDir(ptrText, candidateDir, packVersion)
-                    } catch (_: Exception) {
-                        null
-                    }
-                }
+            // 先分别验证 current.ptr（主包）与 locations.ptr（地点扩展包）指向的生效包，再清理残留 staging 和旧包
+            var coreLoaded = loadSlotFromPointer(currentPtrFile, packVersion)
+            var locationsLoaded = loadSlotFromPointer(locationsPtrFile, packVersion)
+
+            if ((coreLoaded != null || locationsLoaded != null) && packVersion <= 0L) {
+                packVersion = 1L
+                writePersistedVersion(packVersion)
+                coreLoaded = coreLoaded?.copy(packVersion = packVersion)
+                locationsLoaded = locationsLoaded?.copy(packVersion = packVersion)
             }
 
-            activeSnapshot = loaded
+            coreSnapshot = coreLoaded
+            locationsSnapshot = locationsLoaded
 
             // 清理残留 staging 目录
-            cleanupDirectoryChildren(stagingDir, keepName = null)
-            // 仅在确认 current.ptr 校验状态后，清扫非活跃旧包目录
-            cleanupDirectoryChildren(packsDir, keepName = loaded?.packId)
+            cleanupDirectoryChildren(stagingDir, keepNames = emptySet())
+            // 仅在确认双槽位校验状态后，清扫非活跃旧包目录，必须同时保留两个活跃槽位
+            val activePackIds = setOfNotNull(coreLoaded?.packId, locationsLoaded?.packId)
+            cleanupDirectoryChildren(packsDir, keepNames = activePackIds)
         }
     }
 
     fun getCurrentPackVersion(): Long = packVersion
 
-    fun getActiveSnapshot(): ActivePackSnapshot? = activeSnapshot
+    fun getActiveSnapshot(): ActivePackSnapshot? = coreSnapshot ?: locationsSnapshot
+
+    fun getSlotSnapshot(slot: PackSlot): ActivePackSnapshot? = when (slot) {
+        PackSlot.CORE -> coreSnapshot
+        PackSlot.LOCATIONS -> locationsSnapshot
+    }
 
     fun lookup(cacheKey: String): PackLookupResult? {
-        val snap = activeSnapshot ?: return null
-        val entry = snap.index[cacheKey] ?: return null
+        val locSnap = locationsSnapshot
+        if (locSnap != null) {
+            val locEntry = locSnap.index[cacheKey]
+            if (locEntry != null) {
+                return PackLookupResult(
+                    packBinFile = locSnap.packBinFile,
+                    offset = locEntry.offset,
+                    length = locEntry.length,
+                    mimeCode = locEntry.mimeCode,
+                )
+            }
+        }
+        val coreSnap = coreSnapshot ?: return null
+        val coreEntry = coreSnap.index[cacheKey] ?: return null
         return PackLookupResult(
-            packBinFile = snap.packBinFile,
-            offset = entry.offset,
-            length = entry.length,
-            mimeCode = entry.mimeCode,
+            packBinFile = coreSnap.packBinFile,
+            offset = coreEntry.offset,
+            length = coreEntry.length,
+            mimeCode = coreEntry.mimeCode,
         )
     }
 
     fun getStats(availableBytes: Long): MediaPackStatsSnapshot {
-        val snap = activeSnapshot
-        return if (snap != null) {
-            MediaPackStatsSnapshot(
-                fileCount = snap.meta.fileCount,
-                totalBytes = snap.meta.totalBytes,
-                importedDir = baseDir.absolutePath,
-                hasPack = snap.meta.fileCount > 0,
-                packName = snap.meta.packName.ifBlank { null },
-                importedAt = snap.meta.importedAt.ifBlank { null },
-                variants = snap.meta.variants,
-                lastManifestJson = snap.meta.lastManifestJson,
-                packVersion = packVersion,
-                availableBytes = availableBytes,
-                source = "proxy",
+        val core = coreSnapshot
+        val loc = locationsSnapshot
+        val slots = LinkedHashMap<String, PackSlotSummarySnapshot>()
+        if (core != null) {
+            slots[PackSlot.CORE.id] = PackSlotSummarySnapshot(
+                packName = core.meta.packName.ifBlank { null },
+                fileCount = core.meta.fileCount,
+                totalBytes = core.meta.totalBytes,
+                importedAt = core.meta.importedAt.ifBlank { null },
             )
-        } else {
-            MediaPackStatsSnapshot(
+        }
+        if (loc != null) {
+            slots[PackSlot.LOCATIONS.id] = PackSlotSummarySnapshot(
+                packName = loc.meta.packName.ifBlank { null },
+                fileCount = loc.meta.fileCount,
+                totalBytes = loc.meta.totalBytes,
+                importedAt = loc.meta.importedAt.ifBlank { null },
+            )
+        }
+
+        if (core == null && loc == null) {
+            return MediaPackStatsSnapshot(
                 fileCount = 0,
                 totalBytes = 0L,
                 importedDir = baseDir.absolutePath,
@@ -264,8 +313,81 @@ class MediaPackStore(
                 packVersion = packVersion,
                 availableBytes = availableBytes,
                 source = "proxy",
+                slots = slots,
             )
         }
+
+        if (core != null && loc == null) {
+            return MediaPackStatsSnapshot(
+                fileCount = core.meta.fileCount,
+                totalBytes = core.meta.totalBytes,
+                importedDir = baseDir.absolutePath,
+                hasPack = core.meta.fileCount > 0,
+                packName = core.meta.packName.ifBlank { null },
+                importedAt = core.meta.importedAt.ifBlank { null },
+                variants = core.meta.variants,
+                lastManifestJson = core.meta.lastManifestJson,
+                packVersion = packVersion,
+                availableBytes = availableBytes,
+                source = "proxy",
+                slots = slots,
+            )
+        }
+
+        if (core == null && loc != null) {
+            return MediaPackStatsSnapshot(
+                fileCount = loc.meta.fileCount,
+                totalBytes = loc.meta.totalBytes,
+                importedDir = baseDir.absolutePath,
+                hasPack = loc.meta.fileCount > 0,
+                packName = loc.meta.packName.ifBlank { null },
+                importedAt = loc.meta.importedAt.ifBlank { null },
+                variants = loc.meta.variants,
+                lastManifestJson = loc.meta.lastManifestJson,
+                packVersion = packVersion,
+                availableBytes = availableBytes,
+                source = "proxy",
+                slots = slots,
+            )
+        }
+
+        // 双槽共存：fileCount 为双槽 key 并集去重，totalBytes 为物理占用之和，variants 合并计数，manifest 融合地点统计
+        val coreNonNull = core!!
+        val locNonNull = loc!!
+        val mergedKeys = HashSet<String>(coreNonNull.index.size + locNonNull.index.size)
+        mergedKeys.addAll(coreNonNull.index.keys)
+        mergedKeys.addAll(locNonNull.index.keys)
+        val mergedFileCount = mergedKeys.size
+        val mergedTotalBytes = coreNonNull.meta.totalBytes + locNonNull.meta.totalBytes
+
+        val mergedVariants = LinkedHashMap<String, Int>()
+        for ((k, v) in coreNonNull.meta.variants) {
+            mergedVariants[k] = (mergedVariants[k] ?: 0) + v
+        }
+        for ((k, v) in locNonNull.meta.variants) {
+            mergedVariants[k] = (mergedVariants[k] ?: 0) + v
+        }
+
+        val mergedManifestJson = mergeDualSlotManifest(
+            coreManifestJson = coreNonNull.meta.lastManifestJson,
+            locManifestJson = locNonNull.meta.lastManifestJson,
+            mergedVariants = mergedVariants,
+        )
+
+        return MediaPackStatsSnapshot(
+            fileCount = mergedFileCount,
+            totalBytes = mergedTotalBytes,
+            importedDir = baseDir.absolutePath,
+            hasPack = mergedFileCount > 0,
+            packName = coreNonNull.meta.packName.ifBlank { null } ?: locNonNull.meta.packName.ifBlank { null },
+            importedAt = coreNonNull.meta.importedAt.ifBlank { null } ?: locNonNull.meta.importedAt.ifBlank { null },
+            variants = mergedVariants,
+            lastManifestJson = mergedManifestJson,
+            packVersion = packVersion,
+            availableBytes = availableBytes,
+            source = "proxy",
+            slots = slots,
+        )
     }
 
     fun createStagingDirectory(uuid: String): File {
@@ -281,9 +403,14 @@ class MediaPackStore(
     }
 
     /**
-     * 校验暂存目录单容器完整性 -> 原子移入 packs/<packId> -> fsync 切换 current.ptr -> 延迟清理旧包。
+     * 校验暂存目录单容器完整性 -> 原子移入 packs/<packId> -> fsync 切换对应槽位指针 -> 延迟清理旧包。
      */
-    fun activateStagedPack(stagedDir: File, packId: String): ActivePackSnapshot {
+    fun activateStagedPack(
+        stagedDir: File,
+        packId: String,
+        slot: PackSlot = PackSlot.CORE,
+        clearLocationsSlotIfOverlapping: Boolean = false,
+    ): ActivePackSnapshot {
         require(isValidPackDirName(packId)) { "非法的图包目录名：$packId" }
         // 切换前先做完整索引与 Footer 验收
         val preValidated = loadPackFromDir(packId, stagedDir, packVersion + 1L)
@@ -291,7 +418,7 @@ class MediaPackStore(
             throw IOException("图包索引为空，拒绝切换")
         }
 
-        val previousPackDir: File?
+        val staleDirsToClean = ArrayList<File>(2)
         val activated: ActivePackSnapshot
 
         synchronized(lock) {
@@ -302,14 +429,13 @@ class MediaPackStore(
             }
             moveDirectoryAtomically(stagedDir, finalDir)
 
-            // 写 current.ptr.tmp -> fsync -> 原子重命名覆盖 current.ptr
-            writePointerAtomically(packId)
+            // 写对应槽位指针临时文件 -> fsync -> 原子重命名覆盖
+            writeSlotPointerAtomically(slot, packId)
 
             val nextVersion = packVersion + 1L
             packVersion = nextVersion
             writePersistedVersion(nextVersion)
 
-            previousPackDir = activeSnapshot?.packDir?.takeIf { it.name != packId }
             activated = ActivePackSnapshot(
                 packId = packId,
                 packDir = finalDir,
@@ -318,18 +444,38 @@ class MediaPackStore(
                 meta = preValidated.meta,
                 packVersion = nextVersion,
             )
-            activeSnapshot = activated
+
+            when (slot) {
+                PackSlot.CORE -> {
+                    coreSnapshot?.packDir?.takeIf { it.name != packId }?.let { staleDirsToClean.add(it) }
+                    coreSnapshot = activated
+                    if (clearLocationsSlotIfOverlapping) {
+                        clearSlotPointer(PackSlot.LOCATIONS)
+                        locationsSnapshot?.packDir?.takeIf { it.name != packId }?.let { staleDirsToClean.add(it) }
+                        locationsSnapshot = null
+                    }
+                }
+                PackSlot.LOCATIONS -> {
+                    locationsSnapshot?.packDir?.takeIf { it.name != packId }?.let { staleDirsToClean.add(it) }
+                    locationsSnapshot = activated
+                }
+            }
         }
 
         // 旧包延迟清理，避免正在进行的 WebView 切片读取瞬时出错
-        if (previousPackDir != null && previousPackDir.exists()) {
+        for (oldDir in staleDirsToClean) {
+            if (!oldDir.exists()) continue
             if (delayedCleanupMs <= 0L) {
-                deleteRecursively(previousPackDir)
+                synchronized(lock) {
+                    if (coreSnapshot?.packDir?.name != oldDir.name && locationsSnapshot?.packDir?.name != oldDir.name) {
+                        deleteRecursively(oldDir)
+                    }
+                }
             } else {
                 cleanupScheduler.schedule({
                     synchronized(lock) {
-                        if (activeSnapshot?.packDir?.name != previousPackDir.name) {
-                            deleteRecursively(previousPackDir)
+                        if (coreSnapshot?.packDir?.name != oldDir.name && locationsSnapshot?.packDir?.name != oldDir.name) {
+                            deleteRecursively(oldDir)
                         }
                     }
                 }, delayedCleanupMs, TimeUnit.MILLISECONDS)
@@ -339,28 +485,57 @@ class MediaPackStore(
         return activated
     }
 
-    fun clearPack(availableBytes: Long): MediaPackClearResult {
+    fun clearPack(availableBytes: Long, slot: String = "all"): MediaPackClearResult {
+        val normalizedSlot = slot.trim().lowercase(Locale.ROOT).ifEmpty { "all" }
         val deletedFiles: Int
         val deletedBytes: Long
         synchronized(lock) {
-            val prev = activeSnapshot
-            deletedFiles = prev?.meta?.fileCount ?: 0
-            deletedBytes = prev?.meta?.totalBytes ?: 0L
+            when (normalizedSlot) {
+                PackSlot.LOCATIONS.id -> {
+                    val prevLoc = locationsSnapshot
+                    deletedFiles = prevLoc?.meta?.fileCount ?: 0
+                    deletedBytes = prevLoc?.meta?.totalBytes ?: 0L
+                    clearSlotPointer(PackSlot.LOCATIONS)
+                    locationsSnapshot = null
+                    packVersion += 1L
+                    writePersistedVersion(packVersion)
+                    val keepIds = setOfNotNull(coreSnapshot?.packId)
+                    cleanupDirectoryChildren(packsDir, keepNames = keepIds)
+                }
+                PackSlot.CORE.id -> {
+                    val prevCore = coreSnapshot
+                    deletedFiles = prevCore?.meta?.fileCount ?: 0
+                    deletedBytes = prevCore?.meta?.totalBytes ?: 0L
+                    clearSlotPointer(PackSlot.CORE)
+                    coreSnapshot = null
+                    packVersion += 1L
+                    writePersistedVersion(packVersion)
+                    val keepIds = setOfNotNull(locationsSnapshot?.packId)
+                    cleanupDirectoryChildren(packsDir, keepNames = keepIds)
+                }
+                "all" -> {
+                    val prevCore = coreSnapshot
+                    val prevLoc = locationsSnapshot
+                    val unionKeys = HashSet<String>((prevCore?.index?.size ?: 0) + (prevLoc?.index?.size ?: 0))
+                    prevCore?.let { unionKeys.addAll(it.index.keys) }
+                    prevLoc?.let { unionKeys.addAll(it.index.keys) }
+                    deletedFiles = unionKeys.size
+                    deletedBytes = (prevCore?.meta?.totalBytes ?: 0L) + (prevLoc?.meta?.totalBytes ?: 0L)
 
-            if (currentPtrFile.exists()) {
-                currentPtrFile.delete()
+                    clearSlotPointer(PackSlot.CORE)
+                    clearSlotPointer(PackSlot.LOCATIONS)
+                    coreSnapshot = null
+                    locationsSnapshot = null
+                    packVersion += 1L
+                    writePersistedVersion(packVersion)
+
+                    cleanupDirectoryChildren(packsDir, keepNames = emptySet())
+                    cleanupDirectoryChildren(stagingDir, keepNames = emptySet())
+                }
+                else -> {
+                    throw IllegalArgumentException("不支持的图包槽位参数：$slot")
+                }
             }
-            val tmpPtr = File(baseDir, "current.ptr.tmp")
-            if (tmpPtr.exists()) {
-                tmpPtr.delete()
-            }
-
-            activeSnapshot = null
-            packVersion += 1L
-            writePersistedVersion(packVersion)
-
-            cleanupDirectoryChildren(packsDir, keepName = null)
-            cleanupDirectoryChildren(stagingDir, keepName = null)
         }
 
         return MediaPackClearResult(
@@ -371,19 +546,99 @@ class MediaPackStore(
         )
     }
 
-    private fun readPointerText(): String? {
-        if (!currentPtrFile.isFile) return null
+    private fun slotPtrFile(slot: PackSlot): File = when (slot) {
+        PackSlot.CORE -> currentPtrFile
+        PackSlot.LOCATIONS -> locationsPtrFile
+    }
+
+    private fun slotPtrTmpFile(slot: PackSlot): File = when (slot) {
+        PackSlot.CORE -> File(baseDir, "current.ptr.tmp")
+        PackSlot.LOCATIONS -> File(baseDir, "locations.ptr.tmp")
+    }
+
+    private fun loadSlotFromPointer(ptrFile: File, version: Long): ActivePackSnapshot? {
+        val ptrText = readPointerText(ptrFile)
+        if (ptrText.isNullOrBlank() || !isValidPackDirName(ptrText)) return null
+        val candidateDir = File(packsDir, ptrText)
+        if (!candidateDir.isDirectory) return null
         return try {
-            currentPtrFile.readText(StandardCharsets.UTF_8).trim()
+            loadPackFromDir(ptrText, candidateDir, version.coerceAtLeast(1L))
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun writePointerAtomically(packId: String) {
-        val tmpFile = File(baseDir, "current.ptr.tmp")
+    private fun readPointerText(ptrFile: File): String? {
+        if (!ptrFile.isFile) return null
+        return try {
+            ptrFile.readText(StandardCharsets.UTF_8).trim()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writeSlotPointerAtomically(slot: PackSlot, packId: String) {
+        val tmpFile = slotPtrTmpFile(slot)
         writeUtf8WithFsync(tmpFile, packId)
-        atomicReplaceFile(tmpFile, currentPtrFile)
+        atomicReplaceFile(tmpFile, slotPtrFile(slot))
+    }
+
+    private fun clearSlotPointer(slot: PackSlot) {
+        val ptrFile = slotPtrFile(slot)
+        if (ptrFile.exists()) {
+            ptrFile.delete()
+        }
+        val tmpFile = slotPtrTmpFile(slot)
+        if (tmpFile.exists()) {
+            tmpFile.delete()
+        }
+    }
+
+    private fun mergeDualSlotManifest(
+        coreManifestJson: String?,
+        locManifestJson: String?,
+        mergedVariants: Map<String, Int>,
+    ): String? {
+        val coreObj = parseJsonObjectOrNull(coreManifestJson)
+        val locObj = parseJsonObjectOrNull(locManifestJson)
+        val mapCount = maxOf(
+            coreObj?.optInt("locationMapAssetCount", 0) ?: 0,
+            locObj?.optInt("locationMapAssetCount", 0) ?: 0,
+            mergedVariants["location-map"] ?: 0,
+        )
+        val sceneCount = maxOf(
+            coreObj?.optInt("locationSceneAssetCount", 0) ?: 0,
+            locObj?.optInt("locationSceneAssetCount", 0) ?: 0,
+            mergedVariants["location-scene"] ?: 0,
+        )
+        val hasLocation =
+            coreObj?.optBoolean("includesLocationAssets", false) == true ||
+                locObj?.optBoolean("includesLocationAssets", false) == true ||
+                mapCount > 0 ||
+                sceneCount > 0
+
+        if (coreObj == null && locObj == null && !hasLocation) {
+            return null
+        }
+
+        val merged = coreObj ?: JSONObject()
+        merged.put("includesLocationAssets", hasLocation)
+        if (mapCount > 0 || merged.has("locationMapAssetCount") || locObj?.has("locationMapAssetCount") == true) {
+            merged.put("locationMapAssetCount", mapCount)
+        }
+        if (sceneCount > 0 || merged.has("locationSceneAssetCount") || locObj?.has("locationSceneAssetCount") == true) {
+            merged.put("locationSceneAssetCount", sceneCount)
+        }
+        return merged.toString()
+    }
+
+    private fun parseJsonObjectOrNull(raw: String?): JSONObject? {
+        if (raw.isNullOrBlank()) return null
+        return try {
+            JSONObject(raw)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun readPersistedVersion(): Long {
@@ -404,10 +659,10 @@ class MediaPackStore(
         }
     }
 
-    private fun cleanupDirectoryChildren(dir: File, keepName: String?) {
+    private fun cleanupDirectoryChildren(dir: File, keepNames: Set<String>) {
         val children = dir.listFiles() ?: return
         for (child in children) {
-            if (keepName != null && child.name == keepName) continue
+            if (keepNames.contains(child.name)) continue
             deleteRecursively(child)
         }
     }

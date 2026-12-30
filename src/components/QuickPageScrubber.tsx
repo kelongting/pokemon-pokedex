@@ -74,7 +74,13 @@ export function QuickPageScrubber({
 
   const handlePointerDown = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {
-      if (e.button !== 0 || draggingRef.current) return
+      if (e.button !== 0) return
+      if (draggingRef.current) {
+        if (e.pointerType !== 'mouse') return
+        finishDrag()
+      }
+      cleanupWindowRef.current?.()
+      cleanupWindowRef.current = null
       draggingRef.current = true
       latestPageRef.current = pageRef.current
       setIsDragging(true)
@@ -82,11 +88,26 @@ export function QuickPageScrubber({
       const onWindowEnd = () => {
         finishDrag()
       }
-      window.addEventListener('pointerup', onWindowEnd, { once: true })
-      window.addEventListener('pointercancel', onWindowEnd, { once: true })
+      const onWindowMove = (ev: PointerEvent) => {
+        if (ev.pointerType === 'mouse' && (ev.buttons & 1) === 0) finishDrag()
+      }
+      const onWindowBlur = () => {
+        finishDrag()
+      }
+      const onVisibilityChange = () => {
+        if (document.hidden) finishDrag()
+      }
+      window.addEventListener('pointerup', onWindowEnd, { capture: true })
+      window.addEventListener('pointercancel', onWindowEnd, { capture: true })
+      window.addEventListener('pointermove', onWindowMove, { capture: true })
+      window.addEventListener('blur', onWindowBlur)
+      document.addEventListener('visibilitychange', onVisibilityChange)
       cleanupWindowRef.current = () => {
-        window.removeEventListener('pointerup', onWindowEnd)
-        window.removeEventListener('pointercancel', onWindowEnd)
+        window.removeEventListener('pointerup', onWindowEnd, { capture: true })
+        window.removeEventListener('pointercancel', onWindowEnd, { capture: true })
+        window.removeEventListener('pointermove', onWindowMove, { capture: true })
+        window.removeEventListener('blur', onWindowBlur)
+        document.removeEventListener('visibilitychange', onVisibilityChange)
       }
     },
     [finishDrag],

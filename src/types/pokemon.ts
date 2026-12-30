@@ -451,6 +451,13 @@ export interface MediaPackManifest {
   [key: string]: unknown
 }
 
+export interface MediaPackSlotSummary {
+  packName: string | null
+  fileCount: number
+  totalBytes: number
+  importedAt: string | null
+}
+
 export interface MediaPackStats {
   fileCount: number
   totalBytes: number
@@ -463,6 +470,10 @@ export interface MediaPackStats {
   packVersion?: number
   availableBytes?: number
   source?: 'proxy' | 'browser' | 'empty'
+  slots?: {
+    core?: MediaPackSlotSummary
+    locations?: MediaPackSlotSummary
+  }
 }
 
 export type MediaPackImportPhase =

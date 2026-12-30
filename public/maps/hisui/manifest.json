@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "archiveDate": "2026-09-27",
+  "totalBytes": 1039864,
+  "zones": {
+    "obsidian-fieldlands": {
+      "zoneId": "obsidian-fieldlands",
+      "locationId": "hisui-obsidian-fieldlands",
+      "nameZh": "黑曜原野",
+      "sourceFile": "黑曜原野 LA.png",
+      "imageFile": "/maps/hisui/obsidian-fieldlands.webp",
+      "sourceWidth": 1024,
+      "sourceHeight": 1024,
+      "coordWidth": 1024,
+      "coordHeight": 1024,
+      "quality": 84,
+      "bytes": 188850
+    },
+    "crimson-mirelands": {
+      "zoneId": "crimson-mirelands",
+      "locationId": "hisui-crimson-mirelands",
+      "nameZh": "红莲湿地",
+      "sourceFile": "红莲湿地 LA.png",
+      "imageFile": "/maps/hisui/crimson-mirelands.webp",
+      "sourceWidth": 1024,
+      "sourceHeight": 1024,
+      "coordWidth": 1024,
+      "coordHeight": 1024,
+      "quality": 84,
+      "bytes": 200462
+    },
+    "cobalt-coastlands": {
+      "zoneId": "cobalt-coastlands",
+      "locationId": "hisui-cobalt-coastlands",
+      "nameZh": "群青海岸",
+      "sourceFile": "群青海岸 LA.png",
+      "imageFile": "/maps/hisui/cobalt-coastlands.webp",
+      "sourceWidth": 1024,
+      "sourceHeight": 1024,
+      "coordWidth": 1024,
+      "coordHeight": 1024,
+      "quality": 84,
+      "bytes": 159646
+    },
+    "coronet-highlands": {
+      "zoneId": "coronet-highlands",
+      "locationId": "hisui-coronet-highlands",
+      "nameZh": "天冠山麓",
+      "sourceFile": "天冠山麓 LA.png",
+      "imageFile": "/maps/hisui/coronet-highlands.webp",
+      "sourceWidth": 2048,
+      "sourceHeight": 2048,
+      "coordWidth": 1024,
+      "coordHeight": 1024,
+      "quality": 84,
+      "bytes": 215612
+    },
+    "alabaster-icelands": {
+      "zoneId": "alabaster-icelands",
+      "locationId": "hisui-alabaster-icelands",
+      "nameZh": "纯白冻土",
+      "sourceFile": "纯白冻土 LA.png",
+      "imageFile": "/maps/hisui/alabaster-icelands.webp",
+      "sourceWidth": 2048,
+      "sourceHeight": 2048,
+      "coordWidth": 1024,
+      "coordHeight": 1024,
+      "quality": 84,
+      "bytes": 275294
+    }
+  }
+}

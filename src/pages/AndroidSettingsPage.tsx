@@ -35,6 +35,7 @@ import { OPEN_SKIN_GALLERY_EVENT } from '@/components/PokedexFrame'
 import { GAME_VERSIONS, type GameVersionInfo } from '@/data/gameVersions'
 import { useTheme } from '@/hooks/useTheme'
 import {
+  clearAndroidMediaPack,
   copyTextSafely,
   getAndroidCacheStats,
   getAndroidDeviceInfo,
@@ -56,6 +57,7 @@ import {
   getMediaPackStats,
   pickMediaPackViaAndroid,
   startAndroidMediaPackImport,
+  syncAndroidMediaPackVersion,
 } from '@/lib/mediaCache'
 import { isAndroidApp } from '@/lib/platform'
 import { getSkinDefinition } from '@/lib/skins'
@@ -125,10 +127,12 @@ export function AndroidSettingsPage() {
   const [pickedPreview, setPickedPreview] = useState<AndroidPickMediaPackResult | null>(null)
   const [replaceConfirmOpen, setReplaceConfirmOpen] = useState(false)
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false)
+  const [removeLocationsConfirmOpen, setRemoveLocationsConfirmOpen] = useState(false)
 
   const [importProgress, setImportProgress] = useState<MediaPackImportProgress | null>(null)
   const [cancelingImport, setCancelingImport] = useState(false)
   const [removingPack, setRemovingPack] = useState(false)
+  const [removingLocations, setRemovingLocations] = useState(false)
   const [clearingCache, setClearingCache] = useState(false)
   const lastTerminalPhaseRef = useRef<string | null>(null)
 
@@ -320,7 +324,7 @@ export function AndroidSettingsPage() {
   }
 
   const handleConfirmRemovePack = async () => {
-    if (removingPack || isImporting) return
+    if (removingPack || removingLocations || isImporting) return
     setRemovingPack(true)
     try {
       const next = await clearMediaPack()
@@ -341,6 +345,32 @@ export function AndroidSettingsPage() {
       })
     } finally {
       setRemovingPack(false)
+    }
+  }
+
+  const handleConfirmRemoveLocationsPack = async () => {
+    if (removingLocations || removingPack || isImporting) return
+    setRemovingLocations(true)
+    try {
+      const next = await clearAndroidMediaPack('locations')
+      syncAndroidMediaPackVersion(next.packVersion)
+      setPackStats((prev) => ({
+        ...next,
+        availableBytes: prev?.availableBytes,
+      }))
+      setRemoveLocationsConfirmOpen(false)
+      void refreshAllStats()
+      toast.success('已移除地点增强扩展包', {
+        description: coreSlot
+          ? '核心主图包完好保留，未受任何影响。'
+          : '已释放地点扩展包存储空间。',
+      })
+    } catch (err) {
+      toast.error('移除地点扩展包失败', {
+        description: err instanceof Error ? err.message : '请稍后重试',
+      })
+    } finally {
+      setRemovingLocations(false)
     }
   }
 
@@ -390,6 +420,12 @@ export function AndroidSettingsPage() {
       `玻璃模式：${hdLiquidGlass ? '高清液态玻璃（实验性）' : '轻量光学材质（默认）'}`,
       `当前皮肤：${skin.name} (${skin.id})`,
       `离线图包：${packStats?.hasPack ? `${packStats.packName || '已导入'} (${packStats.fileCount} 项 / ${formatBytes(packStats.totalBytes)})` : '未导入'}`,
+      ...(coreSlot
+        ? [`核心主图包：${coreSlot.packName || '核心主包'} (${coreSlot.fileCount} 项 / ${formatBytes(coreSlot.totalBytes)})`]
+        : []),
+      ...(locationsSlot
+        ? [`地点扩展包：${locationsSlot.packName || '地点扩展包'} (${locationsSlot.fileCount} 项 / ${formatBytes(locationsSlot.totalBytes)})`]
+        : []),
       `在线缓存：${cacheStats ? `${cacheStats.fileCount} 项 / ${formatBytes(cacheStats.totalBytes)}` : '—'}`,
     ]
     const ok = await copyTextSafely(lines.join('\n'), '图鉴诊断信息')
@@ -409,6 +445,23 @@ export function AndroidSettingsPage() {
     }
     return null
   }, [packStats?.availableBytes, deviceInfo?.availableInternalBytes])
+
+  const coreSlot = useMemo(() => {
+    const slot = packStats?.slots?.core
+    if (!slot || (slot.fileCount <= 0 && slot.totalBytes <= 0)) return null
+    return slot
+  }, [packStats?.slots?.core])
+
+  const locationsSlot = useMemo(() => {
+    const slot = packStats?.slots?.locations
+    if (!slot || (slot.fileCount <= 0 && slot.totalBytes <= 0)) return null
+    return slot
+  }, [packStats?.slots?.locations])
+
+  const hasCoreSlot = Boolean(coreSlot)
+  const hasLocationsSlot = Boolean(locationsSlot)
+  const isDualSlotActive = hasCoreSlot && hasLocationsSlot
+  const isIncrementalLocationsPick = pickedPreview?.detectedSlot === 'locations' && hasCoreSlot
 
   const packLocationAssetCounts = useMemo(() => {
     const fromVarMap = packStats?.variants?.['location-map']
@@ -513,9 +566,9 @@ export function AndroidSettingsPage() {
               <FolderArchive className="size-5" />
             </span>
             <div>
-              <h2 className="text-sm font-bold text-[var(--dex-text)]">离线资源管理（单容器图包）</h2>
+              <h2 className="text-sm font-bold text-[var(--dex-text)]">离线资源管理（双槽位图包）</h2>
               <p className="text-[11px] text-[var(--dex-text-muted)]">
-                无网络环境下本地零延迟加载全世代立绘、道具图标、地点图集与宝可梦叫声
+                无网络环境下本地零延迟加载立绘、道具、地点图集与叫声，支持主包与地点扩展包独立共存
               </p>
             </div>
           </div>
@@ -569,6 +622,87 @@ export function AndroidSettingsPage() {
           )}
         </div>
 
+        {/* 双槽位独立明细（核心主图包 + 地点增强扩展包） */}
+        {packStats?.hasPack && (hasCoreSlot || hasLocationsSlot) && (
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div className="flex flex-col gap-1 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-[var(--dex-text)]">核心主图包</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    hasCoreSlot
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  {hasCoreSlot ? '已挂载' : '未导入'}
+                </span>
+              </div>
+              {coreSlot ? (
+                <>
+                  <span className="truncate text-[11px] font-medium text-[var(--dex-text)]">
+                    {coreSlot.packName || '核心主图包'}
+                  </span>
+                  <span className="lg-num text-[11px] text-[var(--dex-text-muted)]">
+                    {coreSlot.fileCount.toLocaleString('zh-CN')} 项 · {formatBytes(coreSlot.totalBytes)}
+                  </span>
+                  <span className="lg-num text-[10px] text-[var(--dex-text-muted)]">
+                    导入于 {formatDateTime(coreSlot.importedAt)}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[11px] text-[var(--dex-text-muted)]">
+                  暂未导入核心主图包，可随时导入并与地点扩展包共存。
+                </span>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1 rounded-2xl border border-teal-500/35 bg-teal-500/6 p-3 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-[var(--dex-text)]">地点增强扩展包</span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                    hasLocationsSlot
+                      ? 'bg-teal-500/20 text-teal-800 dark:text-teal-200'
+                      : 'bg-[var(--dex-panel-bg)] text-[var(--dex-text-muted)]'
+                  }`}
+                >
+                  {hasLocationsSlot ? '独立槽位' : '未挂载'}
+                </span>
+              </div>
+              {locationsSlot ? (
+                <>
+                  <span className="truncate text-[11px] font-medium text-[var(--dex-text)]">
+                    {locationsSlot.packName || '地点增强扩展包'}
+                  </span>
+                  <span className="lg-num text-[11px] text-[var(--dex-text-muted)]">
+                    {locationsSlot.fileCount.toLocaleString('zh-CN')} 项 ·{' '}
+                    {formatBytes(locationsSlot.totalBytes)}
+                  </span>
+                  <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="lg-num text-[10px] text-[var(--dex-text-muted)]">
+                      {formatDateTime(locationsSlot.importedAt)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isImporting || removingPack || removingLocations}
+                      onClick={() => setRemoveLocationsConfirmOpen(true)}
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-rose-400/60 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-700 active:scale-[0.98] disabled:opacity-50 dark:border-rose-500/45 dark:text-rose-300"
+                    >
+                      <Trash2 className="size-3" />
+                      <span>{removingLocations ? '移除中…' : '移除地点扩展包'}</span>
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <span className="text-[11px] text-[var(--dex-text-muted)]">
+                  可独立导入地点定位动图与实景扩展包，不会覆盖核心主图包。
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* 预检结果卡片 */}
         {pickedPreview && !pickedPreview.canceled && (
           <div
@@ -604,6 +738,31 @@ export function AndroidSettingsPage() {
             {pickedPreview.displayName && (
               <p className="break-all font-semibold">{pickedPreview.displayName}</p>
             )}
+
+            {!previewErrorText && isIncrementalLocationsPick && (
+              <div className="flex items-start gap-2 rounded-xl border border-teal-500/50 bg-teal-500/12 px-2.5 py-2 text-[11px] font-semibold text-teal-900 dark:border-teal-400/45 dark:bg-teal-950/55 dark:text-teal-100">
+                <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-teal-600 dark:text-teal-300" />
+                <span>检测到独立地点扩展包，将增量挂载至独立槽位，不会覆盖现有主图包</span>
+              </div>
+            )}
+
+            {!previewErrorText &&
+              pickedPreview.detectedSlot === 'locations' &&
+              !hasCoreSlot && (
+                <div className="flex items-start gap-2 rounded-xl border border-teal-500/40 bg-teal-500/8 px-2.5 py-1.5 text-[11px] font-medium text-teal-900 dark:text-teal-200">
+                  <Info className="mt-0.5 size-3.5 shrink-0 text-teal-600 dark:text-teal-300" />
+                  <span>识别槽位：地点增强扩展包（独立槽位）。后续导入核心主图包可与之共存。</span>
+                </div>
+              )}
+
+            {!previewErrorText &&
+              pickedPreview.detectedSlot === 'core' &&
+              hasLocationsSlot && (
+                <div className="flex items-start gap-2 rounded-xl border border-sky-500/40 bg-sky-500/8 px-2.5 py-1.5 text-[11px] font-medium text-sky-900 dark:text-sky-200">
+                  <Info className="mt-0.5 size-3.5 shrink-0 text-sky-600 dark:text-sky-300" />
+                  <span>识别槽位：核心主图包。若新主包已自带地点图集，导入完成后会自动清理旧冗余扩展槽。</span>
+                </div>
+              )}
 
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               {typeof pickedPreview.fileSize === 'number' && pickedPreview.fileSize > 0 && (
@@ -657,7 +816,13 @@ export function AndroidSettingsPage() {
                   className="inline-flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-[var(--dex-accent)] px-4 text-sm font-bold text-[var(--dex-accent-contrast)] active:scale-[0.99] disabled:opacity-50"
                 >
                   <Upload className="size-4" />
-                  <span>{packStats?.hasPack ? '替换现有图包并导入' : '开始前台导入'}</span>
+                  <span>
+                    {isIncrementalLocationsPick
+                      ? '增量挂载地点扩展包'
+                      : packStats?.hasPack
+                        ? '替换现有图包并导入'
+                        : '开始前台导入'}
+                  </span>
                 </button>
               </div>
             )}
@@ -755,12 +920,14 @@ export function AndroidSettingsPage() {
           {packStats?.hasPack && (
             <button
               type="button"
-              disabled={isImporting || removingPack}
+              disabled={isImporting || removingPack || removingLocations}
               onClick={() => setRemoveConfirmOpen(true)}
               className="inline-flex min-h-12 cursor-pointer items-center justify-center gap-1.5 rounded-2xl border border-rose-400/60 bg-rose-500/10 px-4 text-sm font-semibold text-rose-700 active:scale-[0.99] disabled:opacity-50 dark:border-rose-500/45 dark:text-rose-300"
             >
               <Trash2 className="size-4" />
-              <span>{removingPack ? '移除中…' : '移除离线包'}</span>
+              <span>
+                {removingPack ? '移除中…' : isDualSlotActive ? '移除全部离线包' : '移除离线包'}
+              </span>
             </button>
           )}
         </div>
@@ -1073,7 +1240,7 @@ export function AndroidSettingsPage() {
         </dl>
       </section>
 
-      {/* 替换现有离线图包二次确认弹窗 */}
+      {/* 替换现有离线图包 / 增量挂载地点扩展包二次确认弹窗 */}
       <GlassDialog alert open={replaceConfirmOpen} onOpenChange={setReplaceConfirmOpen}>
         <GlassDialogContent
           tint={isDark ? 0.88 : 0.96}
@@ -1081,17 +1248,75 @@ export function AndroidSettingsPage() {
           className="text-[var(--dex-dialog-text)]"
         >
           <GlassDialogTitle className="flex items-center gap-2 text-[var(--dex-dialog-text)]">
-            <AlertTriangle className="size-5 shrink-0 text-amber-500" />
-            <span>替换现有离线图包？</span>
+            {isIncrementalLocationsPick ? (
+              <CheckCircle2 className="size-5 shrink-0 text-teal-500" />
+            ) : (
+              <AlertTriangle className="size-5 shrink-0 text-amber-500" />
+            )}
+            <span>
+              {isIncrementalLocationsPick ? '增量挂载地点扩展包？' : '替换现有离线图包？'}
+            </span>
           </GlassDialogTitle>
           <GlassDialogDescription className="text-[var(--dex-dialog-text-muted)]">
-            当前已导入「{packStats?.packName || '离线图包'}」（{packStats?.fileCount ?? 0} 项）。
-            开始导入新包「{pickedPreview?.displayName || '所选图包'}」后，旧图包将安全保留直到新包完整校验成功后再原子切换；中途取消或失败不会丢失旧包。
+            {isIncrementalLocationsPick ? (
+              <>
+                <strong className="block pb-1.5 text-teal-700 dark:text-teal-300">
+                  检测到独立地点扩展包，将增量挂载至独立槽位，不会覆盖现有主图包。
+                </strong>
+                核心主图包「{coreSlot?.packName || '核心主包'}」（
+                {coreSlot?.fileCount.toLocaleString('zh-CN') ?? 0} 项）将完好保留；
+                {hasLocationsSlot
+                  ? '旧的地点增强扩展包会在新包校验通过后原子替换，中途取消或失败不会丢失旧包。'
+                  : '即将挂载新包「' + (pickedPreview?.displayName || '地点扩展包') + '」。'}
+              </>
+            ) : (
+              <>
+                当前已导入「{packStats?.packName || '离线图包'}」（{packStats?.fileCount ?? 0} 项）。
+                开始导入新包「{pickedPreview?.displayName || '所选图包'}
+                」后，旧图包将安全保留直到新包完整校验成功后再原子切换；中途取消或失败不会丢失旧包。
+              </>
+            )}
           </GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose>取消</GlassDialogClose>
             <GlassDialogClose variant="solid" onClick={() => void executeStartImport()}>
-              确认替换并导入
+              {isIncrementalLocationsPick ? '确认增量挂载' : '确认替换并导入'}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      {/* 移除独立地点扩展包二次确认弹窗（不影响核心主图包） */}
+      <GlassDialog
+        alert
+        open={removeLocationsConfirmOpen}
+        onOpenChange={setRemoveLocationsConfirmOpen}
+        dismissible={!removingLocations}
+      >
+        <GlassDialogContent
+          tint={isDark ? 0.88 : 0.96}
+          optics={dialogOptics}
+          className="text-[var(--dex-dialog-text)]"
+        >
+          <GlassDialogTitle className="flex items-center gap-2 text-[var(--dex-dialog-text)]">
+            <AlertTriangle className="size-5 shrink-0 text-amber-500" />
+            <span>确认移除地点增强扩展包？</span>
+          </GlassDialogTitle>
+          <GlassDialogDescription className="text-[var(--dex-dialog-text-muted)]">
+            移除「{locationsSlot?.packName || '地点增强扩展包'}」后将释放{' '}
+            {formatBytes(locationsSlot?.totalBytes ?? 0)} 空间。
+            {hasCoreSlot
+              ? `现有的核心主图包（${coreSlot?.fileCount.toLocaleString('zh-CN') ?? 0} 项）将完好保留，不受任何影响。`
+              : '断网状态下地点定位动图与游戏实景图将回退为离线互动底图。'}
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose disabled={removingLocations}>取消</GlassDialogClose>
+            <GlassDialogClose
+              variant="destructive"
+              disabled={removingLocations}
+              onClick={() => void handleConfirmRemoveLocationsPack()}
+            >
+              {removingLocations ? '正在移除…' : '仅移除地点扩展包'}
             </GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
@@ -1111,10 +1336,14 @@ export function AndroidSettingsPage() {
         >
           <GlassDialogTitle className="flex items-center gap-2 text-[var(--dex-dialog-text)]">
             <AlertTriangle className="size-5 shrink-0 text-rose-500" />
-            <span>确认移除离线图片包？</span>
+            <span>
+              {isDualSlotActive ? '确认移除全部离线图片包？' : '确认移除离线图片包？'}
+            </span>
           </GlassDialogTitle>
           <GlassDialogDescription className="text-[var(--dex-dialog-text-muted)]">
-            移除后将释放 {formatBytes(packStats?.totalBytes ?? 0)} 空间，但在断网状态下将无法离线加载图包内的立绘、道具图标、地点图集与宝可梦叫声（在线按需缓存不受影响，联网后会自动按需重新加载）。
+            移除后将释放 {formatBytes(packStats?.totalBytes ?? 0)} 空间
+            {isDualSlotActive ? '（同时移除核心主图包与地点增强扩展包）' : ''}
+            ，但在断网状态下将无法离线加载图包内的立绘、道具图标、地点图集与宝可梦叫声（在线按需缓存不受影响，联网后会自动按需重新加载）。
           </GlassDialogDescription>
           <GlassDialogFooter>
             <GlassDialogClose disabled={removingPack}>取消</GlassDialogClose>
@@ -1123,7 +1352,7 @@ export function AndroidSettingsPage() {
               disabled={removingPack}
               onClick={() => void handleConfirmRemovePack()}
             >
-              {removingPack ? '正在移除…' : '确认移除'}
+              {removingPack ? '正在移除…' : isDualSlotActive ? '确认移除全部' : '确认移除'}
             </GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>

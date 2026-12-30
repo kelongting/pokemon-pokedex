@@ -58,6 +58,82 @@ export interface RegionMeta {
   locationCount: number
 }
 
+export type HisuiZoneId =
+  | 'obsidian-fieldlands'
+  | 'crimson-mirelands'
+  | 'cobalt-coastlands'
+  | 'coronet-highlands'
+  | 'alabaster-icelands'
+
+export type HisuiLayerKey =
+  | 'ground'
+  | 'water'
+  | 'air'
+  | 'alpha'
+  | 'distortion'
+  | 'outbreak'
+  | 'tree_ore'
+  | 'special'
+
+export interface HisuiSpawnRecord {
+  pokemonId: number
+  formKey?: string
+  formLabel?: string
+  nameZh: string
+  rawType: string
+  time: string
+  weather: string
+  level?: string
+  rate?: string
+  alphaLevel?: string
+  alphaRate?: string
+}
+
+export interface HisuiMapSpot {
+  spotId: string
+  x: number
+  y: number
+  radius: number
+  layer: HisuiLayerKey
+  rawType: string
+  isIconMarker?: boolean
+  spawns: HisuiSpawnRecord[]
+}
+
+export interface HisuiPokemonSummary {
+  pokemonId: number
+  formKey?: string
+  formLabel?: string
+  nameZh: string
+  pinyinInitials: string
+  spotIds: string[]
+  hasAlpha: boolean
+  layers: HisuiLayerKey[]
+}
+
+export interface HisuiZoneMapDataset {
+  version: number
+  zoneId: HisuiZoneId
+  locationId: string
+  nameZh: string
+  archiveDate: string
+  imageFile: string
+  coordWidth: number
+  coordHeight: number
+  layerCounts: Record<HisuiLayerKey, number>
+  spots: HisuiMapSpot[]
+  spawnsBySpot?: Record<string, HisuiSpawnRecord[]>
+  pokemonList: HisuiPokemonSummary[]
+}
+
+export interface LocationSubRef {
+  id: string
+  nameZh: string
+  category: LocationCategory
+  wildCount: number
+  itemCount: number
+}
+
 export interface LocationIndexItem {
   id: string
   nameZh: string
@@ -76,6 +152,7 @@ export interface LocationIndexItem {
   parentLocationId?: string
   parentNameZh?: string
   coordinateNote?: string
+  hisuiZoneId?: HisuiZoneId
   wildCount: number
   itemCount: number
   tmCount: number
@@ -162,6 +239,7 @@ export interface LocationDetail extends LocationIndexItem {
   facilities?: string[]
   specialNotes?: string[]
   linkedSubPages?: string[]
+  subLocations?: LocationSubRef[]
   relatedBossIds?: string[]
   verification: LocationVerificationMeta
 }

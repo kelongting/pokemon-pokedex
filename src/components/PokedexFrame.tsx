@@ -2098,16 +2098,16 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                 reveal="招式"
                 title={
                   draftMoveCount > 0
-                    ? `招式工坊（反查草稿已选 ${draftMoveCount} 个招式）`
+                    ? `多招式反查（反查草稿已选 ${draftMoveCount} 个招式）`
                     : '招式工坊'
                 }
                 aria-label={
                   draftMoveCount > 0
-                    ? `进入招式工坊（反查草稿已选 ${draftMoveCount} 个招式）`
+                    ? `进入多招式反查（反查草稿已选 ${draftMoveCount} 个招式）`
                     : '进入招式工坊'
                 }
                 aria-current={isMovesActive ? 'page' : undefined}
-                onClick={() => navigate('/moves')}
+                onClick={() => navigate(draftMoveCount > 0 ? '/moves?tab=combo' : '/moves')}
                 className={`!min-w-8 sm:!min-w-10 xl:[--glass-open:1] ${
                   isMovesActive
                     ? isLightHeader

@@ -10,6 +10,92 @@
 
 ## 2026 Q4
 
+### 2026-12-30 — `[修复]` 修复顶栏「招式」带角标点击落错标签页并补齐桌面端「多招式反查」角标
+
+- **改动内容**：
+  - **顶栏「招式」按钮按角标智能分流（`src/components/PokedexFrame.tsx`）**：当反查草稿已选招式数大于 0 时，点击顶栏亮起黄色角标的「招式」按钮直接跳转至「多招式反查」（`/moves?tab=combo`），无角标时仍进入默认首页「全量招式百科」（`/moves`）；同步更新悬停与无障碍提示文案，并保留「探索」菜单与安卓工具页等明确「招式百科」入口的默认落点不变。
+  - **桌面端「多招式反查」标签页补齐数字角标（`src/pages/MovesWorkshopPage.tsx`）**：与既有安卓端保持一致，在桌面端「多招式反查」标签上显示同色系反查草稿已选数量角标及完整无障碍读屏说明，让用户在「全量招式百科」视图也能一眼定位顶栏角标的来源与清空入口。
+  - **验证结果**：`npm run typecheck` **0 错误**；`npm run build` 成功（Vite **3.17s**，`MovesWorkshopPage` 152.19 kB / gzip 35.43 kB）。本次未运行真实浏览器点击与暗色模式截图复测，建议验收时在已有反查草稿状态下分别从首页与「全量招式百科」点击顶栏「招式」确认直达「多招式反查」，并核对 `GlassTabs` 滑动透镜对角标的渲染效果。
+
+### 2026-12-30 — `[优化]` 优化对战工坊属性选择器辨识度、补齐已选双槽位并精简防御相性速览
+
+- **改动内容**：
+  - **重构属性选择条视觉层次（`TypePickerBar.tsx` / `CoverageCheckPanel.tsx`）**：将「克制与打手」属性条、模拟太晶化属性条及「打击面体检」桌面端与安卓端 6×3 键盘矩阵的未选态统一改为素雅中性浅底 + 柔和边框 + 正文字色 + 彩色属性图标，消除 18 枚彩色底互相抢戏的问题；选中态点亮饱满实心彩色底、纯白文字图标、双层同色系清晰外环与柔光（替换原先随白色文字变白隐形的默认 ring），并追加白色小对勾（安卓 6×3 矩阵改用右上角悬浮徽章防窄屏文字溢出）。
+  - **补齐「克制与打手」已选 2 槽位（`TypePickerBar.tsx`）**：在「点选对手属性」标题旁新增 2 个紧凑槽位（空槽虚线占位，已选显示对应属性小徽章与一键移除叉号），与「打击面体检」交互风格统一。
+  - **精简「防御相性速览」冗余倍率条（`CounterLabPanel.tsx`）**：按方案 A 双端直接移除底部重复的全 18（或当世代）属性倍率明细条（含桌面平铺条与安卓折叠块），清理孤立的展开状态与未使用的 `getEffectivenessStyle` 导入，使核心弱点/抗性/免疫分桶与推荐打手区更紧凑突出。
+  - **验证结果**：`npm run typecheck` **0 错误**；`npm run build` 成功（Vite **3.66s**，`BattleWorkshopPage` 349.81 kB / gzip 91.88 kB）；`node --test tests/*.test.ts` 共 **257** 条中 **255** 通过、**2** 条失败，失败均来自与本次改动无关的 `tests/liquidGlassDragRelease.test.ts`（全局 skill 目录 `controls/RangeSlider.tsx` 字节不一致及 `manifest.json` 实际 44 项 vs 预期 40 项）。本次未执行真实浏览器与安卓真机可视化实测，建议验收时核对浅色/深色主题与太晶化、安卓 6×3 矩阵表现。
+
+### 2026-12-30 — `[修复]` 修复液态玻璃滑轨及拖拽控件松开鼠标左键后偶发粘滞
+
+- **改动内容**：
+  - **补齐本项目 8 个交互文件四道防粘滞防线**：针对 `src/components/liquid-glass/controls/RangeSlider.tsx`、`Switch.tsx`、`glass-slide-to-confirm.tsx`、`glass-date-reel.tsx` 四个捕获型控件及 `glass-lens.tsx`、`engine.ts`、`controls/glass/runtime.ts` 与 `src/components/QuickPageScrubber.tsx`，统一补齐鼠标左键状态自检（`pointerType === 'mouse' && (buttons & 1) === 0`）、`lostpointercapture` 监听与 `try/catch` 捕获释放、拖拽期窗口级 `pointerup`/`pointercancel`（`capture: true`）+ `blur` + `document` `visibilitychange`（`document.hidden`）兜底与卸载对称解绑、鼠标新按下对残留拖拽态自愈（触摸保持忽略），以及收尾时 `invalidate()` / `wake()` / `lightMoved()` 唤醒；`pointerup` 均先清空活跃拖拽引用再释放捕获与执行回调，防止紧随其后的 `lostpointercapture` 误回滚、误二次翻转或误取消。
+  - **复核拦截并修复 `Switch.tsx` 同步释放顺序隐患**：独立审查发现 `Switch.tsx` 的 `finishPointerUp` 原在 `releasePointerCapture(d.id)` 之后才读取并清零 `s.dragPos`，同步触发 `lostpointercapture` 时可能使慢拖过半被误判为 `false`；已在项目与全局 skill 同步改为先暂存 `const dragPos = s.dragPos` 并置 `s.dragPos = null`。
+  - **同步全局 skill 并新增自动化回归测试**：将 7 个液态玻璃资产文件同步至 `~/.agents/skills/liquid-glass-studio/`（5 个同源无差异控件逐字节一致，`engine.ts` 与 `runtime.ts` 保留项目既有自定义优化并做到防粘滞逻辑对等），更新 `references/manifest.json` 全部 **40/40** 条 SHA-256（`/Users/mac/.gemini/config/skills/liquid-glass-studio/` 保持未动）；新增 `tests/liquidGlassDragRelease.test.ts`（3 组 **17** 用例），覆盖项目 8 文件护栏与事件顺序契约、skill 资产同步与哈希校验、以及 4 类控件关键边界状态机模拟。
+  - **验证结果与未覆盖范围**：`npm run typecheck` **0 错误**（11.19s）、`node --test tests/liquidGlassDragRelease.test.ts` **17/17 PASS**（3 组，128.36 ms）、`node --test tests/*.test.ts` **257/257 PASS**（78 组，5.49s）、`npm run build` 成功（Vite 3.24s，总耗时 13.96s）、`install.mjs copy` 与 `verify` 均通过（**40/40** 有效哈希，临时目录已清理）；本轮尚未执行真实浏览器鼠标/触控板拖拽与移动端触摸 E2E 实测，建议验收时补充手动拖动滑块、开关、透镜与切窗口失焦复测。
+- **原因 / 复盘**：
+  - 原有手写拖拽逻辑缺少鼠标左键按键状态自检、`lostpointercapture` 监听以及窗口失焦/切后台/捕获阶段松开的全局兜底，导致在窗口外松手、多键组合松左键或被上层中断事件时拖拽态残留、画布未唤醒，且残留态还会拦截后续新点击。
+
+### 2026-12-30 — `[优化]` 地点速览抽屉来源定位自动置顶、完整展示与可展开预览
+
+- **改动内容**：
+  - **新增来源定位优先级与兜底匹配模块（`src/lib/locationPeekHelpers.ts`）**：抽象纯函数 `prioritizeLocationItems`、`prioritizeLocationWild` 与 `buildFullMapUrl`，按强 ID（`tmId` / `itemId` / `pokemonId`）匹配并在缺 `tmId` 的条目上按归一化编号与招式名安全兜底（防跨世代误命中）；同一实体存在多条记录时按世代与版本亲和度（含 `XY` 等连写分词）降序置顶，且命中项数量超过默认预览上限（道具 24 / 野生 20）时永不裁切。
+  - **优化 `LocationPeekDrawer` 速览体验（`src/components/LocationPeekDrawer.tsx`）**：来源命中项自动置顶并挂载「定位命中」徽章、取消标题与获取条件的单行截断以完整呈现走法说明；命中区与普通区交界处增加轻量分隔线；底部纯提示文案升级为可点击「展开其余 X 条（共 Y 条）」/「收起其余条目」按钮；切换地点或抽屉内漫步时自动隔离原 `sourceContext` 并重置展开态；「在地区地图中探索」透传 `ver`、`tab=items` 与源宝可梦 `pokemon` 参数；列表 `key` 改用 `originalIndex` 保障重排稳定，零新增 `backdrop-blur` 或 WebGL 实例。
+  - **补齐安卓端招式机卡片地点锚点入口（`src/pages/ItemsPage.tsx`）**：将安卓端 Tab 2 招式机卡片第 3 行纯文本改为 `LocationRichText`（外层容器改为 `<div>` 避免 `<p>` 内嵌 `<button>`），与桌面端共享完整地点速览定位体验。
+  - **新增单测与全量验证（`tests/locationPeekHelpers.test.ts`）**：覆盖编号/中文名解析、卡洛斯冠军之路 `TM03 精神冲击` 黄金回归（原第 59 位默认置顶至第 0 位）、全量 **1,930 条** TM 地点超链接默认折叠态 **100%** 置顶命中、兜底与跨世代防误命中、道具/野生优先级与超上限永不裁切及 `buildFullMapUrl` 透传；通过 `npm run typecheck`（**0 错误**）、`node --test tests/*.test.ts`（**240/240 PASS**，75 suites，6,468.47 ms）与 `npm run build`（**3.97s**）。
+- **原因 / 复盘**：
+  - 全库 1,268 个地点中，道具超过 24 条的有 321 个、野生超过 20 条的有 404 个，2,154 条地点招式机中有 1,275 条排在第 24 条之后（如卡洛斯冠军之路 60 条中 `TM03 精神冲击` 排第 59 位），抽屉原先按原序硬截断且单行省略导致用户必须跳转全屏地图才能查到目标信息。
+
+### 2026-12-30 — `[优化]` 关都互动总图升级 Switch LGPE 高清双画布、无坐标智能默认动图、传统子建筑坐标继承与旁支漏洞清理
+
+- **改动内容**：
+  - **关都互动总图升级 Switch LGPE 高清主图 + HGSS 边界副图（`[优化]` / `[修改]`）**：扩展 `scripts/build_region_maps.py` 支持 JPEG 原图、`crop_rect` 精确裁切及 `cropOrigin` 坐标平移，将 `kanto` 主画布由旧 NDS 像素图 `关都 HGSS Map.png`（192×145）升级为裁去右侧气泡 UI 与底部白条后的 Switch 高清图 `关都 LGPE Map.jpg`（**1106×992 / 80.5 KB WebP**，完整映射 68 处地点、44 个 `<imagemap>` 形状 0 越界）；保留 `kanto-hgss` 边界副图（`关都 HGSS Map.png`，7.5 KB）承接 LGPE 未覆盖的 **5 处**城都边界道路/瀑布（`23`/`26`/`27`/`28号道路`、`都城瀑布`）。总画布 21 → **22 张**（目录总计 **1.82 MB** ≤ 4.50 MB）。
+  - **无互动坐标智能默认展示原版定位图与图幅胶囊优化（`[优化]`）**：升级 `src/components/maps/LocationMapStage.tsx`，当 `coordinateType === 'region_only'` 且具备原版定位图（非洗翠精细图）时默认自动切至原版定位图/闪烁动图视角，切回有坐标地点时自动恢复互动总图，手动切换胶囊则尊重用户偏好；互动总图底部 `region_only` 提示条内嵌「查看原版闪烁动图 →」/「打开精细刷新图 →」快捷按钮；非阿罗拉多画布切换胶囊改为语义清晰的「主图 · 关都地区」↔「关都·城都边界（HGSS）」。
+  - **剔除 15 处非正作旁支/漏洞词条并同步裁剪媒体清单（`[修复]`）**：在 `scripts/build_locations_data.py` 排除清单中剔除关都 **14 处**《皮卡丘啾有精神》《宝可梦频道》及故障市漏洞词条与神奥 `神秘的地方`（经核验在 `pokemon/*.json`、`item-acquisitions.json`、`tm-catalog.json` 中均 0 引用）；同步离线裁剪 `public/data/location-media-manifest.json`（`location-map` 792 → **778**，`location-scene` 1,232 → **1,218**，581.9 KB，无需重打 1.97 GB 离线主图包）。
+  - **传统 9 地区高置信父地点坐标继承（`[优化]`）**：在不触碰开放世界 5 地区、究极空间、幻之系列与地下大洞窟的前提下，通过规则 A（共用原版定位图 **5 处**：宝可梦联盟正门、卡车内部、紫堇新城、棱镜塔、精练之塔）与规则 B（同址附属子建筑 **29 处**：华蓝洞窟→华蓝市、神奥对战开拓区 6 处→对战公园、拳关市塔顶/能源工厂→拳关市、密阿雷市咖啡馆/餐馆/美发沙龙→密阿雷市），将传统 9 地区 `region_only` 由 **122 → 74 处**（关都 **17 → 2**，仅余 2 条带闪烁动图的地下通道；卡洛斯 **25 → 3**；全库 `region_only` **457 → 409**，`parent_inherited` **235 → 268**），并自动同步至父地点 `subLocations` 导览与门禁 D/单测断言。
+  - **全量校验结果**：`python3 scripts/verify_data.py` 门禁 A–G 全 **PASS**（地点 **1,268**、`index` **806.2 KB**、分片 **8.29 MB**、门禁 C 例外率 **0.21%**〔479/480〕、总道具 **22,665**、繁体漏字 **0**）；`npm run typecheck` **0 错误**；`node --test tests/*.test.ts` **234/234 PASS**；主图包与独立地点扩展包 `verify_pack.mjs` 均 **100.00% PASS**。
+- **原因 / 复盘**：
+  - 审查发现全库 14 地区中仅关都因第一期误选 NDS 像素旧图而与 LGPE 风格闪烁动图形成巨大画质落差，且默认先开无红点总图导致 44 处有动图无多边形的地点体验割裂；裁切 `关都 LGPE Map.jpg` 纯净区域并保留 `kanto-hgss` 边界副图后兼顾了画质与 100% 地点覆盖。
+
+### 2026-12-30 — `[修复]` 修复冠军配队「仅限本代本土新宠」在保留核心重配与 Boss 攻坚生成中失效
+
+- **改动内容**：
+  - **配队引擎透传与跨代兼容一致性（`[修复]`）**：在 `src/lib/teamBuilderEngine.ts` 的 `generateTeamFromCore` 中增加跨代兼容自动切代标记（触发切代时同步关闭 `nativeGenOnly`，核心兼容目标世代时完整保留）；升级 `generateTeamForBoss` 支持 `nativeGenOnly`（先在本土新宠池挑选攻坚核心，无可用核心时自动放宽至同世代过签池并附回退说明，再将偏好透传给后续补位逻辑并合并回退提示）。
+  - **桌面与安卓双端菜单修复及交互提示（`[修复]` / `[优化]`）**：在 `src/components/battle/team/TeamBuilderPanel.tsx` 中修复 `handleRebuildForGen` 硬编码关闭 `nativeGenOnly` 与强制清空勾选的缺陷（同时补齐回退说明展示与撤销恢复）；在 `handleToggleNativeGenOnly` 支持已有阵容时弹出不破坏当前队伍的「立即重配」引导提示；同步更新桌面端与安卓端「更多配队设置」菜单（勾选时提示重配、按钮文案随状态切换为「按第 X 代本土新宠重配」），并补齐 Boss 攻坚入口的 `nativeGenOnly` 透传与队伍持久化。
+  - **防回归单测与验证**：在 `tests/teamBuilderEngine.test.ts` 新增 4 项回归用例（电龙核心第 9 世代本土新宠对照、阿罗拉九尾跨代兼容切代、第 9 世代 Boss 攻坚本土新宠约束、`TeamBuilderPanel` 双端源码防回归）。通过 `npm run typecheck`（**0 错误**）、`node --test tests/*.test.ts`（**234/234 PASS**，71 suites，9,205.16 ms）与 `npm run build`（**5.40s**，`BattleWorkshopPage` 349.74 kB / gzip 91.89 kB）。
+- **原因 / 复盘**：
+  - 原先「按第 X 代保留核心重配」按钮内部把 `nativeGenOnly` 写死为关闭并无条件重置勾选态，且 Boss 攻坚跳转入口漏传该偏好；同时已有满员队伍下仅切换复选框不会自动改写阵容，容易造成功能未生效的误解。
+
+### 2026-12-30 — `[修复]` 全库 1,283 地点地毯式查漏补全、6 大根因清零与门禁 G 全面升级
+
+- **改动内容**：
+  - **6 大根因全库修复（`[修复]`）**：① **世代推断与分类解析修正**：升级 `_guess_gen_from_ver`（支持中/阿数字「第X世代」并阻断 `白丘车站` 等颜色字地名误判），同时根治 `parse_generations` 用子串 `"金地点"`/`"银地点"` 误中 `"白金地点"`/`"心金/魂银地点"` 的缺陷（彻底清零神奥 **109 地 / 272 条** `gen=2` 误标，恢复 `sinnoh-battle-park`/`sinnoh-sunyshore-city` 等为 `[4, 8]`）；② **商店/兑换卡片与子标题补全**：重构 `_parse_shop_tables_from_html` 保留 `<h3>`/`<h4>` 标题及真实面板版本防去重误删、拦截 `(Lv.\d+)` 宝可梦奖品，并精准绑定 **63 张**裸数字 Mart 卡币种（玫瑰公园神秘碎片、极巨巢穴极矿石、紫堇里程点数、凯那秘密力量/双龙/超值超市/卡璞村 `₽`）；③ **章节黑名单、精确路由与平面兑换解析**：放行 `重要地点`/`宝可梦中心`（优先于 `宝可梦` 路由商店）/`奖品兑换`/`植物`/`外部`/`内部` 等漏网章节，对 `H2 游戏中` 先按 `<h3>` 切片，在 `_parse_item_tables_from_html` 拦截 Mart 外壳表与训练家对战表（清零 `other` 桶 **122 条** `招式未知`/`在对战中不会使用道具` 残渣），新增平面兑换解析（树果粉末、巨蛋双币/竞技商店、雪中溪谷 `TR00~TR99` 瓦特表、石头馆、滨海市场、碎片换树果、对战城塞函件）并拦截 Boss 支援表/详情卡/特别体验版；④ **反向聚合严格同桶与防跨子句**：100% 停用 `slot 13` 常规直挂并拦截括号条件句误挂（六处误挂全清零：闪耀洞窟 `除闪耀洞窟`、乌拉乌拉岛大考验石板、黑色摩天楼区域奖励、得文公司重复球、凯那市港口误挂、幻之场所水路/道路），取消跨桶贴价、自动展开以太乐园 **17 个**独立存储碟为 `npc` 并带格拉吉欧条件，TM 反向防跨子句解析专属价格与条件；⑤ **「信使鸟包包」精确白名单恢复**：仅放行 `信使鸟包包` 门店 `paldea-*` 分店城市（共恢复 **+88 条**全 `shop` + `₽` 标价：桌台市 **29**、玻瓶市 **30**、酿光市 **29**）；⑥ **独立 QA 打回并根治剩余 `pickup` 误归**：清零凯那市 **9 种薰香**重复无价 `pickup` 行、`unova-join-avenue` 超市/抽签店 **13 条**误归及 **7 条** `友好商店 · 宝可梦中心` NPC 赠送误留 `pickup`。
+  - **全库实测前后对比（1,283 个地点，14 分片 `7.99 MB → 8.30 MB`，索引 `809.0 KB → 808.7 KB`）**：总道具 `20,856 → 22,672`（`shop` `5,054 → 6,776`、`pickup` `9,683 → 9,664`、`npc` `3,456 → 3,438`、`tm` `2,079 → 2,154`、`other` `584 → 640`）；全库 `condition` 非空率 **87.2% → 91.2%**（20,686/22,672），自有表 `condition` 非空率 **90.4% → 92.8%**（20,230/21,791）；`shop` `price` 非空率 **91.9%**（6,230/6,776，带价商店行由 `4,739 → 6,230`）；TM `condition` 非空率 **54.6% → 74.4%**（1,603/2,154），TM 缺 `moveNameZh` **200 → 1**（缺 `tmId` **200 → 30**）；`facilities` 非空地点 **306 → 307**。硬性清零：`condition` 世代不符 **685 → 0**、非 `shop`/`tm` 带价 **29+428 → 0**、`pickup` 疑似商店/NPC 误归 **234 → 0**、`other` 训练家残渣 **122 → 0**、神奥 `gen=2` 误标 **109 地 / 272 条 → 0**、精确重复 **10 → 0**、重复币种 **0**、英文 `vg` **0**、表尾误收 **0**、繁体漏字 **0**。
+  - **升级门禁 G 与前端数据契约单测**：同步升级 `scripts/verify_data.py` 门禁 G 与 `tests/locationsData.test.ts`，新增全库硬性清零断言（含 `condition` 世代、跨桶贴价、`pickup` 误归、训练家残渣、`Gen3+` 误标 `Gen1/2`、精确重复与重复币种）、更高覆盖率门槛（`condition` ≥ 85%、`shop` `price` ≥ 85%、TM `condition` ≥ 70%、TM 缺招式名 ≤ 5）及 **24 个**黄金样本全量回归（既有 5 个 + 新增 19 个地点：凯那市、好奥乐市、以太乐园、可霓可市、玉虹游戏城、圣特安努号、雪中溪谷、乌拉乌拉岛、闪耀/映照洞窟、拳关市、得文公司、玻瓶/酿光市、幻之岛（第六世代）、第二岛、圣橙华花店、宝可全能竞技赛巨蛋、玫瑰公园）。通过 `python3 scripts/verify_data.py`（A–G 全 PASS，门禁 C 例外率 **0.21%**）、`npm run typecheck`（**0 错误**）、`node --test tests/*.test.ts`（**230/230 PASS**，71 suites）与 `npm run build`（**5.83s**，`WorldMapPage` 74.96 kB / gzip 16.82 kB）。
+  - **已知未尽边界**：① **渍沁镇**：52poke 主页无商品表，60 条 `shop` 价格位于独立 `拍卖` 子页（`起拍单价`/`基础单价` 裸数字），本次未跨页抓取；② **上游通用采集清单**：`item-acquisitions.json` 中除 `信使鸟包包` 外的 `树果堆`/`树果的树`/`卷尘地面`/`隐藏洞穴`/`书报亭` 等清单仍仅存于 `slot 13`，待后续在 `scripts/build_item_acquisitions.py` 源头按白名单迁入 `slot 12`；③ **原页 Infobox 缺失标签**：保留 **71 条** `item.gen` 不在原页 Infobox `generations` 中的真实道具（`kalos-racine-construction` 35、`sinnoh-pokemon-league` 28、`kanto-route-23` 3、`sinnoh-the-underground` 2、`sinnoh-route-203` 2、`hoenn-mirage-island` 1），未删真道具；④ 上游超值超市 `纪念球` 1 条描述自带孤立左括号未篡改源数据；`alola-route-14` 1 条 `霸主贴纸 ×2` 存在历史分桶瑕疵待后续单独跟进。
+- **原因 / 复盘**：
+  - 前一轮已打通 `Itemlist` 与嵌套商店基础采集，但仍遗留 `slot 13` 条件误挂、颜色字与 `"金地点"` 子串误判世代、漏网章节与外壳表粘连、平面兑换表缺口及 `pickup` 语义混杂 6 类系统性隐患。经全库只读审计 → 根因修复 → 独立 QA 复核打回二次清零后，关键脏数据指标全部归零并固化为自动化门禁。
+
+### 2026-12-29 — `[修复]` 根治地点道具获取条件/商店价格/版本中文化/设施清单缺失并新增门禁 G
+
+- **改动内容**：
+  - **修复道具表多列图标错位与表尾误收（`[修复]`）**：重构 `scripts/build_locations_data.py` 中 `_parse_item_tables_from_html`，兼容 `colspan=2` 双图标列（采集全部命中列索引与前 3 行表头）、提取 `<a title>` / `<img alt>` 隐藏道具/NPC 赠送图标提示、过滤合并单元格表尾说明（如「不计一次性购买……」），并将位置条件长度上限放宽至 160 字符。
+  - **补齐嵌套商店价格卡片与多楼层设施解析（`[新增]` / `[修复]`）**：新增 `_parse_shop_tables_from_html` 支持嵌套 2×2 商店商品卡与多版本标签页（`內標` / `1標..6標`），同时从「重要地点 / 分区地点 / 重要建筑 / 设施 / 主要建筑 / 楼层 / 友好商店 / 瓦特商店 / 商店 / 服装一览 / 饮品列表 / 餐点 / 有用的公告牌」提取设施清单（过滤纯版本分组标题）与特色说明，并补清 `檯→台`、`齡→龄`、`迎接著→迎接着`、`连接著→连接着` 等异体漏字。
+  - **升级反向道具聚合、版本中文化与分桶修正（`[优化]` / `[修复]`）**：为 `--with-reverse` 补齐内部英文版本代码全中文映射、携带 `price`/`currency`/`shopKey`/`dlcName`/`condition`、修正 `exchange→shop` 与 `minigame`/`battle_facility`/`craft`/`raid`/`npc`/`gift`/`quest`/`trade`/`reward→npc`（仅 `pickup`/`farm→pickup`）分桶规则，并对自有道具表同 `(itemId, gen)` 缺价/缺条件行做原地补全而非重复追加。
+  - **数据前后对比（1,283 个地点，总道具行 18,481 → 20,856）**：自有道具表（781 地点 / 19,295 行）`condition` 非空率 **4.7% → 90.4%**（17,436/19,295）；总体 `condition` 非空率 **4.3% → 87.2%**（18,196/20,856）；商店 `price` 非空率 **0.0% → 93.8%**（4,739/5,054）；小写英文版本代码残留 **6,225（33.7%）→ 0**；表尾说明误收 **0**；`facilities` 非空地点数 **0 → 306**、`specialNotes` 非空地点数 **0 → 241**；繁体漏字 **0**；`locations-index.json` **809.0 KB**、14 份地区分片总计 **7.99 MB**（最大单分片 `region-sinnoh.json` **1,194.4 KB**）。
+  - **新增永久校验门禁 G 与单测回归**：在 `scripts/verify_data.py` 新增门禁 G、在 `tests/locationsData.test.ts` 新增回归用例，锁定 ≥60% 自有表条件率、≥60% 商店价格率、零英文版本代码、零表尾误收、≥250 设施地点数及 5 个黄金样本（密阿雷市、221号道路、自然公园、玉虹百货公司、桌台市）。
+- **原因 / 复盘**：
+  - 密阿雷市等页面 `Itemlist` 表格因图标占位使用 `colspan=2` 导致旧解析器取错列、并将底部脚注误收为道具行；同时商店采用嵌套卡片结构、反向汇总透传了内部 `vg` 代码且将 `exchange`/`minigame` 等错误归入 `pickup`。前端 `LocationItemsSection.tsx` 已确认原样渲染 `entry.price`，无需改动前端代码。
+
+### 2026-12-29 — `[新增]` 上线「地区地图」第三期：洗翠精细交互刷怪地图、开放世界父子层级导览、繁体漏字净化与 Android 双槽位扩展包
+
+- **改动内容**：
+  - **洗翠 5 主区 1024×1024 精细交互刷怪地图（`[新增]`）**：新建 `scripts/build_hisui_maps.py` 与 `src/lib/hisuiMapsLoader.ts`，离线化洗翠 5 张 **1024×1024** WebP 底图（总计 **1,015.5 KB**，单图 **155.9–268.8 KB**）及 5 份按主区懒加载刷怪点 JSON（引入可选 `spawnsBySpot` 去重字典，体积由 **3.35 MB → 941.0 KB**，共 **3,266** 个刷新点、零越界、全点位保留完整 `spawns[]` 且含全部 `mmo` 与同 `spotId` 多圆点）；上线 `src/components/maps/HisuiInteractiveMap.tsx`（8 大图层独立开关、按宝可梦双色脉冲定位且不误藏未开图层点位、直连 `useTrainerProgress` 精确区分 `formCaughtSet` 与 `caughtSet` 的「仅看未收服」过滤、`1×/1.5×/2×` 滚动缩放、单视口全屏灯箱及包裹 `.dex-table-scroll` 的刷新点详情表，零 `backdrop-blur`、零 WebGL 玻璃、零 SVG `tabIndex`），并在 `src/components/maps/LocationMapStage.tsx` 为洗翠主区与透传子区接入「精细刷新图」视角。
+  - **开放世界父子层级导览与繁体漏字净化（`[新增]` / `[修复]`）**：重构 `scripts/build_locations_data.py` 与 `scripts/verify_data.py`（新增门禁 F），补齐开放世界双向父子层级：洗翠 **105** 个子节点（5 主区直属 **89**，`hisuiZoneId` 透传 **103**）、传说 Z-A **100** 个子节点（密阿雷市直属 **91**）、蓝莓学园 **7** 个子节点、帕底亚 **10** 个子节点（双向一致零环路，全员严守 `region_only` 零假钉）；净化 **49** 个繁体漏字（含 `蟄→蛰` 如 `冬蛰洞穴`，保护 `wikiTitle` 与日文原文），重建后 `locations-index.json` **809.0 KB**、14 份地区分片总计 **6.64 MB**；在 `src/components/maps/LocationCompassNav.tsx` 与 `src/pages/WorldMapPage.tsx` 双端同步补齐「所属大区」一键返回与可折叠「下属子区域（N 处）」导览卡。
+  - **Android 原生双槽位增量存储与独立地点扩展包预设（`[新增]` / `[优化]`）**：将 `MediaPackStore.kt` 升级为 `core`（`current.ptr`）+ `locations`（`locations.ptr`）双槽位共存架构并兼容老单包，`MediaPackImporter.kt` / `PokedexNativePlugin.kt` 与 `androidNative.ts` 支持自动分流纯地点包、按槽位独立清理 `locations`（不动主包）以及导入含地点图的新版全量 `core` 时自动清理冗余旧 `locations` 槽；`scripts/build-image-pack.mjs` 新增 `--preset locations`（配合 `--reuse-pack` 零网络 **2.0s** 生成 `packs/pokemon-locations-pack.zip`，**159.21 MB / 2,024 张**，全量主包 **1,974.37 MB** 完好），`scripts/verify_pack.mjs` 同步支持满覆盖校验；`src/pages/AndroidSettingsPage.tsx` 补齐分槽统计、单独移除地点扩展包二次确认及预检防覆盖提示（检测到独立地点扩展包增量挂载至独立槽位，不覆盖现有主图包）。
+  - **校验门禁与跨库遗留备注**：`python3 scripts/verify_data.py` 门禁 A–F 全 **PASS**（双向例外率 **0.21%**，地点与洗翠库繁体漏字 **0**）；`npm run typecheck` **0 错误**；`node --test tests/*.test.ts` **229/229 PASS**（含新增 `hisuiMapsData` / `hisuiMapsLoader` 与更新后的 `androidBridge` / `locationsData`）；Android Kotlin 单测 **20/20** 通过（1 项 1.9 GB 全包压测按环境变量默认跳过）；`npm run build` **4.43s** 成功；主包与独立地点包双 `verify_pack.mjs` **PASS**。另跨库预检发现 `pokemon/*.json`、`tm-catalog.json`、`item-acquisitions.json` 仍有少量历史繁体漏字（本期仅净化地点与洗翠库至零漏字），待后续统一洗库。
+- **原因 / 复盘**：
+  - 洗翠刷新点中同 `spotId` 多圆点（尤其 `mmo`）直接内联 `spawns[]` 会将 5 份 JSON 膨胀至 3.35 MB，引入可选 `spawnsBySpot` 去重字典并把前端单点选中态改为 `spotId@index` 实例键后，既压至 941.0 KB 又保留了全部点位完整明细、零信息丢失；Android 双槽位将独立地点扩展包与 1.93 GB 主包物理隔离，避免老用户为补充地点图集而重新导入整个主包。
+
 ### 2026-12-29 — `[新增]` 上线「地区地图」第二期：原版定位闪烁动图/实景图三态舞台、三端 5 类受控路由与全量主图包增量合入
 
 - **改动内容**：

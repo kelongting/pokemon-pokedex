@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ArrowRight,
+  Check,
   ChevronDown,
   Lightbulb,
   Plus,
@@ -179,7 +180,7 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
           </div>
 
           {/* 18 属性 6×3 紧凑键盘矩阵 */}
-          <div className="grid grid-cols-6 gap-1">
+          <div className="grid grid-cols-6 gap-1.5">
             {ALL_TYPES.map((type) => {
               const style = getTypeStyle(type)
               const selected = attackTypes.includes(type)
@@ -189,26 +190,21 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
                   type="button"
                   aria-pressed={selected}
                   onClick={() => toggleAttackType(type)}
-                  className={`inline-flex h-7.5 cursor-pointer items-center justify-center gap-0.5 rounded-lg border px-1 text-[11px] font-bold whitespace-nowrap transition-colors ${
-                    selected ? 'shadow-xs ring-1 ring-offset-1 ring-offset-[var(--dex-panel-bg)]' : ''
+                  className={`relative inline-flex h-7.5 cursor-pointer items-center justify-center gap-0.5 rounded-lg border px-1 text-[11px] whitespace-nowrap transition-colors ${
+                    selected
+                      ? 'font-bold'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/75 font-medium text-[var(--dex-text)]'
                   }`}
-                  style={{
-                    backgroundColor: selected
-                      ? style.hex
-                      : isDark
-                        ? style.bgDark
-                        : style.bgLight,
-                    color: selected
-                      ? '#ffffff'
-                      : isDark
-                        ? style.textDark
-                        : style.textLight,
-                    borderColor: selected
-                      ? style.hex
-                      : isDark
-                        ? style.borderDark
-                        : style.borderLight,
-                  }}
+                  style={
+                    selected
+                      ? {
+                          backgroundColor: style.hex,
+                          color: '#ffffff',
+                          borderColor: style.hex,
+                          boxShadow: `0 0 0 1.5px var(--dex-panel-bg), 0 0 0 3px ${style.hex}`,
+                        }
+                      : undefined
+                  }
                 >
                   <TypeIcon
                     type={type}
@@ -216,6 +212,17 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
                     color={selected ? '#ffffff' : isDark ? style.textDark : style.hex}
                   />
                   <span>{type}</span>
+                  {selected && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1 -right-1 flex size-3.5 items-center justify-center rounded-full bg-[var(--dex-panel-bg)] shadow-xs"
+                    >
+                      <Check
+                        className="size-2.5 stroke-[3]"
+                        style={{ color: isDark ? style.textDark : style.hex }}
+                      />
+                    </span>
+                  )}
                 </button>
               )
             })}
@@ -335,7 +342,7 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
                 {topSuggestion
                   ? topSuggestion.reason
                   : attackTypes.length === 0
-                    ? '点选至少 1 个攻击属性，自动推算最佳补盲属性'
+                    ? '点选至少 1 个招式属性，自动推算最佳补盲属性'
                     : '当前组合覆盖极佳，几乎无明显盲点！'}
               </p>
             </div>
@@ -429,7 +436,7 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
             <div className="rounded-2xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-5 text-center text-xs text-[var(--dex-text-muted)]">
               {onlyImmune
                 ? '当前组合没有被任何宝可梦属性完全免疫。'
-                : '恭喜！当前攻击属性组合在检测池中实现零盲点全覆盖。'}
+                : '恭喜！当前招式属性组合在检测池中实现零盲点全覆盖。'}
             </div>
           ) : (
             <>
@@ -494,7 +501,7 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="flex items-center gap-1.5 text-sm font-bold text-[var(--dex-text)]">
               <Target className="size-4 text-sky-500" />
-              选择 1～4 个攻击属性
+              选择 1～4 个招式属性
             </h2>
             {/* 4 个直观槽位 */}
             <div className="flex flex-wrap items-center gap-1.5">
@@ -555,7 +562,7 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
         </div>
 
         {/* 18 属性按钮 */}
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {ALL_TYPES.map((type) => {
             const style = getTypeStyle(type)
             const selected = attackTypes.includes(type)
@@ -565,35 +572,31 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
                 type="button"
                 aria-pressed={selected}
                 onClick={() => toggleAttackType(type)}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-all ${
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs transition-all ${
                   selected
-                    ? 'scale-[1.03] shadow-sm ring-2 ring-offset-1 ring-offset-[var(--dex-panel-bg)]'
-                    : 'hover:brightness-95 dark:hover:brightness-110'
+                    ? 'font-bold'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/65 font-medium text-[var(--dex-text)] hover:border-[var(--dex-text-muted)]/45 hover:bg-[var(--dex-panel-bg)]'
                 }`}
-                style={{
-                  backgroundColor: selected
-                    ? style.hex
-                    : isDark
-                      ? style.bgDark
-                      : style.bgLight,
-                  color: selected
-                    ? '#ffffff'
-                    : isDark
-                      ? style.textDark
-                      : style.textLight,
-                  borderColor: selected
-                    ? style.hex
-                    : isDark
-                      ? style.borderDark
-                      : style.borderLight,
-                }}
+                style={
+                  selected
+                    ? {
+                        backgroundColor: style.hex,
+                        color: '#ffffff',
+                        borderColor: style.hex,
+                        boxShadow: `0 0 0 2px var(--dex-panel-bg), 0 0 0 4px ${style.hex}, 0 4px 12px ${style.softGlow}`,
+                      }
+                    : undefined
+                }
               >
                 <TypeIcon
                   type={type}
-                  className="size-3.5"
+                  className="size-3.5 shrink-0"
                   color={selected ? '#ffffff' : isDark ? style.textDark : style.hex}
                 />
                 {type}
+                {selected && (
+                  <Check className="size-3.5 shrink-0 stroke-[2.75]" aria-hidden="true" />
+                )}
               </button>
             )
           })}
@@ -768,7 +771,7 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
                 {topSuggestion
                   ? `最佳补盲建议：${topSuggestion.reason}`
                   : attackTypes.length === 0
-                    ? '点选至少 1 个攻击属性后，系统会自动计算最缺的补盲属性'
+                    ? '点选至少 1 个招式属性后，系统会自动计算最缺的补盲属性'
                     : '当前组合对单/双属性目标已非常全面，无需额外补盲！'}
               </p>
               {coverage.suggestedAdditions.length > 0 && attackTypes.length < 4 && (
@@ -863,7 +866,7 @@ export function CoverageCheckPanel({ roster, backTo }: CoverageCheckPanelProps) 
 
         {filteredBlindSpots.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/60 p-8 text-center text-sm text-[var(--dex-text-muted)]">
-            {onlyImmune ? '当前组合没有被任何宝可梦属性完全免疫。' : '恭喜！当前攻击属性组合在检测池中实现零盲点全覆盖。'}
+            {onlyImmune ? '当前组合没有被任何宝可梦属性完全免疫。' : '恭喜！当前招式属性组合在检测池中实现零盲点全覆盖。'}
           </div>
         ) : (
           <>

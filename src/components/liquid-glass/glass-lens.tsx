@@ -193,6 +193,11 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     let leaving = false
     let holdTimer = 0
     let graceTimer = 0
+    let cleanupWindowDrag: (() => void) | null = null
+    const stopWindowDrag = () => {
+      cleanupWindowDrag?.()
+      cleanupWindowDrag = null
+    }
     /** The selected highlight, faded out while the glass is apart from it. */
     let fade: Animation | null = null
     let color: Rgb = [0, 0, 0]
@@ -432,6 +437,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
         root.dataset.glassTraveling = ''
       },
       lost: () => {
+        stopWindowDrag()
         clearTimeout(holdTimer)
         clearTimeout(graceTimer)
         pressed = false
@@ -533,8 +539,26 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       fade?.reverse()
       engine.wake()
     }
+    const cancelDrag = () => {
+      if (finger === -1 && !pressed) return
+      finger = -1
+      stopWindowDrag()
+      clearTimeout(holdTimer)
+      holdTimer = 0
+      pressed = false
+      if (apart) leave()
+      dragX = dragY = null
+      engine.wake()
+    }
+    const onVisibilityChange = () => {
+      if (document.hidden) cancelDrag()
+    }
     const onMove = (e: PointerEvent) => {
       if (e.pointerId !== finger) return
+      if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+        cancelDrag()
+        return
+      }
       const x = localX(e)
       const y = localY(e)
       if (!moved && Math.abs(vertical ? y - downY : x - downX) < 4) return
@@ -551,9 +575,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
     const onUp = (e: PointerEvent) => {
       if (e.pointerId !== finger) return
       finger = -1
-      removeEventListener('pointermove', onMove)
-      removeEventListener('pointerup', onUp)
-      removeEventListener('pointercancel', onUp)
+      stopWindowDrag()
       clearTimeout(holdTimer)
       holdTimer = 0
       pressed = false
@@ -573,9 +595,28 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       dragX = dragY = null
       engine.wake()
     }
+    const bindWindowDrag = () => {
+      stopWindowDrag()
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp, { capture: true })
+      window.addEventListener('pointercancel', onUp, { capture: true })
+      window.addEventListener('blur', cancelDrag)
+      document.addEventListener('visibilitychange', onVisibilityChange)
+      cleanupWindowDrag = () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp, { capture: true })
+        window.removeEventListener('pointercancel', onUp, { capture: true })
+        window.removeEventListener('blur', cancelDrag)
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
+    }
     const onDown = (e: PointerEvent) => {
       byKey = false
-      if (e.button !== 0 || finger !== -1 || reduced.matches || !target || !view.visible) return
+      if (e.button !== 0 || reduced.matches || !target || !view.visible) return
+      if (finger !== -1) {
+        if (e.pointerType !== 'mouse') return
+        cancelDrag()
+      }
       const option = e.target instanceof Element ? e.target.closest('[role="radio"], [role="tab"]') : null
       if (!option) return
       clearTimeout(holdTimer)
@@ -594,9 +635,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       const other = !active && !option.querySelector('[data-glass-highlight]') && !option.matches(':disabled, [aria-disabled="true"], [data-disabled]')
       if (other) holdTimer = window.setTimeout(appear, HOLD)
       else start()
-      addEventListener('pointermove', onMove)
-      addEventListener('pointerup', onUp)
-      addEventListener('pointercancel', onUp)
+      bindWindowDrag()
       engine.wake()
     }
     const onKey = () => {
@@ -632,9 +671,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       root.removeEventListener('pointerdown', onDown)
       root.removeEventListener('keydown', onKey, { capture: true })
       root.removeEventListener('dragstart', onDragStart)
-      removeEventListener('pointermove', onMove)
-      removeEventListener('pointerup', onUp)
-      removeEventListener('pointercancel', onUp)
+      stopWindowDrag()
       clearTimeout(holdTimer)
       clearTimeout(graceTimer)
       fade?.cancel()

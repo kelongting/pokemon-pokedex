@@ -40,6 +40,7 @@ export interface AndroidPickMediaPackResult {
   requiredBytes?: number
   availableBytes?: number
   hasSpace?: boolean
+  detectedSlot?: 'core' | 'locations'
   error?: string
   errorCode?: string
 }
@@ -108,7 +109,7 @@ interface PokedexNativePluginLike {
     }
   >
   cancelMediaPackImport?: () => Promise<{ canceled: boolean }>
-  clearMediaPack?: () => Promise<
+  clearMediaPack?: (opts?: { slot?: 'all' | 'core' | 'locations' }) => Promise<
     MediaPackStats & { cleared: boolean; deletedFiles: number; deletedBytes: number }
   >
   getCacheStats?: () => Promise<CacheStats & { maxBytes: number }>
@@ -346,14 +347,14 @@ export async function cancelAndroidMediaPackImport(): Promise<{ canceled: boolea
   return plugin.cancelMediaPackImport()
 }
 
-export async function clearAndroidMediaPack(): Promise<
-  MediaPackStats & { cleared: boolean; deletedFiles: number; deletedBytes: number }
-> {
+export async function clearAndroidMediaPack(
+  slot?: 'all' | 'core' | 'locations',
+): Promise<MediaPackStats & { cleared: boolean; deletedFiles: number; deletedBytes: number }> {
   const plugin = requireNativePlugin()
   if (!plugin.clearMediaPack) {
     throw new Error('当前安卓版本不支持清理离线图包')
   }
-  const res = await plugin.clearMediaPack()
+  const res = await plugin.clearMediaPack(slot ? { slot } : undefined)
   return { ...res, source: 'proxy' }
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Search, Sparkles, X } from 'lucide-react'
+import { Check, Search, Sparkles, X } from 'lucide-react'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
 import { TypeIcon } from '@/components/TypeIcon'
@@ -192,7 +192,7 @@ export function TypePickerBar({
 
   return (
     <section
-      aria-label="选择对手属性或宝可梦"
+      aria-label="选择宝可梦或属性"
       className="flex flex-col gap-3 rounded-3xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/92 p-4 backdrop-blur-md"
     >
       {/* 第一行：速搜对手宝可梦 + 太晶化开关 */}
@@ -395,18 +395,48 @@ export function TypePickerBar({
       )}
 
       {/* 18 属性彩色快选胶囊（点 1～2 个） */}
-      <div className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-[var(--dex-text-muted)]">
-            点选对手属性（最多 2 个，当前已选 {selectedTypes.length}/2）
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm font-bold text-[var(--dex-text)]">
+              选择宝可梦属性
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[0, 1].map((slotIdx) => {
+                const t = selectedTypes[slotIdx]
+                if (!t) {
+                  return (
+                    <span
+                      key={slotIdx}
+                      className="inline-flex h-6.5 w-14 items-center justify-center rounded-full border border-dashed border-[var(--dex-border)] text-[11px] text-[var(--dex-text-muted)]"
+                    >
+                      属性 {slotIdx + 1}
+                    </span>
+                  )
+                }
+                return (
+                  <button
+                    key={slotIdx}
+                    type="button"
+                    onClick={() => onToggleType(t)}
+                    title={`点击移除「${t}」属性`}
+                    aria-label={`移除对手属性：${t}`}
+                    className="group inline-flex cursor-pointer items-center gap-0.5 rounded-full pr-1 transition-opacity hover:opacity-85"
+                  >
+                    <TypeBadge type={t} size="sm" />
+                    <X className="size-3 text-[var(--dex-text-muted)] group-hover:text-[var(--dex-text)]" />
+                  </button>
+                )
+              })}
+            </div>
+          </div>
           {era !== 'gen6+' && era !== 'inverse' && (
             <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
               {era === 'gen1' ? '第 1 世代不含恶 / 钢 / 妖精' : '第 2～5 世代不含妖精'}
             </span>
           )}
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {ALL_TYPES.map((type) => {
             const style = getTypeStyle(type)
             const disabled = !activeTypes.has(type)
@@ -418,36 +448,31 @@ export function TypePickerBar({
                 disabled={disabled}
                 aria-pressed={selected}
                 onClick={() => onToggleType(type)}
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-35 ${
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs transition-all disabled:cursor-not-allowed disabled:opacity-35 ${
                   selected
-                    ? 'scale-[1.03] shadow-sm ring-2 ring-offset-1 ring-offset-[var(--dex-panel-bg)]'
-                    : 'hover:brightness-95 dark:hover:brightness-110'
+                    ? 'font-bold'
+                    : 'border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/65 font-medium text-[var(--dex-text)] hover:border-[var(--dex-text-muted)]/45 hover:bg-[var(--dex-panel-bg)]'
                 }`}
-                style={{
-                  backgroundColor: selected
-                    ? style.hex
-                    : isDark
-                      ? style.bgDark
-                      : style.bgLight,
-                  color: selected
-                    ? '#ffffff'
-                    : isDark
-                      ? style.textDark
-                      : style.textLight,
-                  borderColor: selected
-                    ? style.hex
-                    : isDark
-                      ? style.borderDark
-                      : style.borderLight,
-                  boxShadow: selected ? `0 2px 10px ${style.softGlow}` : undefined,
-                }}
+                style={
+                  selected
+                    ? {
+                        backgroundColor: style.hex,
+                        color: '#ffffff',
+                        borderColor: style.hex,
+                        boxShadow: `0 0 0 2px var(--dex-panel-bg), 0 0 0 4px ${style.hex}, 0 4px 12px ${style.softGlow}`,
+                      }
+                    : undefined
+                }
               >
                 <TypeIcon
                   type={type}
-                  className="size-3.5"
+                  className="size-3.5 shrink-0"
                   color={selected ? '#ffffff' : isDark ? style.textDark : style.hex}
                 />
                 {type}
+                {selected && (
+                  <Check className="size-3.5 shrink-0 stroke-[2.75]" aria-hidden="true" />
+                )}
               </button>
             )
           })}
@@ -472,7 +497,7 @@ export function TypePickerBar({
               </button>
             )}
           </div>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             {ALL_TYPES.map((type) => {
               const style = getTypeStyle(type)
               const disabled = !activeTypes.has(type)
@@ -484,33 +509,31 @@ export function TypePickerBar({
                   disabled={disabled}
                   aria-pressed={selected}
                   onClick={() => onSelectTeraType(selected ? null : type)}
-                  className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-35 ${
-                    selected ? 'shadow-sm ring-2 ring-amber-400/90' : 'hover:brightness-95'
+                  className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-full border px-2.5 text-[11px] transition-all disabled:cursor-not-allowed disabled:opacity-35 ${
+                    selected
+                      ? 'font-bold'
+                      : 'border-[var(--dex-border)] bg-[var(--dex-panel-bg)]/90 font-medium text-[var(--dex-text)] hover:bg-[var(--dex-panel-bg)]'
                   }`}
-                  style={{
-                    backgroundColor: selected
-                      ? style.hex
-                      : isDark
-                        ? 'rgba(15,23,42,0.55)'
-                        : 'rgba(255,255,255,0.85)',
-                    color: selected
-                      ? '#ffffff'
-                      : isDark
-                        ? style.textDark
-                        : style.textLight,
-                    borderColor: selected
-                      ? style.hex
-                      : isDark
-                        ? style.borderDark
-                        : style.borderLight,
-                  }}
+                  style={
+                    selected
+                      ? {
+                          backgroundColor: style.hex,
+                          color: '#ffffff',
+                          borderColor: style.hex,
+                          boxShadow: `0 0 0 1.5px var(--dex-panel-bg), 0 0 0 3.5px ${style.hex}, 0 3px 10px ${style.softGlow}`,
+                        }
+                      : undefined
+                  }
                 >
                   <TypeIcon
                     type={type}
-                    className="size-3"
+                    className="size-3 shrink-0"
                     color={selected ? '#ffffff' : isDark ? style.textDark : style.hex}
                   />
                   {type}
+                  {selected && (
+                    <Check className="size-3 shrink-0 stroke-[2.75]" aria-hidden="true" />
+                  )}
                 </button>
               )
             })}

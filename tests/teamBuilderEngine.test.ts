@@ -410,4 +410,112 @@ describe('全链路世代智能配队（方案 A）', () => {
       assert.ok(e.gens.includes(7), `兼容切换后队友必须过签第 7 世代: ${e.speciesName}`)
     }
   })
+
+  it('电龙核心在第 9 世代下开启 nativeGenOnly 时保留电龙且其余 5 位均为第 9 代新宠', () => {
+    const ampharos = rosterMap.get('181:default')!
+    const nativeRes = generateTeamFromCore([], roster, {
+      coreEntry: ampharos,
+      genFilter: 9,
+      nativeGenOnly: true,
+      excludeLegendary: true,
+      movesMap,
+      learnsetData,
+    })
+    assert.equal(nativeRes.resolvedGen, 9)
+    assert.equal(nativeRes.members.length, 6)
+    assert.equal(nativeRes.members[0]?.entryKey, '181:default')
+    for (const m of nativeRes.members.slice(1)) {
+      const e = rosterMap.get(m.entryKey)!
+      assert.equal(
+        getEntryFirstGen(e),
+        9,
+        `开启 nativeGenOnly 后第 9 代队友混入老宠: ${e.speciesName}`,
+      )
+      assert.ok(![376, 445, 658].includes(e.id), `不应包含回归老宠: ${e.speciesName}`)
+    }
+
+    // 对照关闭 nativeGenOnly 时按第 9 代全过签池配队，结果与推荐池一致
+    const fullRes = generateTeamFromCore([], roster, {
+      coreEntry: ampharos,
+      genFilter: 9,
+      nativeGenOnly: false,
+      excludeLegendary: true,
+      movesMap,
+      learnsetData,
+    })
+    assert.equal(fullRes.resolvedGen, 9)
+    assert.equal(fullRes.members.length, 6)
+    assert.equal(fullRes.members[0]?.entryKey, '181:default')
+    for (const m of fullRes.members) {
+      const e = rosterMap.get(m.entryKey)!
+      assert.ok(e.gens.includes(9), `全过签池成员必须过签第 9 世代: ${e.speciesName}`)
+    }
+    assert.ok(
+      fullRes.members.slice(1).some((m) => getEntryFirstGen(rosterMap.get(m.entryKey)!) < 9),
+      '关闭 nativeGenOnly 时应允许推荐第 9 代过签老宠',
+    )
+  })
+
+  it('核心不在目标世代且 nativeGenOnly=true 时自动切至核心世代并凑齐 6 人', () => {
+    const alolanNinetales = rosterMap.get('38:alola')!
+    const res = generateTeamFromCore([], roster, {
+      coreEntry: alolanNinetales,
+      genFilter: 5,
+      nativeGenOnly: true,
+      excludeLegendary: true,
+      movesMap,
+      learnsetData,
+    })
+    assert.equal(res.resolvedGen, 7)
+    assert.equal(res.members.length, 6)
+    assert.equal(res.fallbackNote, null, '跨代兼容自动切代后不应误触发第 7 代本土新宠不足回退')
+    assert.ok(res.genNotice && res.genNotice.includes('第 7 世代'))
+    for (const m of res.members) {
+      const e = rosterMap.get(m.entryKey)!
+      assert.ok(e.gens.includes(7), `兼容切换后全员必须过签第 7 世代: ${e.speciesName}`)
+    }
+  })
+
+  it('generateTeamForBoss 在 genFilter=9 且 nativeGenOnly=true 时全员均为第 9 代本土新宠', () => {
+    const geeta = bossData.trainers.find((t) => t.id === 'geeta')!
+    const battle = geeta.battles.find((b) => b.gen === 9) ?? geeta.battles[0]
+    const res = generateTeamForBoss(battle, geeta.nameZh, roster, {
+      genFilter: 9,
+      nativeGenOnly: true,
+      excludeLegendary: true,
+      movesMap,
+      learnsetData,
+    })
+    assert.equal(res.resolvedGen, 9)
+    assert.equal(res.members.length, 6)
+    for (const m of res.members) {
+      const e = rosterMap.get(m.entryKey)!
+      assert.equal(
+        getEntryFirstGen(e),
+        9,
+        `Boss 攻坚队开启 nativeGenOnly 后混入非第 9 代宠: ${e.speciesName}`,
+      )
+    }
+  })
+
+  it('TeamBuilderPanel 源码防回归：重配不写死关闭 nativeGenOnly，双端菜单同步提示重配', () => {
+    const panelPath = path.resolve(
+      process.cwd(),
+      'src/components/battle/team/TeamBuilderPanel.tsx',
+    )
+    const src = fs.readFileSync(panelPath, 'utf8')
+    const startIdx = src.indexOf('const handleRebuildForGen =')
+    const endIdx = src.indexOf('const handleFillRemaining =')
+    assert.ok(startIdx >= 0 && endIdx > startIdx, '未找到 handleRebuildForGen 函数区间')
+    const fnBody = src.slice(startIdx, endIdx)
+
+    assert.ok(!fnBody.includes('nativeGenOnly: false'), 'handleRebuildForGen 不得硬编码 nativeGenOnly: false')
+    assert.ok(!fnBody.includes('setNativeGenOnly(false)'), 'handleRebuildForGen 不得无条件 setNativeGenOnly(false)')
+    assert.ok(fnBody.includes('nativeGenOnly: requestedNative'), 'handleRebuildForGen 须透传 requestedNative')
+
+    const nativeLabelMatches = src.match(/本土新宠重配/g) ?? []
+    assert.equal(nativeLabelMatches.length, 2, '桌面端与安卓端菜单须均包含「本土新宠重配」动态按钮文案')
+    const offerRebuildMatches = src.match(/offerRebuild:\s*true/g) ?? []
+    assert.equal(offerRebuildMatches.length, 2, '桌面端与安卓端菜单须均开启 offerRebuild 提示')
+  })
 })

@@ -6,7 +6,7 @@
 
 import { Field, FieldLabel } from '@ui-sdk/react/field'
 import { Slider, SliderThumb, SliderTrack } from '@ui-sdk/react/slider'
-import { useRef, type PointerEvent } from 'react'
+import { useEffect, useRef, type PointerEvent } from 'react'
 
 import { GlassCounter } from '../glass-counter'
 import { drawTrack, scaleOptics } from './glass/draw'
@@ -91,6 +91,15 @@ export function RangeSlider({
   const sim = useRef({ value: { x: fraction, v: 0 } as Spring, press: { x: 0, v: 0 } as Spring, stretch: 0, pressed: false })
   // One pointer at a time (a second finger changes nothing). `before`: the value the press found, put back if the browser takes the touch for a scroll before it has moved the thumb.
   const drag = useRef<{ id: number; startX: number; startFraction: number; before: number; moved: boolean } | null>(null)
+  const cleanupWindowRef = useRef<(() => void) | null>(null)
+  const setCurrentRef = useRef(setCurrent)
+  setCurrentRef.current = setCurrent
+  const clearWindowCleanup = () => {
+    const cleanup = cleanupWindowRef.current
+    cleanupWindowRef.current = null
+    cleanup?.()
+  }
+  useEffect(() => () => clearWindowCleanup(), [])
   const scale = Math.min(1, Math.max(MIN_LENS, lensScale)) || 1
   const full = { ...sliderOptics, refraction, dispersion, rimIntensity, magnification }
   // At 1 nothing is scaled: the lens and its optics are the ones the slider has always had.
@@ -105,7 +114,7 @@ export function RangeSlider({
     return { lens, x: Math.min(length - inset, Math.max(inset, s.value.x * length - PRESS_LEAD * scale * pc)) }
   }
 
-  const { canvasRef } = useGlassCanvas({
+  const { canvasRef, invalidate } = useGlassCanvas({
     width: areaW + MARGIN.x * 2 * unit,
     height: (MARGIN.top + MARGIN.bottom) * unit,
     unit,
@@ -158,37 +167,86 @@ export function RangeSlider({
     const raw = min + saturate(f) * (max - min)
     setCurrent(Math.min(max, Math.max(min, Math.round(raw / step) * step)))
   }
-  const localX = (e: PointerEvent<HTMLDivElement>) => e.clientX - e.currentTarget.getBoundingClientRect().left
+  const localX = (e: { clientX: number }, fallback?: HTMLDivElement) => {
+    const el = areaRef.current ?? fallback
+    return el ? e.clientX - el.getBoundingClientRect().left : 0
+  }
+
+  const endDrag = (mode: 'up' | 'cancel', pointerId?: number) => {
+    const d = drag.current
+    if (!d) {
+      if (sim.current.pressed) {
+        sim.current.pressed = false
+        invalidate()
+      }
+      clearWindowCleanup()
+      return
+    }
+    if (pointerId !== undefined && d.id !== pointerId) return
+    drag.current = null
+    sim.current.pressed = false
+    clearWindowCleanup()
+    // A touch the page took for a scroll leaves the value as it found it.
+    if (mode === 'cancel' && !d.moved) setCurrentRef.current(d.before)
+    try {
+      if (areaRef.current?.hasPointerCapture?.(d.id)) areaRef.current.releasePointerCapture(d.id)
+    } catch {}
+    invalidate()
+  }
 
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || drag.current) return
-    e.currentTarget.setPointerCapture(e.pointerId)
+    if (e.button !== 0) return
+    if (drag.current) {
+      if (e.pointerType !== 'mouse') return
+      endDrag('up')
+    }
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {}
     sim.current.pressed = true
-    const x = localX(e)
+    const x = localX(e, e.currentTarget)
     const { lens, x: gx } = glassCenter()
     let start = fraction
     // Clicked the track rather than the glass: jump there, then drag relative to it.
-    if (Math.abs(x / unit - gx) > lens.hx + 8) {
+    if (areaW > 0 && Math.abs(x / unit - gx) > lens.hx + 8) {
       start = x / areaW
       setFraction(start)
     }
     drag.current = { id: e.pointerId, startX: x, startFraction: start, before: current, moved: false }
+    invalidate()
+    clearWindowCleanup()
+    const onWindowUp = (ev: globalThis.PointerEvent) => endDrag('up', ev.pointerId)
+    const onWindowCancel = (ev: globalThis.PointerEvent) => endDrag('cancel', ev.pointerId)
+    const onWindowBlur = () => endDrag('up')
+    const onVisibilityChange = () => {
+      if (document.hidden) endDrag('up')
+    }
+    window.addEventListener('pointerup', onWindowUp, { capture: true })
+    window.addEventListener('pointercancel', onWindowCancel, { capture: true })
+    window.addEventListener('blur', onWindowBlur)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    cleanupWindowRef.current = () => {
+      window.removeEventListener('pointerup', onWindowUp, { capture: true })
+      window.removeEventListener('pointercancel', onWindowCancel, { capture: true })
+      window.removeEventListener('blur', onWindowBlur)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
     e.preventDefault()
   }
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     if (!d || e.pointerId !== d.id) return
-    const dx = localX(e) - d.startX
+    if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+      endDrag('up', e.pointerId)
+      return
+    }
+    if (areaW <= 0) return
+    const dx = localX(e, e.currentTarget) - d.startX
     if (Math.abs(dx) > 3) d.moved = true
     setFraction(d.startFraction + dx / areaW)
   }
   const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
-    const d = drag.current
-    if (d && e.pointerId !== d.id) return
-    // A touch the page took for a scroll leaves the value as it found it.
-    if (d && e.type === 'pointercancel' && !d.moved) setCurrent(d.before)
-    drag.current = null
-    sim.current.pressed = false
+    endDrag(e.type === 'pointercancel' ? 'cancel' : 'up', e.pointerId)
   }
 
   return (
@@ -216,6 +274,7 @@ export function RangeSlider({
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
+          onLostPointerCapture={(e) => endDrag('up', e.pointerId)}
           className="relative flex-1 cursor-grab touch-pan-y [-webkit-tap-highlight-color:transparent] rounded-full select-none active:cursor-grabbing has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-4 has-[:focus-visible]:outline-[#3291FF]"
           style={{ height: areaH }}
         >

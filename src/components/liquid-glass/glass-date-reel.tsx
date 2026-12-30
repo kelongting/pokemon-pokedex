@@ -585,6 +585,13 @@ function ReelColumn({
   const el = useRef<HTMLDivElement>(null)
   const drum = useRef<HTMLSpanElement>(null)
   const lens = useRef<HTMLSpanElement>(null)
+  const cleanupWindowRef = useRef<(() => void) | null>(null)
+  const clearWindowCleanup = () => {
+    const cleanup = cleanupWindowRef.current
+    cleanupWindowRef.current = null
+    cleanup?.()
+  }
+  useEffect(() => () => clearWindowCleanup(), [])
   const spec = useMemo(
     () => specOf(segment, locale, step, years),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -658,54 +665,28 @@ function ReelColumn({
 
   const rowPx = DATE_REEL.drag
 
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    const reel = reels.reels.get(segment.type)
-    if (!reel || disabled || e.button !== 0) return
-    // The press focuses the reel's input (for the keyboard) without placing a caret or selecting,
-    // and without the focus ring: an input shows it however it was focused, so a press marks it
-    // (`data-pressed`) and the ring waits for a key.
-    e.preventDefault()
-    const input = e.currentTarget.querySelector('input') as HTMLInputElement | null
-    if (input) {
-      input.dataset.pressed = ''
-      input.focus({ preventScroll: true })
-    }
-    if (readOnly) return
-    e.currentTarget.setPointerCapture(e.pointerId)
-    // A reel caught while it turns stops where it is.
-    reel.motion = 'drag'
-    reel.wait = 0
-    reel.drag = { y0: e.clientY, pos0: reel.pos, samples: [{ t: performance.now(), y: e.clientY }], moved: 0, pointer: e.pointerId }
-    e.currentTarget.closest('[data-slot]')?.setAttribute('data-dragging', '')
-  }
-
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+  const finishDrag = (mode: 'up' | 'cancel', event?: { pointerId: number; clientY: number }) => {
     const reel = reels.reels.get(segment.type)
     const drag = reel?.drag
-    if (!reel || !drag || drag.pointer !== e.pointerId) return
-    drag.moved = Math.max(drag.moved, Math.abs(e.clientY - drag.y0))
-    drag.samples.push({ t: performance.now(), y: e.clientY })
-    if (drag.samples.length > 8) drag.samples.shift()
-    // One row per row of arc at the band: the drum's face moves with the finger.
-    const raw = drag.pos0 - (e.clientY - drag.y0) / rowPx
-    const { limit, resistance } = DATE_REEL.stretch
-    const last = reel.spec.count - 1
-    reel.pos = reel.spec.cyclic ? raw : raw < 0 ? -rubberBand(-raw, limit, resistance) : raw > last ? last + rubberBand(raw - last, limit, resistance) : raw
-    reels.draw(reel)
-  }
-
-  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
-    const reel = reels.reels.get(segment.type)
-    const drag = reel?.drag
-    if (!reel || !drag || drag.pointer !== e.pointerId) return
+    if (!reel || !drag || (event && drag.pointer !== event.pointerId)) return
+    const pointerId = drag.pointer
     reel.drag = null
-    e.currentTarget.closest('[data-slot]')?.removeAttribute('data-dragging')
+    el.current?.closest('[data-slot]')?.removeAttribute('data-dragging')
+    clearWindowCleanup()
+    try {
+      if (el.current?.hasPointerCapture?.(pointerId)) el.current.releasePointerCapture(pointerId)
+    } catch {}
+    if (mode === 'cancel') {
+      reels.settle(reel, reels.land(reel, reel.pos), { commit: true })
+      return
+    }
     const { spec } = reel
     // A tap off the band turns the entry that was tapped in.
-    if (drag.moved < 4 && e.type === 'pointerup') {
-      const box = e.currentTarget.getBoundingClientRect()
+    if (drag.moved < 4 && event) {
+      const box = el.current?.getBoundingClientRect()
+      if (!box) return
       const R = DATE_REEL.radius * DATE_REEL.row
-      const y = Math.max(-1, Math.min(1, (e.clientY - (box.top + box.height / 2)) / R))
+      const y = Math.max(-1, Math.min(1, (event.clientY - (box.top + box.height / 2)) / R))
       const rows = Math.asin(y) / DATE_REEL.angle
       reels.settle(reel, reels.land(reel, reel.pos + rows), { commit: true })
       return
@@ -738,6 +719,73 @@ function ReelColumn({
       return
     }
     reels.settle(reel, reels.land(reel, reel.pos), { commit: true })
+  }
+
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    const reel = reels.reels.get(segment.type)
+    if (!reel || disabled || e.button !== 0) return
+    if (reel.drag) {
+      if (e.pointerType !== 'mouse') return
+      finishDrag('cancel')
+    }
+    // The press focuses the reel's input (for the keyboard) without placing a caret or selecting,
+    // and without the focus ring: an input shows it however it was focused, so a press marks it
+    // (`data-pressed`) and the ring waits for a key.
+    e.preventDefault()
+    const input = e.currentTarget.querySelector('input') as HTMLInputElement | null
+    if (input) {
+      input.dataset.pressed = ''
+      input.focus({ preventScroll: true })
+    }
+    if (readOnly) return
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId)
+    } catch {}
+    // A reel caught while it turns stops where it is.
+    reel.motion = 'drag'
+    reel.wait = 0
+    reel.drag = { y0: e.clientY, pos0: reel.pos, samples: [{ t: performance.now(), y: e.clientY }], moved: 0, pointer: e.pointerId }
+    e.currentTarget.closest('[data-slot]')?.setAttribute('data-dragging', '')
+    clearWindowCleanup()
+    const onWindowUp = (ev: globalThis.PointerEvent) => finishDrag('up', ev)
+    const onWindowCancel = (ev: globalThis.PointerEvent) => finishDrag('cancel', ev)
+    const onWindowBlur = () => finishDrag('cancel')
+    const onVisibilityChange = () => {
+      if (document.hidden) finishDrag('cancel')
+    }
+    window.addEventListener('pointerup', onWindowUp, { capture: true })
+    window.addEventListener('pointercancel', onWindowCancel, { capture: true })
+    window.addEventListener('blur', onWindowBlur)
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    cleanupWindowRef.current = () => {
+      window.removeEventListener('pointerup', onWindowUp, { capture: true })
+      window.removeEventListener('pointercancel', onWindowCancel, { capture: true })
+      window.removeEventListener('blur', onWindowBlur)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }
+
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const reel = reels.reels.get(segment.type)
+    const drag = reel?.drag
+    if (!reel || !drag || drag.pointer !== e.pointerId) return
+    if (e.pointerType === 'mouse' && (e.buttons & 1) === 0) {
+      finishDrag('cancel', e)
+      return
+    }
+    drag.moved = Math.max(drag.moved, Math.abs(e.clientY - drag.y0))
+    drag.samples.push({ t: performance.now(), y: e.clientY })
+    if (drag.samples.length > 8) drag.samples.shift()
+    // One row per row of arc at the band: the drum's face moves with the finger.
+    const raw = drag.pos0 - (e.clientY - drag.y0) / rowPx
+    const { limit, resistance } = DATE_REEL.stretch
+    const last = reel.spec.count - 1
+    reel.pos = reel.spec.cyclic ? raw : raw < 0 ? -rubberBand(-raw, limit, resistance) : raw > last ? last + rubberBand(raw - last, limit, resistance) : raw
+    reels.draw(reel)
+  }
+
+  const onPointerUp = (e: PointerEvent<HTMLDivElement>) => {
+    finishDrag(e.type === 'pointercancel' ? 'cancel' : 'up', e)
   }
 
   // Keys the reel takes over from UI SDK. With a minute step, the arrow keys go from entry to entry
@@ -782,6 +830,7 @@ function ReelColumn({
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onLostPointerCapture={(e) => finishDrag('cancel', e)}
       onKeyDownCapture={onKeyDownCapture}
       className="relative cursor-grab touch-none px-2 text-lg tabular-nums in-data-dragging:cursor-grabbing in-data-disabled:cursor-default in-data-disabled:opacity-50"
       style={{ height, '--reel-i': order } as CSSProperties}
