@@ -1,6 +1,6 @@
 # 系统架构与数据流说明（ARCHITECTURE）
 
-本文档说明「宝可梦液态玻璃图鉴」的整体分层、Web / Electron 桌面端 / Android（Capacitor 7）三端运行机制、离线数据管道、媒体缓存与单容器离线图包加载链路，以及三端平台隔离边界（已同步至 `v1.4.0` 三端正式版）。
+本文档说明「宝可梦液态玻璃图鉴」的整体分层、Web / Electron 桌面端 / Android（Capacitor 7）三端运行机制、离线数据管道、媒体缓存与双槽位单容器离线图包加载链路，以及三端平台隔离边界（已同步至 `v1.5.0` 三端正式版）。
 
 ---
 
@@ -9,19 +9,19 @@
 ```mermaid
 flowchart TB
     subgraph UI["前端界面层（React 19 + TypeScript + Tailwind CSS 4）"]
-        Frame["全局壳层 PokedexFrame（Web/macOS 3 块固定玻璃顶栏、14 项探索宫格、6 层 ⌘K / / 搜索；Android 紧凑手机顶栏 + 底部 4 Tab）"]
-        AndroidShell["安卓专属视图（isAndroidApp 门控：AndroidBottomNav / AndroidGlobalSearchOverlay / AndroidFilterSheet / /tools 工具聚合页 / /settings 设置与离线包管理页）"]
-        Dialogs["四方互斥全局弹窗（特性 / 招式 / 道具 / 5×5 性格薄荷矩阵）+ 外观皮肤工坊 + 备份恢复弹窗（统一接入 LIFO 返回栈）"]
+        Frame["全局壳层 PokedexFrame（Web/macOS 3 块固定玻璃顶栏、15 项探索宫格、7 层 ⌘K / / 搜索；Android 紧凑手机顶栏 + 底部 4 Tab）"]
+        AndroidShell["安卓专属视图（isAndroidApp 门控：AndroidBottomNav / AndroidGlobalSearchOverlay 7 词库 / AndroidFilterSheet / /tools 工具聚合页 / /settings 双槽位离线包管理页）"]
+        Dialogs["五方互斥全局浮层（特性 / 招式 / 道具 / 5×5 性格薄荷矩阵 / 地点速览抽屉 LocationPeekDrawer）+ 外观皮肤工坊 + 备份恢复弹窗（统一接入 LIFO 返回栈）"]
         CorePages["核心浏览页（HomePage 状态持久化与奇遇收服 / PokemonDetailPage 分版本招式与画廊懒挂载 / ComparePage）"]
-        WikiPages["全量百科页（ItemsPage 获取途径与双栏预览 / AbilitiesPage / EvolutionsPage）"]
+        WikiPages["全量百科与地图页（WorldMapPage 14 地区与洗翠精细刷怪图 / ItemsPage 获取途径与双栏预览 / AbilitiesPage / EvolutionsPage）"]
         ToolPages["对战与培育收集工坊（BattleWorkshopPage 含冠军配队 / MovesWorkshopPage / CatchCalculatorPage / BreedingWorkshopPage / CollectionHubPage / QuizPage）"]
-        Glass["液态玻璃与光学层（Web/macOS WebGL2 折射 + webglcontextrestored 恢复；Android 默认轻量 CSS 光学材质 + 实验高清开关）"]
+        Glass["液态玻璃与光学层（Web/macOS WebGL2 折射 + 拖拽防粘滞加固 + webglcontextrestored 恢复；Android 默认轻量 CSS 光学材质 + 实验高清开关）"]
     end
 
     subgraph State["状态、引擎与平台桥接层（src/hooks & src/lib & src/config）"]
         Nav["导航与命令注册表 navigation.ts + 离线拼音/俗称引擎 pinyinMatch / pokemonAliases"]
-        DataLoader["按需懒加载与缓存（dataLoader / itemsLoader / itemAcquisitions / natures / breedingEngine / gameContext）"]
-        Engines["核心业务引擎（moveTableModel / natureRecommender / scanEncounter / pokemonSearch / moveLookup / battleEngine / teamBuilderEngine / catchRateEngine / showdownCodec / itemListHelpers）"]
+        DataLoader["按需懒加载与缓存（dataLoader / itemsLoader / itemAcquisitions / locationsLoader / hisuiMapsLoader / natures / breedingEngine / gameContext）"]
+        Engines["核心业务引擎（moveTableModel / natureRecommender / scanEncounter / pokemonSearch / moveLookup / locationResolver / locationPeekHelpers / battleEngine / teamBuilderEngine / catchRateEngine / showdownCodec / itemListHelpers）"]
         Storage["本地持久化、外观与备份（skins / theme / storage 含异色形态 / teamStorage / quizStorage / gameContext / backupManager + storage 跨组件同步）"]
         PlatformBridge["三端桥接与返回栈（platform / androidNative 20 方法 6 事件 / androidPrefs / androidScroll / backHandler LIFO）"]
         MediaClient["三端媒体与语音（mediaCache / zipBrowserImporter / MediaImage / AssetImage / ItemIcon / TypeIcon / SkinPokeballBadge / speech）"]
@@ -34,15 +34,15 @@ flowchart TB
     end
 
     subgraph AndroidEngine["Android 原生媒体与存储引擎（Kotlin）"]
-        PackEngine["PKIX 单容器图包引擎（MediaPackStore + MediaPackImporter + MediaPackImportService 前台服务）"]
+        PackEngine["PKIX 双槽位图包引擎（MediaPackStore core+locations + MediaPackImporter + MediaPackImportService 前台服务）"]
         LruCache["OnlineMediaCache（400 MiB 分桶 LRU + cacheEpoch 防脏回写）"]
         NativeIO["NativeTtsController + AudioFocusController + SAF 选文件/落盘 + Custom Tabs + WindowInsets"]
     end
 
     subgraph Shared["共享协议与离线资产"]
-        SharedMedia["共享模块 shared/（mediaRegistry / mediaPackImporter / assetMedia 多清单白名单代理）"]
-        StaticData["离线文本资料 public/data/（总索引 + 1025 分版本招式详情 + 道具/获取途径/TM/特性/性格/地区/限定/进化/EV/对战/题库）"]
-        LocalMedia["离线图包与缓存（现行全量 ZIP 1.903 GB / 13,203 张有效图片；桌面散文件 / 浏览器 CacheStorage / 安卓 PKIX 单容器）"]
+        SharedMedia["共享模块 shared/（mediaRegistry / mediaPackImporter / assetMedia 5 类资产白名单代理）"]
+        StaticData["离线文本与底图 public/data/ & public/maps/（总索引 + 1025 详情 + 14 地区 1,268 地点与洗翠刷怪点 + 22 张地区底图 + 道具/获取途径/TM/特性/性格/地区/限定/进化/EV/对战/题库）"]
+        LocalMedia["离线图包与缓存（主图包 1,974.37 MB / 15,227 张 + 独立地点扩展包 159.21 MB / 2,024 张；桌面散文件 / 浏览器 CacheStorage + 48 项地点 Blob LRU / 安卓 PKIX 双槽位）"]
     end
 
     UI --> State
@@ -65,21 +65,21 @@ flowchart TB
 
 | 目录 / 文件 | 职责说明 |
 | --- | --- |
-| `src/pages/` | 12 条跨端主路由页面 + 2 条安卓专属聚合页（按需懒加载分包）：`HomePage`、`PokemonDetailPage`、`ComparePage`、`BattleWorkshopPage`、`MovesWorkshopPage`、`QuizPage`、`AbilitiesPage`、`CatchCalculatorPage`、`ItemsPage`、`CollectionHubPage`、`BreedingWorkshopPage`、`EvolutionsPage`，以及安卓专属 `AndroidToolsPage`（`/tools`）与 `AndroidSettingsPage`（`/settings`） |
-| `src/config/` | 声明式全站导航与命令直达注册表（`navigation.ts`，统一驱动探索宫格 14 项入口、皮肤工坊入口、含 `/tools` 与 `/settings` 的路由短名与搜索命令层） |
+| `src/pages/` | 13 条跨端主路由页面 + 2 条安卓专属聚合页（按需懒加载分包）：`HomePage`、`PokemonDetailPage`、`ComparePage`、`WorldMapPage`（`/maps`、`/maps/:locationId`）、`BattleWorkshopPage`、`MovesWorkshopPage`、`QuizPage`、`AbilitiesPage`、`CatchCalculatorPage`、`ItemsPage`、`CollectionHubPage`、`BreedingWorkshopPage`、`EvolutionsPage`，以及安卓专属 `AndroidToolsPage`（`/tools`）与 `AndroidSettingsPage`（`/settings`） |
+| `src/config/` | 声明式全站导航与命令直达注册表（`navigation.ts`，统一驱动探索宫格 15 项入口、皮肤工坊入口、含 `/maps` `/tools` `/settings` 的路由短名与 7 层搜索命令层） |
 | `src/data/` | 结构化静态元数据：社区俗称与旧译词典（`pokemonAliases.ts`）、39 款游玩版本真理源（`gameVersions.ts`）、冠军配队模板与对战道具映射 |
 | `src/styles/` | 多皮肤纯 CSS/SVG 光学微肌理层（`skins.css`），与 `src/lib/skins.ts`、`src/index.css`（含 `[data-android-app="true"]` 安全区与 `[data-glass-mode="lightweight"]` 轻量材质覆写）协同实现明暗极性与外观层解耦 |
-| `src/components/` | 全局壳层（`PokedexFrame`、`AndroidBottomNav`、`AndroidGlobalSearchOverlay` 6 词库全局搜索弹层、`AndroidFilterSheet` 通用底部筛选抽屉全站 13 处接入）、四方互斥弹窗（`AbilityDetailDialog`、`MoveDetailDialog`、`ItemDetailDialog`、`NatureMatrixDialog`）、皮肤工坊（`SkinGalleryDialog`）与备份弹窗（`BackupRestoreDialog`）、道具获取途径与双栏列表预览（`items/ItemAcquisitionPanel`、`items/ItemListPreview`、`GameVersionPillSelect`）、统一图标与动效组件（`MediaImage`、`battle/AssetImage`、`ItemIcon`、`TypeIcon`、`SkinPokeballBadge`、`PokeballCatchBadge`、`QuickPageScrubber`、`AudioControls`、`TypeBadge`）及液态玻璃组件库（含 `opening="grow"` 生长扩展、零尺寸画布收口、`webglcontextlost`/`webglcontextrestored` 原地重建及轻量模式回退） |
-| `src/components/detail/` | 详情页模块：`HeroViewport`、`ProfileTab`、`BattleTab`（含三层推荐性格控件）、`MovesTab`（Gen 7–9 分版本隔离与去重对照）、`EvolutionTab`、`DistributionTab`（地区图鉴正序直达收集中心）、`LoreTab`、`GalleryTab`（按当前页 ±1 懒挂载卸载屏外动图） |
-| `src/components/battle/` | 对战工坊四板块组件：克制打手、Boss 攻坚抽屉（含 `storage` 备份同步监听）、打击面体检与 `team/` 冠军配队全链路（含 Showdown 分享导入导出与未保存草稿返回确认） |
+| `src/components/` | 全局壳层（`PokedexFrame`、`AndroidBottomNav`、`AndroidGlobalSearchOverlay` 7 词库全局搜索弹层、`AndroidFilterSheet` 通用底部筛选抽屉）、五方互斥弹窗与抽屉（`AbilityDetailDialog`、`MoveDetailDialog`、`ItemDetailDialog`、`NatureMatrixDialog`、`LocationPeekDrawer` 地点速览抽屉）、地区地图舞台与组件（`maps/LocationMapStage`、`maps/HisuiInteractiveMap`、`maps/LocationCompassNav`、`maps/LocationWildTable`、`maps/LocationItemsSection`、`maps/LocationRichText`）、皮肤工坊（`SkinGalleryDialog`）与备份弹窗（`BackupRestoreDialog`）、道具获取途径与双栏列表预览（`items/ItemAcquisitionPanel`、`items/ItemListPreview`、`GameVersionPillSelect`）、统一图标与动效组件（`MediaImage`、`battle/AssetImage`、`ItemIcon`、`TypeIcon`、`SkinPokeballBadge`、`PokeballCatchBadge`、`QuickPageScrubber`、`AudioControls`、`TypeBadge`）及液态玻璃组件库（含 `opening="grow"` 生长扩展、四道防粘滞指针释放加固、零尺寸画布收口、`webglcontextlost`/`webglcontextrestored` 原地重建及轻量模式回退） |
+| `src/components/detail/` | 详情页模块：`HeroViewport`、`ProfileTab`、`BattleTab`（含三层推荐性格控件）、`MovesTab`（Gen 7–9 分版本隔离与去重对照）、`EvolutionTab`、`DistributionTab`（地区图鉴正序直达收集中心、获得方式接入地点锚点）、`LoreTab`、`GalleryTab`（按当前页 ±1 懒挂载卸载屏外动图） |
+| `src/components/battle/` | 对战工坊四板块组件：克制打手（含已选双槽位与精简防御相性速览）、Boss 攻坚抽屉（含 `storage` 备份同步监听）、打击面体检（含素雅未选 + 实心彩底外环对勾属性矩阵）与 `team/` 冠军配队全链路（含 Showdown 分享导入导出与未保存草稿返回确认） |
 | `src/hooks/` | 业务 Hooks：图鉴数据加载（`usePokedexData`）、双轴明暗主题与皮肤（`useTheme`）、训练家收藏/收服/异色/形态进度（`useTrainerProgress`） |
-| `src/lib/` | 引擎与底层服务：三端平台判定与安卓原生桥接（`platform`、`androidNative`、`androidPrefs`、`androidScroll` 纯横向标签居中与进页/切宠归零、`backHandler`）、皮肤与主题（`skins`、`theme`）、招式分版本视图模型（`moveTableModel`）、三层推荐性格引擎（`natureRecommender`）、野外奇遇文案引擎（`scanEncounter`）、道具获取途径水合与筛选引擎（`itemAcquisitions`）、离线拼音与多形态检索（`pinyinMatch`、`pokemonSearch`、`battleRosterSearch`）、招式反查与 2–3 步跨蛋群遗传链（`moveLookup`）、对战与配队引擎（`battleEngine`、`teamBuilderEngine`、`showdownCodec`）、捕获率/培育/性格/列表预览引擎（`catchRateEngine`、`breedingEngine`、`natures`、`itemListHelpers`）、游玩版本上下文与全站备份（`gameContext`、`backupManager`）、媒体缓存/浏览器 ZIP 导入与语音控制（`mediaCache`、`zipBrowserImporter`、`speech`） |
-| `electron/` | Electron 桌面端入口（`main.mjs`，含外观与底色持久化防冷启动黑闪）、预加载桥接（`preload.mjs`）与内置固定端口本地 HTTP 媒体服务（`mediaServer.mjs`，挂载 `battle-media-manifest.json` 与 `item-media-manifest.json`）；严格受 P02 保护不因安卓改动 |
-| `android/` & `capacitor.config.ts` | Capacitor 7 安卓原生工程（永久锁死 `https://localhost` 与 `dist-android/`），包含 15 个 Kotlin 原生模块：`MainActivity`、`WebViewVersionGuard`、`PokedexNativePlugin`、`PokedexAppRuntime`、`PokedexMediaInterceptor`、`MediaRequestHandler`、`MediaSpec`、`AssetManifestRepository`、`MediaPackStore`、`MediaPackImporter`、`MediaPackImportManager`、`MediaPackImportService`、`OnlineMediaCache`、`AudioFocusController`、`NativeTtsController`（含 Android 11+ `<queries>` TTS 包可见性声明、多引擎自动回退与 3 秒冷却重试）以及 5 组 Kotlin 业务测试（含 `NativeTtsControllerTest.kt`）+ 1 项基线单测 |
-| `shared/` | Web/Node/Electron 共用的媒体索引规范（`mediaRegistry.mjs`，含 `trainer`/`badge`/`item` 三类资产）、ZIP 图包导入逻辑（`mediaPackImporter.mjs`）与受控白名单资产代理（`assetMedia.mjs`） |
-| `public/data/` | 全量离线文本资料与媒体清单：总索引 `pokedex-index.json`（严格 24 键规范地区图鉴）、1,025 份详情 `pokemon/`（含分版本 `game` 归属招式表）、特性/招式/习得倒排/蛋亲本、性格薄荷（`natures.json`）、道具（`items.json`，771 项）、获取途径（`item-acquisitions.json`，771 项 / 934.2 KB）、招式机（`tm-catalog.json`）、24 份官方地区图鉴（`regional-dexes.json`）、20 组双版本限定（`version-exclusives.json`）、进化与 EV 索引（`evolution-index.json`、`ev-yields.json`）、对战典藏库、小游戏题库及双资产清单（`battle-media-manifest.json`、`item-media-manifest.json` 767 项） |
-| `scripts/` | 离线数据提取、源数据修复与校验门禁（`extract_52poke.py`、`sync_regional_dex_fields.py`、`build_item_acquisitions.py`、`patch_exp_and_held_items.py`、`build_*.py`、`verify_data.py`、`verify_battle_data.py`）、图包构建/校验（`build-image-pack.mjs`、`verify_pack.mjs`）、macOS 图标生成及安卓独立同步/构建脚本（`android-build.mjs`） |
-| `tests/` | **58 套 / 197 项**前端与共享模块自动化单元测试（含 `androidBridge.test.ts` 安卓桥接与滚动隔离回归），另配 `android/app/src/test/` **5 组 Kotlin 业务测试（17 项，含 1 项 1.903 GB 全量包门控压测）+ 1 项基线单测**，覆盖单容器图包引擎、安全异常包、400 MiB LRU、媒体路由/HTTP 206、TTS 多引擎回退与包可见性及 WebView 版本守卫 |
+| `src/lib/` | 引擎与底层服务：三端平台判定与安卓原生桥接（`platform`、`androidNative`、`androidPrefs`、`androidScroll` 纯横向标签居中与进页/切宠归零、`backHandler`）、皮肤与主题（`skins`、`theme`）、地区地图与洗翠加载/解析（`locationsLoader`、`locationResolver`、`locationPeekHelpers`、`hisuiMapsLoader`）、招式分版本视图模型（`moveTableModel`）、三层推荐性格引擎（`natureRecommender`）、野外奇遇文案引擎（`scanEncounter`）、道具获取途径水合与筛选引擎（`itemAcquisitions`）、离线拼音与多形态检索（`pinyinMatch`、`pokemonSearch`、`battleRosterSearch`）、招式反查与 2–3 步跨蛋群遗传链（`moveLookup`）、对战与配队引擎（`battleEngine`、`teamBuilderEngine`、`showdownCodec`）、捕获率/培育/性格/列表预览引擎（`catchRateEngine`、`breedingEngine`、`natures`、`itemListHelpers`）、游玩版本上下文与全站备份（`gameContext`、`backupManager`）、媒体缓存/浏览器 ZIP 导入与语音控制（`mediaCache`、`zipBrowserImporter`、`speech`） |
+| `electron/` | Electron 桌面端入口（`main.mjs`，含外观与底色持久化防冷启动黑闪）、预加载桥接（`preload.mjs`）与内置固定端口本地 HTTP 媒体服务（`mediaServer.mjs`，挂载 `battle-media-manifest.json`、`item-media-manifest.json` 与 `location-media-manifest.json`） |
+| `android/` & `capacitor.config.ts` | Capacitor 7 安卓原生工程（永久锁死 `https://localhost` 与 `dist-android/`），包含 15 个 Kotlin 原生模块：`MainActivity`、`WebViewVersionGuard`、`PokedexNativePlugin`、`PokedexAppRuntime`、`PokedexMediaInterceptor`、`MediaRequestHandler`、`MediaSpec`（5 类资产 / 20 类图片）、`AssetManifestRepository`、`MediaPackStore`（`core` + `locations` 双槽位增量存储）、`MediaPackImporter`、`MediaPackImportManager`、`MediaPackImportService`、`OnlineMediaCache`、`AudioFocusController`、`NativeTtsController`（含 Android 11+ `<queries>` TTS 包可见性声明、多引擎自动回退与 3 秒冷却重试）以及 5 组 Kotlin 业务测试 + 1 项基线单测 |
+| `shared/` | Web/Node/Electron 共用的媒体索引规范（`mediaRegistry.mjs`，含 `trainer`/`badge`/`item`/`location-map`/`location-scene` 五类资产）、ZIP 图包导入逻辑（`mediaPackImporter.mjs`）与受控白名单资产代理（`assetMedia.mjs`） |
+| `public/data/` & `public/maps/` | 全量离线文本资料、底图与媒体清单：总索引 `pokedex-index.json`（严格 24 键规范地区图鉴）、1,025 份详情 `pokemon/`（含分版本 `game` 归属招式表与 16,327 行获得方式）、14 大地区 1,268 个核准地点（`locations-index.json` + 14 份 `locations/region-*.json`）、洗翠 5 主区刷怪 JSON（`hisui-maps/*.json`，3,266 点）、22 张精选地区底图（`public/maps/regions/`，含关都 LGPE 高清主图与 HGSS 边界副图）与 5 张洗翠 1024×1024 底图（`public/maps/hisui/`）、特性/招式/习得倒排/蛋亲本、性格薄荷、道具（771 项）、获取途径、招式机、24 份地区图鉴、20 组版本限定、进化与 EV 索引、对战典藏库、小游戏题库及三类资产清单（`battle-media-manifest.json`、`item-media-manifest.json`、`location-media-manifest.json`） |
+| `scripts/` | 离线数据提取、地点/底图/洗翠刷怪构建与校验门禁（`extract_52poke.py`、`build_locations_data.py`、`build_region_maps.py`、`build_hisui_maps.py`、`build_location_media_manifest.py`、`extract_pixel_diff_coords.py`、`sync_regional_dex_fields.py`、`build_item_acquisitions.py`、`patch_exp_and_held_items.py`、`build_*.py`、`verify_data.py` 门禁 A–G、`verify_battle_data.py`）、图包构建/校验（`build-image-pack.mjs` 含 `--preset=locations`、`verify_pack.mjs`）、macOS 图标生成及安卓独立同步/构建脚本（`android-build.mjs`） |
+| `tests/` | **78 组 / 257 项**前端与共享模块自动化单元测试（涵盖地区地图、地点解析、速览定位、洗翠刷怪、地点媒体管道、液态玻璃拖拽防粘滞、安卓桥接与滚动隔离等），另配 `android/app/src/test/` **5 组 Kotlin 业务测试（20 项，含 1 项 1.903 GB 全量包门控压测）+ 1 项基线单测**，覆盖双槽位单容器图包引擎、安全异常包、400 MiB LRU、5 类媒体路由/HTTP 206、TTS 多引擎回退与包可见性及 WebView 版本守卫 |
 
 ---
 
@@ -115,7 +115,7 @@ flowchart TB
 
 ### 3. 离线资料与图包生产链路
 - **文本与清单提取**：本机 52poke 离线归档 → `scripts/extract_52poke.py`（已合入 `expAt100`、野生携带清洗与地区图鉴对齐，支持 `--moves-only`）、`build_*.py`、`build_item_acquisitions.py`、`sync_regional_dex_fields.py` → `public/data/*.json` → `scripts/verify_data.py` 与 `scripts/verify_battle_data.py` 执行全表完整性、地区图鉴零脏键、招式版本化与 100% 跨表外键门禁。
-- **离线图片包增量构建**：`forms-media-ids.json` + `battle-media-manifest.json` + `item-media-manifest.json`（767 项） → `scripts/build-image-pack.mjs`（支持 `--reuse-pack` 增量复用与 macOS `.DS_Store` 过滤、原子替换）→ `packs/pokemon-all-images-gen1-9.zip`（现行全量基线 **1,903,330,160 B / 1.903 GB、13,203 张有效图片**，100% STORE 无压缩，含 12,139 张宝可梦多形态/差分图 + 175 训练家 + 122 徽章 + 767 道具图标；音频由测试小包或在线缓存覆盖）→ `scripts/verify_pack.mjs` 校验 ZIP 完整性、全量覆盖率与随机魔数抽检。
+- **离线图片包增量构建**：`forms-media-ids.json` + `battle-media-manifest.json` + `item-media-manifest.json`（767 项）+ `location-media-manifest.json`（778 定位图 + 1,218 实景图）→ `scripts/build-image-pack.mjs`（支持 `--reuse-pack` 增量复用、`--preset=locations` 独立地点扩展包与 macOS `.DS_Store` 过滤、原子替换）→ `packs/pokemon-all-images-gen1-9.zip`（现行全量基线 **1,974.37 MB / 15,227 张有效图片**，100% STORE 无压缩，含 12,139 张宝可梦多形态/差分图 + 175 训练家 + 122 徽章 + 767 道具图标 + 2,024 地点图）与 `packs/pokemon-locations-pack.zip`（**159.21 MB / 2,024 张**）→ `scripts/verify_pack.mjs` 校验 ZIP 完整性、全量覆盖率与动图/实景魔数硬断言。
 
 ---
 
