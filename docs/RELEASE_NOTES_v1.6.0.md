@@ -3,7 +3,7 @@
 - **发布版本**：`v1.6.0`
 - **发布日期**：`2027-01-01`
 - **产品名称**：宝可梦液态玻璃图鉴（`pokemon-pokedex-desktop`）
-- **适用平台**：现代浏览器（Web 端）、macOS 桌面端（Electron 通用版 DMG，同时支持 Apple Silicon 与 Intel）、Android 移动端（Android 8.0+ / System WebView ≥ Chromium 111，基于 Capacitor 7 + Kotlin 原生层，安卓原生工程沿用独立版本基线 `versionName "1.0.0"` / `versionCode 1`）
+- **适用平台**：现代浏览器（Web 端）、macOS 桌面端（Electron 通用版 DMG，同时支持 Apple Silicon 与 Intel）、Android 移动端（Android 8.0+ / System WebView ≥ Chromium 111，基于 Capacitor 7 + Kotlin 原生层，安卓正式版 `versionName "1.6.0"` / `versionCode 6`）
 
 ---
 
