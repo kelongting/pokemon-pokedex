@@ -58,15 +58,12 @@ from extract_52poke import (  # noqa: E402
     strip_hidden,
 )
 
+from wiki_data_paths import resolve_wiki_data_dir
+
 # ---------------------------------------------------------------------------
 # 路径与常量
 # ---------------------------------------------------------------------------
-WIKI_DATA_DIR = Path(
-    os.environ.get(
-        "POKE_WIKI_DATA_DIR",
-        "/Users/mac/Documents/my github/52poke-wiki/data",
-    )
-)
+WIKI_DATA_DIR = resolve_wiki_data_dir()
 ARCHIVE_DATE = "2026-09-27"
 
 OUT_ITEMS_PATH = ROOT_DIR / "public" / "data" / "items.json"
@@ -409,9 +406,6 @@ def make_slug(name_en: str, fallback: str = "") -> str:
 
 
 def find_zim_path(data_dir: Path) -> Path:
-    preferred = data_dir / "wiki-52poke-privileged_zh_all_nopic_2026-09.zim"
-    if preferred.exists():
-        return preferred
     candidates = sorted(data_dir.glob("*.zim"))
     if not candidates:
         raise FileNotFoundError(f"未在目录 {data_dir} 下找到 52poke .zim 离线归档文件。")

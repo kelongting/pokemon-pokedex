@@ -14,6 +14,7 @@ import { ItemDialogProvider } from '@/components/ItemDetailDialog'
 import { LocationDialogProvider } from '@/components/LocationPeekDrawer'
 import { MoveDialogProvider } from '@/components/MoveDetailDialog'
 import { NatureDialogProvider } from '@/components/NatureMatrixDialog'
+import { WikiDialogProvider } from '@/components/WikiPeekDrawer'
 import { OPEN_BACKUP_DIALOG_EVENT, PokedexFrame } from '@/components/PokedexFrame'
 import { usePokedexIndex } from '@/hooks/usePokedexData'
 import { useTheme } from '@/hooks/useTheme'
@@ -45,6 +46,7 @@ const AbilitiesPage = lazy(() => import('@/pages/AbilitiesPage'))
 const CatchCalculatorPage = lazy(() => import('@/pages/CatchCalculatorPage'))
 const ItemsPage = lazy(() => import('@/pages/ItemsPage'))
 const WorldMapPage = lazy(() => import('@/pages/WorldMapPage'))
+const WikiPage = lazy(() => import('@/pages/WikiPage'))
 const CollectionHubPage = lazy(() => import('@/pages/CollectionHubPage'))
 const BreedingWorkshopPage = lazy(() => import('@/pages/BreedingWorkshopPage'))
 const EvolutionsPage = lazy(() => import('@/pages/EvolutionsPage'))
@@ -295,6 +297,7 @@ export function App() {
           <NatureDialogProvider>
             <ItemDialogProvider>
               <LocationDialogProvider>
+                <WikiDialogProvider>
                 <PokedexFrame indexItems={items} isLoadingData={loading}>
                 <CoreIndexGuard
                   loading={loading}
@@ -371,6 +374,22 @@ export function App() {
                       element={
                         <Suspense fallback={<RouteFallback message="正在载入地区地图与地点图鉴…" />}>
                           <WorldMapPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/wiki"
+                      element={
+                        <Suspense fallback={<RouteFallback message="正在载入知识百科与核心机制…" />}>
+                          <WikiPage />
+                        </Suspense>
+                      }
+                    />
+                    <Route
+                      path="/wiki/:slug"
+                      element={
+                        <Suspense fallback={<RouteFallback message="正在载入知识百科与核心机制…" />}>
+                          <WikiPage />
                         </Suspense>
                       }
                     />
@@ -456,6 +475,7 @@ export function App() {
                   </Routes>
                 </CoreIndexGuard>
               </PokedexFrame>
+                </WikiDialogProvider>
               </LocationDialogProvider>
             </ItemDialogProvider>
           </NatureDialogProvider>

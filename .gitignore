@@ -5,6 +5,11 @@ release/
 release-android/
 .cache/
 packs/*.zip
+packs/wiki-data/*.zim
+packs/wiki-data/*.xml.gz
+packs/wiki-data/*.zip
+packs/wiki-data/*.db
+packs/wiki-data/.tmp*
 .DS_Store
 __pycache__/
 *.pyc

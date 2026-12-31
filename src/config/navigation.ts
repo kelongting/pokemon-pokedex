@@ -33,6 +33,7 @@ export type NavIconKey =
   | 'calculator'
   | 'palette'
   | 'compass'
+  | 'book-marked'
 
 export interface NavSubLink {
   id: string
@@ -153,7 +154,7 @@ export const BATTLE_SUB_LINKS: readonly NavSubLink[] = [
 ] as const
 
 export const NAV_ENTRIES: readonly NavEntry[] = [
-  // 1. 百科词典（7 项）
+  // 1. 百科词典（8 项）
   {
     id: 'home',
     group: 'encyclopedia',
@@ -191,6 +192,48 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
     matchPrefixes: ['/abilities'],
     keywords: ['特性', '特性百科', '特性总览', '特性目录', 'abilities', 'ability'],
     pinyinHints: ['tx', 'txbk', 'txzl', 'texing', 'texingbaike'],
+  },
+  {
+    id: 'wiki',
+    group: 'encyclopedia',
+    title: '知识百科',
+    shortLabel: '知识百科',
+    description: '44 条核心机制速查：梦特、优先度、STAB、能力等级与培育遗传',
+    icon: 'book-marked',
+    to: '/wiki',
+    badge: '44 词条',
+    inLauncherRoutes: true,
+    matchPrefixes: ['/wiki'],
+    keywords: [
+      '百科',
+      '知识百科',
+      '机制',
+      '术语',
+      '梦特',
+      '隐藏特性',
+      '优先度',
+      'stab',
+      '属性一致加成',
+      '能力变化',
+      '控速',
+      '场地',
+      '钉子',
+      'wiki',
+      'glossary',
+    ],
+    pinyinHints: [
+      'bk',
+      'zsbk',
+      'jz',
+      'sy',
+      'mt',
+      'yxd',
+      'stab',
+      'baike',
+      'zhishibaike',
+      'jizhi',
+      'shuyu',
+    ],
   },
   {
     id: 'items',
@@ -494,6 +537,36 @@ export interface NavCommandEntry {
 /** 高频子板块快捷直达命令（支持搜索「招式机 / 个体值 / 努力值 / 活体盒位 / 版本限定 / 通讯进化」一步到达对应子视图） */
 const EXTRA_SUB_COMMANDS: readonly NavCommandEntry[] = [
   {
+    id: 'wiki-hidden-ability',
+    label: '知识百科 · 隐藏特性',
+    description: '梦特判定、获取途径与特性膏药切换机制速查',
+    groupLabel: '百科词典直达',
+    icon: 'book-marked',
+    to: '/wiki/hidden-ability',
+    keywords: ['隐藏特性', '梦特', '梦世界特性', '特性膏药', 'hidden ability', 'ha'],
+    pinyinHints: ['yctx', 'mt', 'msjtx', 'txgy', 'yincangtexing', 'mengte'],
+  },
+  {
+    id: 'wiki-priority',
+    label: '知识百科 · 优先度',
+    description: '从 +5 到 -7 的先制/后手阶梯与挡先制规则',
+    groupLabel: '百科词典直达',
+    icon: 'book-marked',
+    to: '/wiki/priority',
+    keywords: ['优先度', '先制', '先制招式', '后手', '精神场地', '挡先制', 'priority'],
+    pinyinHints: ['yxd', 'xz', 'xzzs', 'hs', 'youxiandu', 'xianzhi'],
+  },
+  {
+    id: 'wiki-stab',
+    label: '知识百科 · 属性一致加成 (STAB)',
+    description: '1.5× 本系加成、适应力与太晶一致 2.0× 倍率规则',
+    groupLabel: '百科词典直达',
+    icon: 'book-marked',
+    to: '/wiki/stab',
+    keywords: ['属性一致加成', '本系加成', '本系', 'stab', '适应力', '太晶一致'],
+    pinyinHints: ['sxyzjc', 'bxjc', 'bx', 'stab', 'shuxingyizhi', 'benxi'],
+  },
+  {
     id: 'items-tm',
     label: '道具与招式机 · 招式机总库',
     description: '全世代 1,329 条 TM / TR / HM 编号、对应招式与获取地点',
@@ -585,7 +658,7 @@ const EXTRA_SUB_COMMANDS: readonly NavCommandEntry[] = [
   },
 ] as const
 
-/** 命令搜索全量注册表（15 主入口 + 4 对战子模块 + 9 百科/培育/收集子直达 + 离线图包、缓存与外观管理） */
+/** 命令搜索全量注册表（16 主入口 + 4 对战子模块 + 12 百科/培育/收集子直达 + 离线图包、缓存与外观管理） */
 export const NAV_COMMAND_ITEMS: readonly NavCommandEntry[] = [
   ...NAV_ENTRIES.map((entry) => {
     const groupMeta = NAV_GROUPS.find((g) => g.id === entry.group)
@@ -782,6 +855,17 @@ export function resolveRouteLocation(
       title: '地区地图',
       shortLabel: '地区地图',
       subtitleText: '当前 · 地区地图',
+      isHome: false,
+      isLauncherPage: true,
+    }
+  }
+
+  if (cleanPath === '/wiki' || cleanPath.startsWith('/wiki/')) {
+    return {
+      id: 'wiki',
+      title: '知识百科',
+      shortLabel: '知识百科',
+      subtitleText: '当前 · 知识百科',
       isHome: false,
       isLauncherPage: true,
     }

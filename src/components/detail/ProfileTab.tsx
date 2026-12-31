@@ -14,6 +14,7 @@ import {
   Target,
 } from 'lucide-react'
 import { useAbilityDialog } from '@/components/AbilityDetailDialog'
+import { WikiTermHint } from '@/components/wiki/WikiTermHint'
 import { openExternalUrlSafely } from '@/lib/androidNative'
 import { isAndroidApp } from '@/lib/platform'
 import { loadAbilitiesMap } from '@/lib/dataLoader'
@@ -239,10 +240,17 @@ export function ProfileTab({
       {/* 特性与隐藏特性（可点击弹出特性详情弹窗） */}
       <section className="flex flex-col gap-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
-            <Sparkles className="size-4 text-[var(--dex-text-muted)]" />
-            特性与隐藏特性
-          </h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
+              <Sparkles className="size-4 text-[var(--dex-text-muted)]" />
+              特性与隐藏特性
+            </h2>
+            <WikiTermHint
+              slug="hidden-ability"
+              label="隐藏特性"
+              hint="查看隐藏特性（梦特）获取途径与切换规则"
+            />
+          </div>
           <div className="flex flex-wrap items-center gap-2">
             {forms.length > 1 && (
               <span className="rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--dex-text)]">
@@ -490,12 +498,35 @@ export function ProfileTab({
             className="flex flex-col gap-1 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/45 p-3.5"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-[var(--dex-text-muted)]">{item.label}</span>
+              <span className="inline-flex min-w-0 items-center gap-1">
+                <span className="truncate text-xs text-[var(--dex-text-muted)]">{item.label}</span>
+                {item.label === '捕获率' && (
+                  <WikiTermHint
+                    slug="catch-rate-and-pokeballs"
+                    label="捕获率"
+                    hint="查看捕获率公式与精灵球倍率规则"
+                  />
+                )}
+                {item.label === '蛋群' && (
+                  <WikiTermHint
+                    slug="egg-groups-and-hatching"
+                    label="蛋群"
+                    hint="查看蛋群配对、生蛋规则与百变怪机制"
+                  />
+                )}
+                {item.label === '取得基础点数' && (
+                  <WikiTermHint
+                    slug="effort-values"
+                    label="基础点数"
+                    hint="查看努力值（基础点数）获取、510 上限与刷点规则"
+                  />
+                )}
+              </span>
               {item.label === '捕获率' && (
                 <Link
                   to={catchSimUrl}
                   aria-label={`前往捕获率模拟器测算 ${detail.nameZh}`}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-300/80 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-800 transition-colors hover:border-sky-500 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-500/45 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:border-sky-400 dark:hover:bg-sky-900/60"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-300/80 bg-sky-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-sky-800 transition-colors hover:border-sky-500 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-500 dark:border-sky-500/45 dark:bg-sky-950/60 dark:text-sky-200 dark:hover:border-sky-400 dark:hover:bg-sky-900/60"
                 >
                   <Target className="size-3" />
                   测捕获率
@@ -505,7 +536,7 @@ export function ProfileTab({
                 <Link
                   to={`/breeding?tab=ev&stat=${primaryEvStat}`}
                   aria-label={`前往培育工作台查看 ${detail.nameZh} 同项努力值刷点`}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-300/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 transition-colors hover:border-emerald-500 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:border-emerald-500/45 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:border-emerald-400 dark:hover:bg-emerald-900/60"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-300/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-emerald-800 transition-colors hover:border-emerald-500 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-500 dark:border-emerald-500/45 dark:bg-emerald-950/60 dark:text-emerald-200 dark:hover:border-emerald-400 dark:hover:bg-emerald-900/60"
                 >
                   <Sprout className="size-3" />
                   同项刷点

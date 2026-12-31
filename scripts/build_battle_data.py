@@ -39,16 +39,18 @@ SCRIPTS_DIR = Path(__file__).resolve().parent
 DATA_DIR = ROOT_DIR / "public" / "data"
 POKEMON_DIR = DATA_DIR / "pokemon"
 
-WIKI_DATA_DIR = Path("/Users/mac/Documents/my github/52poke-wiki/data")
-ZIM_PATH = WIKI_DATA_DIR / "wiki-52poke-privileged_zh_all_nopic_2026-09.zim"
-PAGES_DB_PATH = WIKI_DATA_DIR / "pages.db"
+sys.path.insert(0, str(SCRIPTS_DIR))
+from wiki_data_paths import find_latest_zim, resolve_pages_db, resolve_wiki_data_dir  # noqa: E402
+
+WIKI_DATA_DIR = resolve_wiki_data_dir()
+ZIM_PATH = find_latest_zim(WIKI_DATA_DIR)
+PAGES_DB_PATH = resolve_pages_db(WIKI_DATA_DIR)
 ARCHIVE_DATE = "2026-09-27"
 
 OUT_ROSTER_PATH = DATA_DIR / "battle-roster.json"
 OUT_BOSS_PATH = DATA_DIR / "boss-battles.json"
 OUT_MANIFEST_PATH = DATA_DIR / "battle-media-manifest.json"
 
-sys.path.insert(0, str(SCRIPTS_DIR))
 import extract_52poke as e52  # noqa: E402
 
 STANDARD_TYPES = {

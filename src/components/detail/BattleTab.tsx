@@ -27,6 +27,7 @@ import {
   useNatureDialog,
 } from '@/components/NatureMatrixDialog'
 import { TypeBadge } from '@/components/TypeBadge'
+import { WikiTermHint } from '@/components/wiki/WikiTermHint'
 import { useTheme } from '@/hooks/useTheme'
 import { isAndroidApp } from '@/lib/platform'
 import {
@@ -425,7 +426,7 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
       {/* 动态能力值估算器（25 真实性格 + safe-controls RangeSlider） */}
       <section className="flex flex-col gap-3.5 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-bg)] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <SlidersHorizontal className="size-4 text-[var(--dex-text-muted)]" />
             <h3 className="text-sm font-bold text-[var(--dex-text)]">
               实数能力值实时估算
@@ -433,6 +434,11 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
             <span className="rounded-full border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/70 px-2 py-0.5 text-[11px] font-medium text-[var(--dex-text-muted)]">
               {activeNature.nameZh} · {formatNatureEffectLabel(activeNature)}
             </span>
+            <WikiTermHint
+              slug="natures-and-mints"
+              label="性格与薄荷"
+              hint="查看 25 种性格能力修正与薄荷生效机制"
+            />
           </div>
 
           {isAndroid ? (
@@ -688,9 +694,21 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
           </div>
 
           <div className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40 p-3">
-            <div aria-hidden="true" className="relative z-10 flex items-center justify-between gap-2 px-1">
-              <span className="text-xs font-semibold text-[var(--dex-text)]">个体值 (IV)</span>
-              <span className="lg-num inline-flex items-center gap-0.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700 dark:border-sky-800 dark:bg-sky-950/70 dark:text-sky-200">
+            <div className="relative z-10 flex items-center justify-between gap-2 px-1">
+              <span className="inline-flex items-center gap-1">
+                <span aria-hidden="true" className="text-xs font-semibold text-[var(--dex-text)]">
+                  个体值 (IV)
+                </span>
+                <WikiTermHint
+                  slug="individual-values"
+                  label="个体值 (IV)"
+                  hint="查看个体值 0–31 范围、遗传与王冠极限特训规则"
+                />
+              </span>
+              <span
+                aria-hidden="true"
+                className="lg-num inline-flex items-center gap-0.5 rounded-full border border-sky-200 bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700 dark:border-sky-800 dark:bg-sky-950/70 dark:text-sky-200"
+              >
                 <GlassCounter value={iv} follow />
               </span>
             </div>
@@ -715,9 +733,21 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
           </div>
 
           <div className="flex flex-col gap-2 rounded-2xl border border-[var(--dex-border)] bg-[var(--dex-panel-subtle)]/40 p-3">
-            <div aria-hidden="true" className="relative z-10 flex items-center justify-between gap-2 px-1">
-              <span className="text-xs font-semibold text-[var(--dex-text)]">努力值 (EV)</span>
-              <span className="lg-num inline-flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200">
+            <div className="relative z-10 flex items-center justify-between gap-2 px-1">
+              <span className="inline-flex items-center gap-1">
+                <span aria-hidden="true" className="text-xs font-semibold text-[var(--dex-text)]">
+                  努力值 (EV)
+                </span>
+                <WikiTermHint
+                  slug="effort-values"
+                  label="努力值 (EV)"
+                  hint="查看努力值 510 总上限、单项 252 与能力换算规则"
+                />
+              </span>
+              <span
+                aria-hidden="true"
+                className="lg-num inline-flex items-center gap-0.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-200"
+              >
                 <GlassCounter value={ev} follow />
               </span>
             </div>
@@ -747,10 +777,17 @@ export function BattleTab({ detail, activeForm }: BattleTabProps) {
       <section className="flex flex-col gap-3 border-t border-[var(--dex-border)] pt-5">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-col gap-0.5">
-            <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
-              <Shield className="size-4 text-[var(--dex-text-muted)]" />
-              18 属性防御相性倍率
-            </h2>
+            <div className="flex items-center gap-1.5">
+              <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
+                <Shield className="size-4 text-[var(--dex-text-muted)]" />
+                18 属性防御相性倍率
+              </h2>
+              <WikiTermHint
+                slug="type-effectiveness"
+                label="属性相性"
+                hint="查看 18 属性克制表与双属性倍率乘算规则"
+              />
+            </div>
             <p className="text-xs text-[var(--dex-text-muted)]">
               展示受到各属性攻击时的伤害倍率（已高亮 4×、2×、½×、¼× 与 0× 免疫）
               {activeEff?.label ? ` · 当前：${activeEff.label}` : ''}

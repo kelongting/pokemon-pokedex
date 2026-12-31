@@ -15,6 +15,7 @@ import {
   ArchiveRestore,
   ArrowLeft,
   Backpack,
+  BookMarked,
   BookOpen,
   Box,
   Calculator,
@@ -138,6 +139,12 @@ import {
   loadLocationsIndex,
   searchLocations,
 } from '@/lib/locationsLoader'
+import {
+  getCachedWikiIndex,
+  getWikiCategoryMeta,
+  loadWikiIndex,
+  searchWikiIndex,
+} from '@/lib/wikiLoader'
 import { matchPinyinScore } from '@/lib/pinyinMatch'
 import {
   buildFormDetailUrl,
@@ -147,6 +154,7 @@ import {
 } from '@/lib/pokemonSearch'
 import { ALL_TYPES } from '@/lib/typeColors'
 import type { CoordinateType, LocationsIndexDataset } from '@/types/location'
+import type { WikiIndexDataset } from '@/types/wiki'
 import type {
   CacheStats,
   MediaPackImportProgress,
@@ -298,6 +306,8 @@ function renderNavIcon(icon: NavIconKey, className = 'size-4'): ReactNode {
       return <Palette className={className} />
     case 'compass':
       return <Compass className={className} />
+    case 'book-marked':
+      return <BookMarked className={className} />
   }
 }
 
@@ -309,6 +319,8 @@ function getNavIconTint(icon: NavIconKey, isDark: boolean): string {
       return isDark ? 'bg-orange-400/22 text-orange-200' : 'bg-orange-500/15 text-orange-700'
     case 'sparkles':
       return isDark ? 'bg-sky-400/22 text-sky-200' : 'bg-sky-500/15 text-sky-700'
+    case 'book-marked':
+      return isDark ? 'bg-indigo-400/22 text-indigo-200' : 'bg-indigo-500/15 text-indigo-700'
     case 'backpack':
       return isDark ? 'bg-amber-400/22 text-amber-200' : 'bg-amber-500/15 text-amber-800'
     case 'git-branch':
@@ -706,6 +718,17 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     }
   }, [])
 
+  // 严格按需懒加载：仅搜索框首次聚焦或输入非空关键词时加载知识百科索引，首屏零请求
+  const ensureWikiLoaded = useCallback(async (): Promise<WikiIndexDataset | null> => {
+    const cached = getCachedWikiIndex()
+    if (cached) return cached
+    try {
+      return await loadWikiIndex()
+    } catch {
+      return null
+    }
+  }, [])
+
   // 首屏零额外负担：空闲时预热招式搜索词库
   useEffect(() => {
     let cancelled = false
@@ -759,7 +782,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     }
   }
 
-  // 7 层结构：前 4 层对应 4 颗搜索液滴（不挤压宽度），第 5–7 层「功能直达」「道具 / TM」「地区地图 · 地点」静默参与输入匹配与 chip 筛选
+  // 8 层结构：前 4 层对应 4 颗搜索液滴（不挤压宽度），第 5–8 层「功能直达」「道具 / TM」「地区地图 · 地点」「知识百科」静默参与输入匹配与 chip 筛选
   const searchLayers = useMemo<GlassSearchLayer[]>(() => {
     const isSinglePokemon = activeSearchLayer === 'pokemon'
     const isSingleAbility = activeSearchLayer === 'ability'
@@ -767,6 +790,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     const isSingleCommand = activeSearchLayer === 'command'
     const isSingleItem = activeSearchLayer === 'item'
     const isSingleLocation = activeSearchLayer === 'location'
+    const isSingleWiki = activeSearchLayer === 'wiki'
 
     return [
       {
@@ -1190,6 +1214,42 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
           })
         },
       },
+      {
+        value: 'wiki',
+        label: '知识百科',
+        icon: <BookMarked className="size-4" />,
+        search: async (query, signal) => {
+          if (signal.aborted) return []
+          const q = query.trim()
+          if (!q && !isSingleWiki) return []
+
+          const dataset = await ensureWikiLoaded()
+          if (signal.aborted || !dataset) return []
+
+          const limit = isSingleWiki ? 18 : 6
+          const hits = searchWikiIndex(dataset.items, q, { limit })
+
+          return hits.map((entry) => {
+            const catMeta = getWikiCategoryMeta(entry.category)
+            const rawBrief = entry.tldr?.trim() || entry.ruleBaseline?.trim() || ''
+            const brief = rawBrief.length > 44 ? `${rawBrief.slice(0, 44)}…` : rawBrief
+            return {
+              value: entry.id,
+              label: entry.title,
+              description: brief ? `${catMeta.shortLabel} · ${brief}` : catMeta.shortLabel,
+              keywords: [
+                entry.title,
+                entry.nameEn,
+                ...entry.aliases,
+                ...(entry.pinyinHints ?? []),
+                ...entry.searchKeywords,
+                q,
+              ].filter(Boolean),
+              icon: <BookMarked className="size-4 text-indigo-600 dark:text-indigo-400" />,
+            }
+          })
+        },
+      },
     ]
   }, [
     indexItems,
@@ -1198,6 +1258,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
     ensureMovesLoaded,
     ensureItemsAndTmLoaded,
     ensureLocationsLoaded,
+    ensureWikiLoaded,
     activeSearchLayer,
   ])
 
@@ -1468,6 +1529,8 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
         }
       } else if (layer.value === 'location') {
         navigate(`/maps/${encodeURIComponent(item.value)}`)
+      } else if (layer.value === 'wiki') {
+        navigate(`/wiki/${encodeURIComponent(item.value)}`)
       }
     },
     [commandById, navigate, openAbility, openItem, triggerNavAction],
@@ -1935,6 +1998,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             void ensureMovesLoaded()
             void ensureItemsAndTmLoaded()
             void ensureLocationsLoaded()
+            void ensureWikiLoaded()
           }}
         />
         {renderGlobalOverlays()}
@@ -2019,7 +2083,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             </div>
           </Link>
 
-          {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5–7 层功能直达 / 道具TM / 地区地图地点静默接入 + ⌘K/Ctrl+K 与 / 唤起） */}
+          {/* 顶栏中间：GlassSearch 全能聚合搜索（4 液滴 + 第 5–8 层功能直达 / 道具TM / 地区地图地点 / 知识百科静默接入 + ⌘K/Ctrl+K 与 / 唤起） */}
           <div
             ref={searchContainerRef}
             className={`app-region-no-drag relative z-40 order-3 flex w-full min-w-0 items-center rounded-full transition-shadow duration-300 md:order-2 md:max-w-[416px] md:flex-1 md:justify-center xl:max-w-[424px] ${
@@ -2034,17 +2098,18 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
             onFocusCapture={() => {
               void ensureMovesLoaded()
               void ensureLocationsLoaded()
+              void ensureWikiLoaded()
             }}
             onPointerEnter={() => void ensureMovesLoaded()}
             onKeyDown={handleSearchContainerKeyDown}
           >
             <GlassSearch
-              label={`搜索宝可梦、招式、特性、属性、道具、招式机、地点、编号、俗称、拼音或功能直达（快捷键 ${shortcutHint} 或 /）`}
-              placeholder={`搜精灵 / 招式 / 特性 / 道具 / TM / 地点 / 拼音 / 功能直达 (${shortcutHint})`}
+              label={`搜索宝可梦、招式、特性、属性、道具、招式机、地点、知识百科、编号、俗称、拼音或功能直达（快捷键 ${shortcutHint} 或 /）`}
+              placeholder={`搜精灵 / 招式 / 特性 / 道具 / TM / 地点 / 百科 / 拼音 (${shortcutHint})`}
               layers={searchLayers}
               summonTrigger={searchSummonTick}
               onLayerChange={setActiveSearchLayer}
-              empty="没有找到匹配的宝可梦、道具、词条或功能入口"
+              empty="没有找到匹配的宝可梦、道具、百科词条或功能入口"
               limit={28}
               material="clear"
               tint={isDark ? 0.85 : 0.9}
@@ -2223,7 +2288,7 @@ export function PokedexFrame({ indexItems, isLoadingData = false, children }: Po
                             isDark ? 'text-slate-300' : 'text-neutral-600'
                           }`}
                         >
-                          15 项百科词典、对战培育与收集工具一站直达
+                          {NAV_ENTRIES.length} 项百科词典、对战培育与收集工具一站直达
                         </p>
                       </div>
                       <span

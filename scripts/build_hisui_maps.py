@@ -43,14 +43,11 @@ from urllib.parse import quote
 ROOT_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT_DIR / "scripts"))
 
-WIKI_DATA_DIR = Path(
-    os.environ.get(
-        "POKE_WIKI_DATA_DIR",
-        "/Users/mac/Documents/my github/52poke-wiki/data",
-    )
-)
-PAGES_DB_PATH = WIKI_DATA_DIR / "pages.db"
-XML_GZ_PATH = WIKI_DATA_DIR / "52poke-2026.09.27.xml.gz"
+from wiki_data_paths import find_latest_xml_gz, resolve_pages_db, resolve_wiki_data_dir  # noqa: E402
+
+WIKI_DATA_DIR = resolve_wiki_data_dir()
+PAGES_DB_PATH = resolve_pages_db(WIKI_DATA_DIR)
+XML_GZ_PATH = find_latest_xml_gz(WIKI_DATA_DIR)
 ARCHIVE_DATE = "2026-09-27"
 
 CWEBP_BIN = Path("/opt/homebrew/bin/cwebp")

@@ -1,7 +1,7 @@
 import type { LocationSourceContext } from '@/types/location'
 import type { MoveMethodBucket } from '@/types/pokemon'
 
-export type EncyclopediaKind = 'ability' | 'move' | 'item' | 'location'
+export type EncyclopediaKind = 'ability' | 'move' | 'item' | 'location' | 'wiki'
 export type MoveDialogSortKey = 'ease' | 'stat' | 'id'
 
 export interface EncyclopediaHistoryItem {
@@ -15,6 +15,7 @@ export interface EncyclopediaHistoryItem {
   versionId?: string
   sourceContext?: LocationSourceContext
   itemQuery?: string
+  wikiSlug?: string
 }
 
 /** 通过路由 location.state.resumeDialog 传给宝可梦详情页的回溯上下文 */
@@ -69,10 +70,17 @@ export interface OpenLocationEventDetail {
   preserveHistory?: boolean
 }
 
+export interface OpenWikiEventDetail {
+  slug: string
+  fromHistory?: boolean
+  preserveHistory?: boolean
+}
+
 export const OPEN_ABILITY_DIALOG_EVENT = 'pokedex:open-ability-dialog'
 export const OPEN_MOVE_DIALOG_EVENT = 'pokedex:open-move-dialog'
 export const OPEN_ITEM_DIALOG_EVENT = 'pokedex:open-item-dialog'
 export const OPEN_LOCATION_DIALOG_EVENT = 'pokedex:open-location-dialog'
+export const OPEN_WIKI_DIALOG_EVENT = 'pokedex:open-wiki-dialog'
 export const ENCYCLOPEDIA_ACTIVE_CHANGED_EVENT = 'pokedex:encyclopedia-active-changed'
 
 export const MOVES_DRAFT_STORAGE_KEY = 'pokedex:moves-workshop-draft'
@@ -275,6 +283,35 @@ export function openLocationFromBridge(
   )
 }
 
+export interface OpenWikiBridgeOptions {
+  pushFrom?: EncyclopediaHistoryItem
+  clearHistory?: boolean
+  fromHistory?: boolean
+}
+
+export function openWikiFromBridge(
+  slug: string,
+  options: OpenWikiBridgeOptions = {},
+): void {
+  const clean = String(slug ?? '').trim()
+  if (!clean || typeof window === 'undefined') return
+  if (options.clearHistory) {
+    clearEncyclopediaHistory()
+  }
+  if (options.pushFrom) {
+    pushEncyclopediaHistory(options.pushFrom)
+  }
+  window.dispatchEvent(
+    new CustomEvent<OpenWikiEventDetail>(OPEN_WIKI_DIALOG_EVENT, {
+      detail: {
+        slug: clean,
+        fromHistory: Boolean(options.fromHistory),
+        preserveHistory: Boolean(options.pushFrom || options.fromHistory),
+      },
+    }),
+  )
+}
+
 export function goBackEncyclopedia(): EncyclopediaHistoryItem | null {
   const prev = popEncyclopediaHistory()
   if (!prev) return null
@@ -288,6 +325,8 @@ export function goBackEncyclopedia(): EncyclopediaHistoryItem | null {
       sourceContext: prev.sourceContext,
       fromHistory: true,
     })
+  } else if (prev.kind === 'wiki') {
+    openWikiFromBridge(prev.wikiSlug ?? prev.name, { fromHistory: true })
   } else {
     openMoveFromBridge(prev.name, {
       gen: prev.gen,
@@ -337,7 +376,8 @@ export function parseResumeDialogState(state: unknown): ResumeDialogState | null
     item.kind !== 'ability' &&
     item.kind !== 'move' &&
     item.kind !== 'item' &&
-    item.kind !== 'location'
+    item.kind !== 'location' &&
+    item.kind !== 'wiki'
   ) {
     return null
   }
@@ -374,6 +414,9 @@ export function parseResumeDialogState(state: unknown): ResumeDialogState | null
   }
   if (typeof item.itemQuery === 'string' && item.itemQuery.trim()) {
     out.itemQuery = item.itemQuery.trim()
+  }
+  if (typeof item.wikiSlug === 'string' && item.wikiSlug.trim()) {
+    out.wikiSlug = item.wikiSlug.trim()
   }
   const sourceContext = sanitizeSourceContext(item.sourceContext)
   if (sourceContext) {

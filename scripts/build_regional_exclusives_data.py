@@ -22,17 +22,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from wiki_data_paths import find_latest_xml_gz, resolve_wiki_data_dir
+
 # ---------------------------------------------------------------------------
 # 路径与常量
 # ---------------------------------------------------------------------------
 ROOT_DIR = Path(__file__).resolve().parent.parent
-WIKI_DATA_DIR = Path(
-    os.environ.get(
-        "POKE_WIKI_DATA_DIR",
-        "/Users/mac/Documents/my github/52poke-wiki/data",
-    )
-)
-WIKI_XML_PATH = WIKI_DATA_DIR / "52poke-2026.09.27.xml.gz"
+WIKI_DATA_DIR = resolve_wiki_data_dir()
+WIKI_XML_PATH = find_latest_xml_gz(WIKI_DATA_DIR)
 POKEDEX_INDEX_PATH = ROOT_DIR / "public" / "data" / "pokedex-index.json"
 OUT_REGIONAL_DEXES_PATH = ROOT_DIR / "public" / "data" / "regional-dexes.json"
 OUT_VERSION_EXCLUSIVES_PATH = ROOT_DIR / "public" / "data" / "version-exclusives.json"

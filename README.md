@@ -104,6 +104,7 @@ npm run android:release
   - `node scripts/build-image-pack.mjs --preset=locations`：构建独立地点扩展包（159.21 MB / 2,024 张）
   - `node scripts/verify_pack.mjs`：校验生成的图包完整性
 - **数据提取与校验**：
+  - **百科离线数据包目录**：`packs/wiki-data/`（不提交到 Git，存放 ZIM / XML 归档与 `pages.db`）；官方每周归档发布页为 https://github.com/52poke/mwarchiver/releases ，下载与更新步骤详见 [packs/wiki-data/README.md](packs/wiki-data/README.md)
   - `python3 scripts/extract_52poke.py`：从本地百科归档提取 1,025 只宝可梦结构化数据
   - `python3 scripts/verify_data.py`：校验 `public/data/` 下所有数据字段覆盖率与一致性
 

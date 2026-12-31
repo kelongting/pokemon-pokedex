@@ -7,6 +7,7 @@ import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { useMoveDialog } from '@/components/MoveDetailDialog'
 import { TypeBadge } from '@/components/TypeBadge'
+import { WikiTermHint } from '@/components/wiki/WikiTermHint'
 import { useGameContext } from '@/lib/gameContext'
 import { isAndroidApp } from '@/lib/platform'
 import {
@@ -423,11 +424,19 @@ export function MovesTab({ detail, activeForm }: MovesTabProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
-          <Zap className="size-4 text-[var(--dex-text-muted)]" />
-          历代招式全表
-        </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="flex items-center gap-2 text-base font-bold text-[var(--dex-text)]">
+            <Zap className="size-4 text-[var(--dex-text-muted)]" />
+            历代招式全表
+          </h2>
+          <WikiTermHint
+            slug="stab"
+            label="本系加成 (STAB)"
+            hint="查看属性一致加成 1.5×、适应力与太晶一致倍率规则"
+            variant="pill"
+          />
+        </div>
         <span className="text-xs text-[var(--dex-text-muted)]">{summaryText}</span>
       </div>
 

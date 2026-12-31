@@ -48,14 +48,11 @@ DATA_DIR = ROOT_DIR / "public" / "data"
 ITEMS_JSON_PATH = DATA_DIR / "items.json"
 OUT_MANIFEST_PATH = DATA_DIR / "item-media-manifest.json"
 
-WIKI_DATA_DIR = Path(
-    os.environ.get(
-        "POKE_WIKI_DATA_DIR",
-        "/Users/mac/Documents/my github/52poke-wiki/data",
-    )
-)
-PAGES_DB_PATH = WIKI_DATA_DIR / "pages.db"
-XML_GZ_PATH = WIKI_DATA_DIR / "52poke-2026.09.27.xml.gz"
+from wiki_data_paths import find_latest_xml_gz, resolve_pages_db, resolve_wiki_data_dir
+
+WIKI_DATA_DIR = resolve_wiki_data_dir()
+PAGES_DB_PATH = resolve_pages_db(WIKI_DATA_DIR)
+XML_GZ_PATH = find_latest_xml_gz(WIKI_DATA_DIR)
 
 ALLOWED_HOSTS = [
     "media.52poke.com",

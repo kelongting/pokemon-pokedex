@@ -64,7 +64,9 @@ from extract_52poke import (  # noqa: E402
     expand_table_grid,
 )
 
-XML_PATH = WIKI_DATA_DIR / "52poke-2026.09.27.xml.gz"
+from wiki_data_paths import find_latest_xml_gz  # noqa: E402
+
+XML_PATH = find_latest_xml_gz(WIKI_DATA_DIR)
 MANIFEST_PATH = ROOT_DIR / "public" / "maps" / "regions" / "manifest.json"
 OUT_INDEX_PATH = ROOT_DIR / "public" / "data" / "locations-index.json"
 OUT_LOC_DIR = ROOT_DIR / "public" / "data" / "locations"

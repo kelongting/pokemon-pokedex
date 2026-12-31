@@ -20,6 +20,7 @@ import {
   GlassDialogTitle,
 } from '@/components/liquid-glass/glass-dialog'
 import { MediaImage } from '@/components/MediaImage'
+import { WikiTermHint } from '@/components/wiki/WikiTermHint'
 import { useTheme } from '@/hooks/useTheme'
 import { openExternalUrlSafely } from '@/lib/androidNative'
 import { isAndroidApp } from '@/lib/platform'
@@ -343,9 +344,20 @@ export function AbilityDialogProvider({ children }: { children: ReactNode }) {
                 {/* 拥有该特性的宝可梦清单 */}
                 <section className="flex flex-col gap-2.5 rounded-2xl border border-[var(--dex-dialog-border)] bg-[var(--dex-dialog-card-bg)] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
-                      拥有该特性的宝可梦（{entry.holders?.length ?? 0}）
-                    </h3>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-xs font-semibold tracking-wider text-neutral-600 dark:text-slate-300">
+                        拥有该特性的宝可梦（{entry.holders?.length ?? 0}）
+                      </h3>
+                      {entry.holders?.some((h) => h.isHidden) && (
+                        <WikiTermHint
+                          slug="hidden-ability"
+                          label="隐藏特性说明"
+                          hint="查看持有者「隐藏」角标对应的梦特判定与获取方式"
+                          variant="pill"
+                          pushFrom={{ kind: 'ability', name: entry.nameZh }}
+                        />
+                      )}
+                    </div>
                     {(entry.holders?.length ?? 0) > 12 && (
                       <input
                         type="search"

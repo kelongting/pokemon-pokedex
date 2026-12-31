@@ -36,6 +36,7 @@ import {
 import { toast } from '@/components/liquid-glass/glass-toast'
 import { MediaImage } from '@/components/MediaImage'
 import { TypeBadge } from '@/components/TypeBadge'
+import { WikiTermHint } from '@/components/wiki/WikiTermHint'
 import { useTheme } from '@/hooks/useTheme'
 import { openExternalUrlSafely } from '@/lib/androidNative'
 import { useBackHandler } from '@/lib/backHandler'
@@ -872,7 +873,15 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
                       </div>
                     </div>
                     <div className="rounded-xl border border-neutral-200/80 bg-neutral-50/90 px-3 py-2 dark:border-white/10 dark:bg-white/[0.04]">
-                      <div className="text-[11px] text-neutral-500 dark:text-slate-400">优先度</div>
+                      <div className="flex items-center gap-1 text-[11px] text-neutral-500 dark:text-slate-400">
+                        <span>优先度</span>
+                        <WikiTermHint
+                          slug="priority"
+                          label="优先度"
+                          hint="查看优先度阶梯（+5 至 -7）与先制拦截规则"
+                          pushFrom={{ kind: 'move', name: entry.nameZh }}
+                        />
+                      </div>
                       <div className="lg-num mt-0.5 text-base font-bold text-neutral-900 dark:text-white">
                         {entry.priority > 0 ? `+${entry.priority}` : String(entry.priority)}
                       </div>
@@ -891,6 +900,15 @@ export function MoveDialogProvider({ children }: { children: ReactNode }) {
                           {flag.label}
                         </span>
                       ))}
+                      {activeFlags.length > 0 && (
+                        <WikiTermHint
+                          slug="contact-and-move-flags"
+                          label="招式标记"
+                          hint="查看接触类、守住等招式判定标记说明"
+                          variant="pill"
+                          pushFrom={{ kind: 'move', name: entry.nameZh }}
+                        />
+                      )}
                       {(entry.tags ?? []).map((tag) => (
                         <span
                           key={tag}

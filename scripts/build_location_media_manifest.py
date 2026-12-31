@@ -66,12 +66,17 @@ PROBE_CACHE_PATH = CACHE_DIR / "location_media_probe.json"
 PIXEL_DIFF_MAPS_DIR = CACHE_DIR / "pixel_diff_maps"
 EXTRACTION_REPORT_PATH = CACHE_DIR / "location_media_extract_report.json"
 
-WIKI_DATA_DIR = Path(
-    os.environ.get("POKE_WIKI_DATA_DIR", "/Users/mac/Documents/my github/52poke-wiki/data")
+from wiki_data_paths import (
+    find_latest_xml_gz,
+    find_latest_zim,
+    resolve_pages_db,
+    resolve_wiki_data_dir,
 )
-PAGES_DB_PATH = WIKI_DATA_DIR / "pages.db"
-XML_GZ_PATH = WIKI_DATA_DIR / "52poke-2026.09.27.xml.gz"
-ZIM_PATH = WIKI_DATA_DIR / "wiki-52poke-privileged_zh_all_nopic_2026-09.zim"
+
+WIKI_DATA_DIR = resolve_wiki_data_dir()
+PAGES_DB_PATH = resolve_pages_db(WIKI_DATA_DIR)
+XML_GZ_PATH = find_latest_xml_gz(WIKI_DATA_DIR)
+ZIM_PATH = find_latest_zim(WIKI_DATA_DIR)
 
 ALLOWED_HOST = "media.52poke.com"
 ALLOWED_HOSTS = [ALLOWED_HOST]

@@ -33,16 +33,13 @@ except ImportError:
         os.execve(str(_DEFAULT_VENV_PYTHON), [str(_DEFAULT_VENV_PYTHON), *sys.argv], env)
     raise
 
+from wiki_data_paths import resolve_wiki_data_dir
+
 # ---------------------------------------------------------------------------
 # 路径与常量
 # ---------------------------------------------------------------------------
 ROOT_DIR = Path(__file__).resolve().parent.parent
-WIKI_DATA_DIR = Path(
-    os.environ.get(
-        "POKE_WIKI_DATA_DIR",
-        "/Users/mac/Documents/my github/52poke-wiki/data",
-    )
-)
+WIKI_DATA_DIR = resolve_wiki_data_dir()
 OUT_NATURES_PATH = ROOT_DIR / "public" / "data" / "natures.json"
 ARCHIVE_DATE = "2026-09-27"
 
@@ -121,9 +118,6 @@ def to_simp(text: str) -> str:
 
 
 def find_zim_path(data_dir: Path) -> Path:
-    preferred = data_dir / "wiki-52poke-privileged_zh_all_nopic_2026-09.zim"
-    if preferred.exists():
-        return preferred
     candidates = sorted(data_dir.glob("*.zim"))
     if not candidates:
         raise FileNotFoundError(f"未在目录 {data_dir} 下找到 52poke .zim 离线归档文件。")
