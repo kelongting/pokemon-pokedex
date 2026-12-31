@@ -1,66 +1,153 @@
-# 宝可梦液态玻璃图鉴（Pokemon Pokedex Desktop）
+<div align="center">
 
-> **当前版本**：`v1.6.0`（正式版）  
-> **覆盖范围**：全国图鉴 第 1–9 世代，全量 **1,025** 只宝可梦 / **1,317** 个形态 + **14 大地区 1,268 个核准地点** + **44 篇核心机制知识百科**离线资料  
-> **运行形态**：Web 网页端 + Electron 桌面端（macOS 通用版 DMG / ZIP）+ Android 移动端（Capacitor 7 + Kotlin 原生媒体与双槽位单容器离线图包）
+<img src="build/icon.png" width="96" height="96" alt="宝可梦液态玻璃图鉴" />
 
-一套融合 **Apple 风格液态玻璃交互（WebGL2 折射与弹簧物理）** 与 **全量离线图鉴资料库** 的三端宝可梦图鉴应用。内置 6 款高定液态玻璃皮肤工坊与全站 18 属性内联矢量图标，支持全世代俗称/旧译/拼音与多形态秒搜、五方互斥百科弹窗与地点速览抽屉互通、全新一级模块「地区地图」（含 14 地区 22 张高清/像素底图、原版闪烁定位动图/游戏实景图三态舞台与洗翠 5 主区精细刷怪地图）、分游戏版本隔离招式表、三层离线推荐性格引擎、野外奇遇精灵球收服动效、对战工坊与冠军配队（含 Showdown 互通）、全世代捕获率模拟、培育与努力值/个体值工作台、特殊进化反查、24 份官方地区图鉴与 30 格活体盒位追踪、「我是谁？」小游戏中心、全站存档备份恢复，以及覆盖 Web 浏览器直导、桌面散文件与安卓 `core + locations` 双槽位 `PKIX` 单容器的三端离线高清图包管理。
+# 宝可梦液态玻璃图鉴
 
----
+**融合 Apple 风格液态玻璃交互（WebGL2 折射与弹簧物理）与 1–9 世代全量离线资料库的三端宝可梦图鉴**
 
-## 核心特性
+[![Version](https://img.shields.io/badge/Version-v1.6.0-e11d48?style=flat-square)](CHANGELOG.md)
+[![Pokédex](https://img.shields.io/badge/Pok%C3%A9dex-Gen%201%E2%80%939%20%C2%B7%201%2C025%20%E5%8F%AA%20%2F%201%2C317%20%E5%BD%A2%E6%80%81-2563eb?style=flat-square)](#%E6%A0%B8%E5%BF%83%E4%BA%AE%E7%82%B9)
+[![Platform](https://img.shields.io/badge/Platform-Web%20%C2%B7%20macOS%20%C2%B7%20Android-0f766e?style=flat-square)](#%E5%BF%AB%E9%80%9F%E5%BC%80%E5%A7%8B)
+[![Stack](https://img.shields.io/badge/Stack-React%2019%20%C2%B7%20Electron%2045%20%C2%B7%20Capacitor%207-4f46e5?style=flat-square)](#%E6%A0%B8%E5%BF%83%E4%BA%AE%E7%82%B9)
+[![License](https://img.shields.io/badge/License-MIT-16a34a?style=flat-square)](LICENSE)
 
-- **1–9 世代全量离线资料（1,025 只 / 1,317 形态）**
-  - 内置从 52poke 百科归档（2026-09-27）提取并校验的结构化离线数据，涵盖全国/地区编号、中英日名称、224 物种共 292 个额外形态独立属性/种族值/普梦特性、属性相克、318 项特性、935 条招式与 `292,071` 条习得倒排（总计 `350,109` 条招式条目，第 7–9 世代 `game` 归属率 100%）、817 物种蛋亲本、25 性格与 21 薄荷、**771 项道具**与独立获取途径离线库（`768/771` 覆盖、39 个正作版本）、1,329 条全世代招式机（TM/TR/HM）、24 份官方地区图鉴（总索引严格 24 键零脏键）、20 组双版本限定、527 条进化索引与 1,055 条努力值产出。
-  - 核心字段覆盖率：种族值、属性相克、满级经验、招式、特性、进化链、图鉴描述、地区图鉴、蛋群/性别比、捕获率、努力值产出与名称考据均达 **100.00%**；野生携带物品全量洗净；来源考据 **99.71%**，衍生作品 **97.56%**，动画登场 **89.07%**，冷知识 **49.17%**。
-- **6 款高定液态玻璃皮肤、18 属性矢量图标与全能秒搜**
-  - 明暗光学极性与皮肤外观层双轴解耦，内置 **3 浅 + 3 深共 6 款纯矢量高定皮肤**（初代赤瓷、黑曜夜航、纪念白瓷、洗翠古卷、星晶第零、豪华鎏金）与专属球标，支持「外观与皮肤工坊」实时试穿、极性记忆快切、四色 `glass-sweep` 换肤光浪、详情页属性氛围联动及 Electron 冷启动零闪烁。
-  - 全站 18 属性标记统一升级为纯单色透明镂空内联矢量图标（零网络请求，无需扩充图包）。
-  - 顶栏右侧锁定为 3 块固定液态玻璃（`对战 | 招式` +「探索」15 项原生生长动效宫格与自动隐藏微滚动条 + 系统菜单/主题极性快切）；全局搜索支持捕获阶段 `⌘K`/`Ctrl+K` 与单键 `/` 唤起、点外收起保留关键词、一键清空与 `Esc` 一步清空，提供 7 层按需检索（宝可梦、属性、特性、招式、功能直达、道具/TM、地区地图·地点）与停顿式滚动提示字幕，内置 2,452 字离线拼音引擎与 692 条高频中文俗称/港台旧译词典。
-  - 首页支持网格卡片与数据表格双视图、液态玻璃快速跳页滑块、游玩版本联动、主/副双属性筛选、特性普/梦三态筛选、异色已收服筛选、「展开全部形态（1,317）」一键切换，以及融合 18 属性生态短句与红白精灵球三摇三星动效的「随机扫描一只」野外奇遇播报。
-- **地区地图（`/maps`）、地点速览抽屉与洗翠精细刷怪地图**
-  - 收录正作 14 大地区 **1,268 个**核准地点（分片总计 8.29 MB，总道具 22,665 条，全库条件非空率 91.3%、商店标价率 91.9%、设施地点 303 处、A–G 七层门禁全绿）与 **22 张**精选地区底图（1.82 MB，含关都 Switch LGPE 高清主图 + HGSS 边界副图），支持「互动总图 / 原版定位闪烁动图 / 游戏实景图」三态舞台切换与零裂图回退。
-  - 新增洗翠 5 主区 **1024×1024** 精细交互刷怪地图（**3,266** 个刷新点、8 大图层开关、脉冲定位、精确多形态未收服过滤与全屏灯箱）及洗翠/传说 Z-A/蓝莓学园/帕底亚开放世界父子层级导览。
-  - 宝可梦分布（23,131 条）、道具获取（7,916 条）与招式机总库（981 条）全面接入零死链紧凑地点锚点，点击即开五方互斥的地点速览抽屉（支持来源定位自动置顶高亮、完整条件展示与原地展开全部）并一键跳转完整地图。
-- **详细档案页与五方百科互斥弹窗**
-  - 详情页涵盖视觉主屏（多形态切换、立绘/3D/动图/异色/雌性、最新与怀旧叫声及语音朗读）、基础档案（含捕获率与同项刷 EV 直达）、对战数据（真 25 性格、薄荷/混乱果预警与**三层离线推荐性格自适应控件**）、招式列表（**第 7–9 世代分游戏版本隔离与去重对照**、自动联动全局游玩版本、阿尔宙斯/Z-A 表头与冷却排序、多版 TM 精准跳转与找亲本）、进化链（含进化道具与招式直达）、分布与获取（24 份地区图鉴按世代正序直达收集中心并高亮当前版本，16,327 行获得方式接入地点锚点）、设定与考据、图鉴画廊；跨宝可梦切换自动保持当前标签页。
-  - 特性（318 项）、招式（935 条）、道具（771 项）、5×5 性格薄荷矩阵与地点速览抽屉实现五方双向互斥与零玻璃嵌套。
-- **道具获取途径与全世代招式机百科（`/items`）、318 特性总览（`/abilities`）与特殊进化反查（`/evolutions`）**
-  - 道具百科内置 **771 项**道具（作用覆盖率 `746/771` / `96.76%`）与独立获取途径库（`768/771` / `99.61%`），支持「卡片 / 列表预览」双视图、游玩版本智能聚焦、同代双版对比、商店反查、多货币价格升序排序、一键展开全部、快速跳页滑块、键盘 `↑↓` 极速切预览与宽屏吸顶预览卡，配套 `767/771` 双源官方高清道具图标清单。
-  - 全世代招式机总库覆盖 Gen 1–9 共 1,329 条 TM/TR/HM 获取地点与材料（解除《朱/紫》制作材料截断）；特性总览页与特殊进化总览页（527 条进化边 / 206 条特殊进化，支持单机免通讯筛选）均支持俗称与拼音检索。
-- **对战工坊（`/battle`）、招式工坊（`/moves`）与跨形态对比（`/compare`）**
-  - 对战工坊整合「克制与打手」「Boss 攻坚（238 训练家 / 399 场招牌战，含 77 馆主与 53 只 7 星太晶）」「打击面体检」「冠军配队（15 套机检模板、全链路世代智能配队与中/英文 Showdown Paste 双向导入导出）」四大模块。
-  - 招式工坊支持 1–6 槽多招式组合反查、全量招式百科，以及孵蛋直系亲本与第 8 世代及以前 2–3 步跨蛋群遗传链寻路；对比页支持任意跨形态及同物种不同形态左右互比。
-- **地区收集中心（`/collection`）、捕获率模拟器（`/catch`）、培育工作台（`/breeding`）与小游戏（`/quiz`）**
-  - 收集中心覆盖 24 份官方地区图鉴分卷追踪、20 组双版本限定对照与一键导出中文缺漏换宠清单、6×5 30 格常规/异色活体图鉴盒位。
-  - 捕获率模拟器覆盖 Gen 1–9 官方捕获公式、暴击捕获与 23 种主流精灵球耗球测算；培育工作台集成刷 EV 地点、饮料/羽毛/护具/洗点果预算、个体值实数逆推与孵蛋规则速查；小游戏中心支持剪影、听声辨宠与文案冷知识猜谜。
-- **全站存档备份恢复与离线高清图包**
-  - 支持将收藏、遇见、收服、异色/形态、对比、全部 24 支自定义队伍、头目战绩、猜谜战绩与偏好、明暗主题/高定皮肤/属性氛围联动及当前游玩版本导出为 JSON 并支持智能合并/完整覆盖与异常回滚（安卓端接入系统 SAF 原生落盘）。
-  - 现行全量离线图包（`packs/pokemon-all-images-gen1-9.zip`，**15,227 张有效图片 / 1,974.37 MB**，100% STORE 无压缩，含 12,139 张 1–9 世代立绘/像素/动图与形态官图、175 训练家立绘、122 官方徽章、767 张道具图标及 2,024 张地点定位动图与游戏实景图）与独立地点扩展包（`packs/pokemon-locations-pack.zip`，**2,024 张 / 159.21 MB**）外置分发，支持 Web 浏览器直导（含 48 条地点 Blob URL LRU 回收）、桌面端散文件与安卓端 `core + locations` 双槽位 `PKIX` 单容器三端复用。
-- **Android 移动端三端正式支持（Capacitor 7 + 双槽位单容器离线图包 + 手机端专属紧凑交互）**
-  - 独立 `android/` 工程与严格三端硬隔离（`@capacitor/*` 全部置于 `devDependencies`，专属布局严格经 `isAndroidApp()` / `:root[data-android-app='true']` 门控，Web 与桌面端零变动）；支持 Android 8.0+ / System WebView ≥ Chromium 111 原生冷启动拦截校验。
-  - 内置 15 个 Kotlin 原生模块：`/api/media/*` 5 类资产三级原生拦截（支持 HTTP 206 Range 叫声播放与真实魔数识别）、SAF + 前台服务流式导入 `PKIX` 双槽位（`core` + `locations`）离线图包（`fsync` 原子切包、独立移除扩展槽与实际字节硬熔断）、400 MiB 分桶 LRU 在线缓存、离线中文 TTS 多引擎自动回退与音频焦点管理。
-  - 提供底部 4 Tab 导航、`/tools` 与 `/settings` 页面、默认轻量光学材质（附「高清液态玻璃（实验性）」开关）、全局 LIFO 硬件返回栈、全站页面首屏紧凑化与 `AndroidFilterSheet` 底部筛选抽屉、安卓专属 7 词库全能全局搜索弹层（含地区地图·地点检索）及全套红白精灵球图标与启动画面。
+[核心亮点](#-核心亮点) · [演示视频](#-演示视频) · [界面预览](#-界面预览) · [快速开始](#-快速开始) · [离线图包](#-离线高清图包与数据更新) · [项目文档](#-项目文档)
+
+<br />
+
+<img src="docs/assets/01-home-gallery.webp" alt="宝可梦液态玻璃图鉴全国图鉴大厅" width="920" />
+
+</div>
 
 ---
 
-## 快速开始
+## 🎬 演示视频
+
+<div align="center">
+
+<!-- TODO: 视频发布后，可将下方图片外层包裹为 B 站 / YouTube 链接，或直接在此粘贴 GitHub 原生视频附件链接（≤ 10 MB） -->
+<img src="docs/assets/demo-video-placeholder.webp" alt="《我做了一款宝可梦图鉴》演示视频即将上线" width="840" />
+
+<sub>完整 90 秒演示视频（《图鉴放映室 · 第 01 期 · 万千相遇》）正在整理发布，届时将第一时间开放观看入口。</sub>
+
+</div>
+
+---
+
+## ✨ 核心亮点
+
+| 维度 | 亮点说明 |
+| --- | --- |
+| **📚 全世代全量离线档案** | 收录第 1–9 世代 **1,025** 只宝可梦 / **1,317** 个形态、**318** 项特性、**935** 条招式、**771** 项道具、**1,329** 条全世代招式机与 **24** 份官方地区图鉴；核心字段与第 7–9 世代招式版本归属率达 **100.00%**。 |
+| **🫧 液态玻璃皮肤与秒搜** | 内置 **6 款纯矢量高定皮肤**（3 浅 + 3 深：初代赤瓷、黑曜夜航、纪念白瓷、洗翠古卷、星晶第零、豪华鎏金）与 **18 属性镂空矢量图标**；顶栏锁定 3 块固定液态玻璃，配合 **16 项全站探索宫格**与 **8 层按需全局秒搜**（内置 2,452 字离线拼音引擎与 692 条俗称/港台旧译词典）。 |
+| **🗺️ 地区地图与洗翠刷怪图** | 覆盖正作 14 大地区 **1,268 个**核准地点与 **22 张**精选高清/像素底图（含关都 Switch LGPE 双画布），支持「互动总图 / 原版定位闪烁动图 / 游戏实景图」三态舞台、**洗翠 5 主区 1024×1024 精细刷怪地图**（3,266 刷新点），并与精灵分布、道具获取、招式机全面打通零死链速览抽屉。 |
+| **📖 知识百科（三阶渐进阅读）** | 收录 **44 条**核心机制词条（基础与属性、能力与养成、招式与伤害、对战与场控、培育与捕捉），采用“一眼秒懂 → 看清重点 → 深度查证”三阶大白话阅读层次，含 215 条固定修订出处与五方互斥速览抽屉。 |
+| **⚔️ 对战工坊与冠军配队** | 集成「克制与打手」「Boss 攻坚（**238** 训练家 / **399** 场招牌战与 7 星太晶）」「打击面体检」「冠军配队（**15** 套机检模板与中英文 Showdown 双向导入导出）」，配套多招式反查、跨蛋群遗传链寻路与双精灵跨形态对比。 |
+| **🎒 收集培育与真三端离线** | 提供 24 份地区图鉴与 30 格活体盒位、Gen 1–9 官方捕获率模拟、EV/IV 培育工作台、特殊进化反查、「我是谁？」三合一猜谜与全站 JSON 备份恢复；**Web + macOS Electron + Android Capacitor 7** 三端共享一套核心代码，安卓端内置 15 个 Kotlin 原生模块与 `core + locations` 双槽位 `PKIX` 单容器离线图包引擎。 |
+
+---
+
+## 📸 界面预览
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/02-pokemon-detail.webp" alt="宝可梦详细档案与推荐性格" /><br />
+      <b>详细档案 · 种族值与三层离线推荐性格</b><br />
+      <sub>支持多形态/异色/雌性/叫声切换、薄荷矩阵反查与分版本隔离招式表</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/03-champion-team.webp" alt="冠军配队与 18 属性防线体检" /><br />
+      <b>对战工坊 · 冠军配队与防线红绿灯</b><br />
+      <sub>15 套模板与智能配队，实时评估 18 属性联防、打击面与攻速曲线</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/04-boss-challenge.webp" alt="历代 Boss 攻坚与 7 星太晶" /><br />
+      <b>Boss 攻坚 · 238 位训练家与 399 场招牌战</b><br />
+      <sub>覆盖道馆馆主、四天王、冠军、洗翠强敌与 7 星最强太晶团战</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/05-form-compare.webp" alt="双精灵跨形态对比" /><br />
+      <b>双精灵对比 · 超级喷火龙 X vs Y</b><br />
+      <sub>任意跨形态并排对照种族值差值条、18 属性防御倍率与特性差异</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/assets/06-items-encyclopedia.webp" alt="道具与招式机百科" /><br />
+      <b>道具与招式机百科 · 771 道具与吸顶预览</b><br />
+      <sub>支持双视图、游玩版本聚焦、多货币排序与 1,329 条全世代招式机反查</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/assets/07-legendary-cards.webp" alt="全国图鉴属性氛围卡片画廊" /><br />
+      <b>全国图鉴画廊 · 属性氛围卡片美学</b><br />
+      <sub>18 属性柔和光晕背景、形态徽章、特性标签与快捷收集操作</sub>
+    </td>
+  </tr>
+</table>
+
+<div align="center">
+  <br />
+  <img src="docs/assets/08-explore-hub.webp" alt="探索全站 16 项功能面板" width="440" /><br />
+  <b>全站 16 项功能总览面板</b><br />
+  <sub>百科词典、对战与培育工坊、收集与趣味三大分组一站直达（支持 ⌘K / Ctrl+K 全局秒搜）</sub>
+</div>
+
+---
+
+<details>
+<summary><b>📊 展开查看完整离线数据覆盖率与三端技术明细</b></summary>
+
+<br />
+
+### 1. 宝可梦与百科离线数据基线
+
+- **数据源**：基于神奇宝贝百科（52poke）离线归档提取并经自动化门禁校验（`scripts/verify_data.py`）。
+- **核心体量**：
+  - 1,025 只宝可梦 / 1,317 个形态（224 物种共 292 个额外形态独立属性/种族值/普梦特性）；
+  - 318 项特性、935 条招式、`292,071` 条习得倒排（总计 `350,109` 条招式条目，第 7–9 世代 `game` 归属率 **100.00%**）；
+  - 817 物种蛋亲本、25 性格与 21 薄荷、771 项道具（作用覆盖率 `96.76%`，独立获取库 `768/771` / `99.61%`，覆盖 39 个正作版本）、1,329 条全世代招式机（TM/TR/HM）；
+  - 24 份官方地区图鉴（严格 24 键零脏键）、20 组双版本限定、527 条进化索引、1,055 条努力值产出。
+- **字段覆盖率**：种族值、属性相克、满级经验、招式、特性、进化链、图鉴描述、地区图鉴、蛋群/性别比、捕获率、努力值产出与名称考据均达 **100.00%**；来源考据 **99.71%**，衍生作品 **97.56%**，动画登场 **89.07%**，冷知识 **49.17%**。
+- **知识百科（`/wiki`）**：44 条核心机制词条（轻量索引 `84.1 KB`、详情包 `501.6 KB`，独立按需分包），含 61 条速记口诀、132 条场景速例、4 个白话公式块、16 张可折叠对照表、81 条进阶细节与 215 条固定修订出处。
+
+### 2. 地区地图与地点治理（门禁 A–G 全绿）
+
+- **地点主库**：正作 14 大地区 **1,268 个**核准地点（分片总计 `8.29 MB`，总道具 `22,665` 条，全库条件非空率 `91.3%`，商店标价率 `91.9%`，设施地点 `303` 处）。
+- **底图与精细刷新图**：22 张精选地区底图（`1.82 MB`，含关都 Switch LGPE 高清主图 + HGSS 边界副图），洗翠 5 主区 **1024×1024** WebP 底图（`1,015.5 KB`）与去重刷怪点（`941.0 KB` / `3,266` 点）。
+- **全站地点锚点**：宝可梦分布 `23,131` 条（获得方式总行数 `16,327` 行）、道具获取 `7,916` 条、招式机总库 `981` 条（1,930 处），全量零死链。
+
+### 3. 三端工程与离线媒体架构
+
+- **严格三端硬隔离**：`@capacitor/*` 全部置于 `devDependencies`，安卓专属紧凑布局与 `AndroidFilterSheet` 底部抽屉仅经 `isAndroidApp()` / `:root[data-android-app='true']` 门控，确保 Web 窄屏与 macOS 桌面端零变动。
+- **Android 原生层（15 个 Kotlin 模块）**：支持 Android 8.0+ / System WebView ≥ Chromium 111 原生冷启动拦截；`/api/media/*` 5 类资产三级原生拦截（支持 HTTP 206 Range 叫声播放与真实魔数识别）；SAF + 前台服务流式导入 `PKIX` 双槽位（`core` + `locations`）单容器图包（`fsync` 原子切包、实际字节硬熔断）；400 MiB 分桶 LRU 在线缓存；离线中文 TTS 多引擎自动回退与音频焦点管理。
+- **离线高清图包体量**：
+  - 全量主图包（`packs/pokemon-all-images-gen1-9.zip`）：**15,227 张有效图片 / 1,974.37 MB**（100% STORE 无压缩，含 12,139 张宝可梦立绘/像素/动图与形态官图、175 训练家立绘、122 官方徽章、767 道具图标及 2,024 张地点定位动图与游戏实景图）；
+  - 独立地点扩展包（`packs/pokemon-locations-pack.zip`）：**2,024 张 / 159.21 MB**。
+  - Web 端支持浏览器直导（含 48 条地点 Blob URL LRU 回收），桌面端散文件增量覆盖，安卓端支持双槽位单容器复用。
+
+</details>
+
+---
+
+## 🚀 快速开始
 
 ### 环境要求
 
-- Node.js 22 LTS（推荐；安卓同步与构建须使用 Node.js 22 LTS + JDK 21 + Android SDK，详见 [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md)）与 npm
-- Python 3.10+（仅在重新运行百科提取或数据校验脚本时需要）
+- **Node.js 22 LTS** 与 npm（安卓同步与构建还需 JDK 21 + Android SDK，详见 [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md)）
+- **Python 3.10+**（仅在重新运行百科提取或数据校验脚本时需要）
 
-### 安装依赖
+### 克隆并启动
 
 ```bash
+git clone https://github.com/kelongting/pokemon-pokedex.git
+cd pokemon-pokedex
 npm install
-```
 
-### 启动开发模式
-
-```bash
-# 方式一：仅启动 Web 网页端（默认 http://localhost:5173）
+# 方式一：启动 Web 网页端（默认 http://localhost:5173）
 npm run dev
 
 # 方式二：同时启动 Web 开发服务与 Electron 桌面窗口
@@ -70,22 +157,23 @@ npm run dev
 npm run electron:dev
 ```
 
-### 构建、桌面端与安卓端命令
+### 校验、构建与三端打包
 
 ```bash
-# 类型检查
+# 类型检查与前端构建（输出到 dist/）
 npm run typecheck
-
-# 构建 Web 生产产物（输出到 dist/）
 npm run build
 
-# 以生产模式运行 Electron 桌面端（需先执行 npm run build）
+# 运行前端测试
+node --test tests/*.test.ts
+
+# 以生产模式启动 Electron 桌面端（需先执行 npm run build）
 npm run electron:start
 
 # 打包 macOS 安装包（DMG + ZIP，输出到 release/）
 npm run dist:mac
 
-# 安卓端同步与构建（须在纯 ASCII 路径下使用 Node 22 LTS + JDK 21，详见 docs/ANDROID_BUILD.md）
+# 安卓端同步与构建（须在纯 ASCII 路径下使用 Node 22 LTS + JDK 21）
 npm run android:sync
 npm run android:debug
 npm run android:release
@@ -93,45 +181,48 @@ npm run android:release
 
 ---
 
-## 离线图片包与数据脚本
+## 📦 离线高清图包与数据更新
 
-为保持代码仓库轻量，体积约 1.5GB 的离线高清图片包（`packs/*.zip`）默认不提交到 Git 仓库。
+为保持代码仓库轻量（仅约 30 MB），体积约 **1.97 GB** 的离线高清图包（`packs/*.zip`）与百科原始归档不提交至 Git：
 
-- **在应用中导入图包**：点击顶部导航栏的媒体/图包管理入口，选择本地 ZIP 图包即可导入；Electron 生产态会存入应用用户数据目录，开发态与 Vite 共用 `.cache/imported-media`。
-- **重新构建或校验图包**：
-  - `npm run pack:images`：构建全量图片包（preset=all，含地点动图与实景图）
-  - `npm run pack:images:core`：构建核心图片包（preset=core）
-  - `node scripts/build-image-pack.mjs --preset=locations`：构建独立地点扩展包（159.21 MB / 2,024 张）
-  - `node scripts/verify_pack.mjs`：校验生成的图包完整性
+- **默认联网即用**：无需下载图包即可直接运行，图片与叫声会按需在线加载并自动缓存。
+- **一键导入实现完全离线**：在应用顶部导航的媒体/图包管理入口（安卓端为设置页）选择本地 ZIP 图包即可导入；Electron 生产态存于应用用户数据目录，开发态与 Vite 共用 `.cache/imported-media`。
+- **自行构建与校验图包**：
+  ```bash
+  npm run pack:images                                   # 全量图片包（preset=all，含地点图）
+  npm run pack:images:core                              # 核心图片包（preset=core）
+  node scripts/build-image-pack.mjs --preset=locations  # 独立地点扩展包（159.21 MB / 2,024 张）
+  node scripts/verify_pack.mjs                          # 校验图包完整性
+  ```
 - **数据提取与校验**：
-  - **百科离线数据包目录**：`packs/wiki-data/`（不提交到 Git，存放 ZIM / XML 归档与 `pages.db`）；官方每周归档发布页为 https://github.com/52poke/mwarchiver/releases ，下载与更新步骤详见 [packs/wiki-data/README.md](packs/wiki-data/README.md)
-  - `python3 scripts/extract_52poke.py`：从本地百科归档提取 1,025 只宝可梦结构化数据
-  - `python3 scripts/verify_data.py`：校验 `public/data/` 下所有数据字段覆盖率与一致性
+  - 百科离线归档目录：`packs/wiki-data/`（不提交到 Git），官方每周归档发布页为 https://github.com/52poke/mwarchiver/releases ，更新步骤见 [packs/wiki-data/README.md](packs/wiki-data/README.md)。
+  - `python3 scripts/extract_52poke.py`：从本地百科归档提取 1,025 只宝可梦结构化数据。
+  - `python3 scripts/verify_data.py`：校验 `public/data/` 下所有字段覆盖率与门禁一致性。
 
 ---
 
-## 项目文档索引
+## 📚 项目文档
 
 | 文档 | 说明 |
 | --- | --- |
-| [AGENTS.md](AGENTS.md) | 项目协作规范、季度分级记录门槛与发版联动流程 |
-| [CHANGELOG.md](CHANGELOG.md) | 遵循 Keep a Changelog 规范的版本变更总记录 |
-| [docs/RELEASE_NOTES_v1.5.0.md](docs/RELEASE_NOTES_v1.5.0.md) | 正式版本 v1.5.0 发布说明与验收清单 |
-| [docs/RELEASE_NOTES_v1.4.0.md](docs/RELEASE_NOTES_v1.4.0.md) | 正式版本 v1.4.0 发布说明与验收清单 |
-| [docs/RELEASE_NOTES_v1.3.0.md](docs/RELEASE_NOTES_v1.3.0.md) | 正式版本 v1.3.0 发布说明与验收清单 |
-| [docs/RELEASE_NOTES_v1.2.0.md](docs/RELEASE_NOTES_v1.2.0.md) | 正式版本 v1.2.0 发布说明与验收清单 |
-| [docs/RELEASE_NOTES_v1.1.0.md](docs/RELEASE_NOTES_v1.1.0.md) | 正式版本 v1.1.0 发布说明与验收清单 |
-| [docs/RELEASE_NOTES_v1.0.0.md](docs/RELEASE_NOTES_v1.0.0.md) | 正式版本 v1.0.0 发布说明与验收清单 |
-| [docs/DEVLOG.md](docs/DEVLOG.md) | 研发历程与关键问题复盘日志 |
+| [AGENTS.md](AGENTS.md) | 项目协作规范、三端硬隔离铁律与季度分级记录规则 |
+| [CHANGELOG.md](CHANGELOG.md) | 遵循 Keep a Changelog 规范的版本变更总记录（已更新至 `v1.6.0`） |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 系统架构、三端运行机制与数据流说明 |
 | [docs/ANDROID_BUILD.md](docs/ANDROID_BUILD.md) | 安卓端可复现构建、签名与真机 T01–T10 验收手册 |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | v1.6+ 及中长期版本迭代规划 |
+| [docs/DEVLOG.md](docs/DEVLOG.md) | 研发历程与关键问题复盘日志 |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | 后续版本迭代规划 |
+| [docs/RELEASE_NOTES_v1.6.0.md](docs/RELEASE_NOTES_v1.6.0.md) | 正式版本 `v1.6.0` 发布说明（另有 [v1.5.0](docs/RELEASE_NOTES_v1.5.0.md) · [v1.4.0](docs/RELEASE_NOTES_v1.4.0.md) · [v1.3.0](docs/RELEASE_NOTES_v1.3.0.md) · [v1.2.0](docs/RELEASE_NOTES_v1.2.0.md) · [v1.1.0](docs/RELEASE_NOTES_v1.1.0.md) · [v1.0.0](docs/RELEASE_NOTES_v1.0.0.md)） |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | 第三方开源组件许可声明 |
+| [LICENSE](LICENSE) | 本项目 MIT 开源协议 |
 
 ---
 
-## 开源致谢与版权声明
+## 📄 开源协议与版权声明
 
+- 本项目源代码基于 [MIT License](LICENSE) 免费开源，欢迎学习、交流与改进。
 - 液态玻璃组件基于 `bilalgursen/liquid-glass`（MIT License），详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 18 属性内联矢量图标剪影源自 `partywhale/pokemon-type-icons`（MIT License）。
-- 宝可梦相关名称、图像与设定版权归 The Pokémon Company / Nintendo / Creatures / GAME FREAK 所有，本项目仅用于个人学习、资料检索与技术研究。
+- 离线资料整理自神奇宝贝百科（52poke）公开离线归档，数据内容归神奇宝贝百科所有。
+
+> [!NOTE]
+> **版权免责声明**：宝可梦相关名称、图像、音频与设定版权归 The Pokémon Company / Nintendo / Creatures / GAME FREAK 所有；本项目完全免费开源，仅用于个人学习、资料检索与技术研究，请勿用于任何商业用途。
