@@ -24,7 +24,7 @@
 2. 解压两个 ZIP 包（官方公开解压密码：`52P0KEW1K1`，如官方变更请以上方「离线归档说明」页面为准），将得到的 `.zim` 和 `.xml.gz` 放入本目录，并删除旧日期文件。
 3. 若本机同时维护了 `52poke-wiki` 知识库项目，可在其目录运行以下命令重建 `pages.db` 后复制到本目录：
    ```sh
-   sh "/Users/mac/Documents/my github/52poke-wiki/skill/52poke-wiki/scripts/run.sh" build
-   cp "/Users/mac/Documents/my github/52poke-wiki/data/pages.db" "packs/wiki-data/pages.db"
+   sh "<path-to-52poke-wiki>/skill/52poke-wiki/scripts/run.sh" build
+   cp "<path-to-52poke-wiki>/data/pages.db" "packs/wiki-data/pages.db"
    ```
 4. 也可通过环境变量 `POKE_WIKI_DATA_DIR` 临时指定其他离线数据包目录，覆盖默认路径。

@@ -36,13 +36,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-_DEFAULT_VENV_PYTHON = Path("/Users/mac/Documents/my github/52poke-wiki/.venv/bin/python")
+_venv_python_env = os.environ.get("POKE_WIKI_VENV_PYTHON", "").strip()
+_DEFAULT_VENV_PYTHON = Path(_venv_python_env) if _venv_python_env else None
 try:
     from bs4 import BeautifulSoup, Tag
     from libzim.reader import Archive
 except ImportError:
     if (
-        _DEFAULT_VENV_PYTHON.exists()
+        _DEFAULT_VENV_PYTHON is not None
+        and _DEFAULT_VENV_PYTHON.exists()
         and Path(sys.executable).resolve() != _DEFAULT_VENV_PYTHON.resolve()
         and os.environ.get("_LOC_REEXEC") != "1"
     ):

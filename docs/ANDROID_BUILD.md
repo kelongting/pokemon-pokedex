@@ -13,7 +13,7 @@
 | 站点来源（Origin） | `capacitor.config.ts` 永久锁死 `https://localhost`，发布后严禁变更以保障 `localStorage` 升级不丢档 |
 | 应用标识与名称 | 调试包 `com.pokedex.liquidglass.debug`（`宝可梦图鉴 Debug`）；正式包 `com.pokedex.liquidglass`（`宝可梦图鉴`） |
 | 版本号单一事实源 | `android/app/build.gradle`（当前 `versionName "1.0.0"`、`versionCode 1`，与主项目 `package.json` 版本号独立演进） |
-| 工作路径红线（P01） | 必须在**纯 ASCII 无空格路径**独立 worktree 执行构建（如 `/Users/mac/work/pokedex-android`），避开主仓中文路径导致的 Gradle/AAPT2 异常 |
+| 工作路径红线（P01） | 必须在**纯 ASCII 无空格路径**独立 worktree 执行构建（如 `<android-worktree>`，推荐 `~/work/pokedex-android`），避开主仓中文路径导致的 Gradle/AAPT2 异常 |
 | 权限与隐私 | 仅申请 `INTERNET`、`FOREGROUND_SERVICE`、`FOREGROUND_SERVICE_DATA_SYNC`、`POST_NOTIFICATIONS`、`WAKE_LOCK`（**无任何存储权限**）；`android:allowBackup="false"` 阻止系统云备份扫描私有图包 |
 
 ---
@@ -23,7 +23,7 @@
 ### 1. 已验证工具链版本
 - **JDK 21**：OpenJDK `21.0.13.1`（`/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home`）
 - **Node 22 LTS**：`v22.22.3` / npm `10.9.8`（`/opt/homebrew/opt/node@22/bin`；避免非 LTS Node 26）
-- **Android SDK**：`/Users/mac/Library/Android/sdk`
+- **Android SDK**：`$HOME/Library/Android/sdk`
   - `cmdline-tools/latest`、`platform-tools`（`adb`）、`platforms/android-35`、`build-tools/35.0.0`
 - **构建栈**：Capacitor `7.6.11`（100% 位于 `devDependencies`）、Gradle `8.11.1`、AGP `8.7.2`、Kotlin `2.0.21`
 
@@ -38,14 +38,14 @@ export PATH="$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:/opt/homebrew/opt/node@
 ### 3. 本地 SDK 指针
 `scripts/android-build.mjs` 在运行 `android:debug` / `android:release` 时会自动确保生成 `android/local.properties`（已被 `.gitignore` 忽略，严禁提交）：
 ```properties
-sdk.dir=/Users/mac/Library/Android/sdk
+sdk.dir=<你的 Android SDK 绝对路径>
 ```
 
 ---
 
 ## 三、日常测试、同步与 APK 构建命令
 
-以下所有命令均在纯 ASCII 工作目录 `/Users/mac/work/pokedex-android` 内执行：
+以下所有命令均在纯 ASCII 工作目录 `<android-worktree>` 内执行：
 
 ### 1. 前端与数据回归校验（T11）
 ```bash
@@ -89,7 +89,7 @@ keytool -genkeypair -v \
 
 - **方式 A：创建本地 `android/keystore.properties`（已被 `.gitignore` 忽略）**
 ```properties
-storeFile=/Users/mac/secure-keys/pokedex-release.jks
+storeFile=<仓库外安全路径>/pokedex-release.jks
 storePassword=<你的仓库外Store口令>
 keyAlias=pokedex-release
 keyPassword=<你的仓库外Key口令>
@@ -112,7 +112,7 @@ npm run android:release
 ## 五、当前构建产物、审计基线与 1.903 GB 真包压测
 
 ### 1. 调试包归档位置与校验基线
-- **归档目录（已被 `.gitignore` 忽略）**：`/Users/mac/work/pokedex-android/release-android/debug-1.0.0/`
+- **归档目录（已被 `.gitignore` 忽略）**：`<android-worktree>/release-android/debug-1.0.0/`
   - APK：`pokedex-android-1.0.0-debug.apk`
   - 校验文件：`SHA256SUMS.txt`
 - **当前已审计基线**：
@@ -127,7 +127,7 @@ npm run android:release
   RUN_FULL_PACK_BENCH=1 ./android/gradlew -p android testDebugUnitTest --tests "*fullPack*" --rerun-tasks --console=plain
   ```
 - **实测结论**：**PASS**（用例总耗时 `3.049s`）
-- **原包完整性（只读）**：`/Users/mac/Desktop/宝可梦图鉴/packs/pokemon-all-images-gen1-9.zip`
+- **原包完整性（只读）**：`packs/pokemon-all-images-gen1-9.zip`
   - 大小：`1,903,330,160 B`（`1.773 GiB` / `1.903 GB`）
   - 完整 SHA-256：`02117031ab5203446c4169be2baaee1a97f9f084e1e095b4460a6a5ea63eecd8`（压测前后文件大小、修改时间与 SHA-256 100% 零改动）
 - **核心性能与单容器产出指标（macOS 开发机 JVM 实测，实体手机耗时以真机 T05 实测为准）**：
@@ -144,7 +144,7 @@ npm run android:release
 
 ## 六、测试素材包与全量离线图包位置
 
-### 1. 小包与安全异常包（`/Users/mac/work/test-packs/`）
+### 1. 小包与安全异常包（`<test-packs-dir>`，可通过环境变量 `POKEDEX_TEST_PACKS_DIR` 指定）
 | 文件 | 用途与内容说明 |
 | --- | --- |
 | `pokedex-mini-test-pack.zip` | **T04 / T05 音画小包**（STORE，16 个有效媒体 + `manifest.json`）：含 `#0001`/`#0025`/`#1025` 立绘、异色、多形态、训练家、徽章、道具、伪装 PNG 魔数的 `sprite-gen7/123.gif`、HOME/Showdown/Gen8 动图，以及 4 个 PokeAPI 叫声（含真实 MP3 魔数命名的 `audio/cry-latest/25.ogg` 与 3 个标准 `OggS` 叫声） |
@@ -156,7 +156,7 @@ npm run android:release
 | `bad-oversized-entry-26mb.zip` | **T06 安全异常包**：26 MiB Deflate 膨胀条目（按实际写出字节触发 25 MiB 单条硬熔断） |
 
 ### 2. 全量离线图包（只读引用，严禁移动或修改）
-- **路径**：`/Users/mac/Desktop/宝可梦图鉴/packs/pokemon-all-images-gen1-9.zip`
+- **路径**：`packs/pokemon-all-images-gen1-9.zip`
 - **基线**：`1,903,330,160 B`（`1,815.16 MiB` / `1.903 GB`），100% STORE 无压缩，共 **13,203 个有效图片文件**（宝可梦 15 变体 12,139 张 + 训练家 175 + 徽章 122 + 道具 767；不含音频，断网叫声由测试小包或在线缓存覆盖；最大单文件 `image/sprite-gen8/718.webp` 14.43 MiB）。
 
 ---
@@ -171,14 +171,14 @@ npm run android:release
 adb devices -l
 
 # 2) 安装（或覆盖安装）归档的 Debug APK
-adb install -r /Users/mac/work/pokedex-android/release-android/debug-1.0.0/pokedex-android-1.0.0-debug.apk
+adb install -r <android-worktree>/release-android/debug-1.0.0/pokedex-android-1.0.0-debug.apk
 
 # 3) 推送测试小包、6 个安全异常包到手机 Download 目录（方便 SAF 文件选择器直接选取）
 adb shell mkdir -p /sdcard/Download/pokedex-test-packs
-adb push /Users/mac/work/test-packs/*.zip /sdcard/Download/pokedex-test-packs/
+adb push <test-packs-dir>/*.zip /sdcard/Download/pokedex-test-packs/
 
 # 4) 如需真机验证 1.903 GB 全量包（手机需预留 >= 4.5 GB 空间：原 ZIP 约 1.9 GB + 导入所需 >= 2.2 GB）
-adb push "/Users/mac/Desktop/宝可梦图鉴/packs/pokemon-all-images-gen1-9.zip" /sdcard/Download/pokedex-test-packs/
+adb push packs/pokemon-all-images-gen1-9.zip /sdcard/Download/pokedex-test-packs/
 ```
 
 ### 2. 模拟低版本 WebView（< Chromium 111）拦截验证命令（T01）

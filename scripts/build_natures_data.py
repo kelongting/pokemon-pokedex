@@ -17,14 +17,16 @@ import sys
 from pathlib import Path
 from typing import Any
 
-# 若当前 Python 环境未安装 libzim / bs4，自动尝试切换至本机 52poke-wiki 的 .venv
-_DEFAULT_VENV_PYTHON = Path("/Users/mac/Documents/my github/52poke-wiki/.venv/bin/python")
+# 若当前 Python 环境未安装 libzim / bs4，可选通过环境变量 POKE_WIKI_VENV_PYTHON 指定虚拟环境自动切换
+_venv_python_env = os.environ.get("POKE_WIKI_VENV_PYTHON", "").strip()
+_DEFAULT_VENV_PYTHON = Path(_venv_python_env) if _venv_python_env else None
 try:
     from bs4 import BeautifulSoup
     from libzim.reader import Archive
 except ImportError:
     if (
-        _DEFAULT_VENV_PYTHON.exists()
+        _DEFAULT_VENV_PYTHON is not None
+        and _DEFAULT_VENV_PYTHON.exists()
         and Path(sys.executable).resolve() != _DEFAULT_VENV_PYTHON.resolve()
         and os.environ.get("_NATURES_REEXEC") != "1"
     ):

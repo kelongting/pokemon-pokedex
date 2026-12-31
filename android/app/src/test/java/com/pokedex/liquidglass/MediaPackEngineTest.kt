@@ -32,12 +32,15 @@ class MediaPackEngineTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
-    private val testPacksDir = File("/Users/mac/work/test-packs")
+    private val testPacksDir: File = System.getenv("POKEDEX_TEST_PACKS_DIR")
+        ?.takeIf { it.isNotBlank() }
+        ?.let(::File)
+        ?: File(System.getProperty("user.home"), "work/test-packs")
 
     @Test
     fun miniPackInspectImportMagicAndSliceVerification() {
         val miniZip = File(testPacksDir, "pokedex-mini-test-pack.zip")
-        assertTrue("缺少测试小包: ${miniZip.absolutePath}", miniZip.isFile)
+        Assume.assumeTrue("未找到外部测试图包（可通过环境变量 POKEDEX_TEST_PACKS_DIR 指定）", miniZip.isFile)
         val zipShaBefore = sha256File(miniZip)
 
         val packBaseDir = tempFolder.newFolder("media-packs")
@@ -310,6 +313,10 @@ class MediaPackEngineTest {
             badOversized,
             badDuplicate,
         )
+        Assume.assumeTrue(
+            "未找到外部安全异常测试包（可通过环境变量 POKEDEX_TEST_PACKS_DIR 指定）",
+            allSourceFiles.all { it.isFile },
+        )
         val originalHashes = allSourceFiles.associateWith { sha256File(it) }
 
         val sandboxRoot = tempFolder.newFolder("sandbox")
@@ -420,6 +427,7 @@ class MediaPackEngineTest {
     @Test
     fun corruptedPkixFooterIsRejectedSafelyOnReload() {
         val miniZip = File(testPacksDir, "pokedex-mini-test-pack.zip")
+        Assume.assumeTrue("未找到外部测试图包（可通过环境变量 POKEDEX_TEST_PACKS_DIR 指定）", miniZip.isFile)
         val packBaseDir = tempFolder.newFolder("corrupt-footer-store")
         val store = MediaPackStore(packBaseDir, delayedCleanupMs = 0L)
         val outcome = FileChannel.open(miniZip.toPath(), StandardOpenOption.READ).use { ch ->
@@ -439,6 +447,7 @@ class MediaPackEngineTest {
     @Test
     fun midImportCancelAndImportManagerStateMachinePreserveOldPack() {
         val miniZip = File(testPacksDir, "pokedex-mini-test-pack.zip")
+        Assume.assumeTrue("未找到外部测试图包（可通过环境变量 POKEDEX_TEST_PACKS_DIR 指定）", miniZip.isFile)
         val packBaseDir = tempFolder.newFolder("cancel-store")
         val store = MediaPackStore(packBaseDir, delayedCleanupMs = 0L)
 
@@ -709,7 +718,14 @@ class MediaPackEngineTest {
             System.getenv("RUN_FULL_PACK_BENCH") == "1",
         )
 
-        val fullZip = File("/Users/mac/Desktop/宝可梦图鉴/packs/pokemon-all-images-gen1-9.zip")
+        val fullZip = System.getenv("POKEDEX_FULL_PACK_PATH")
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)
+            ?: listOf(
+                File("../packs/pokemon-all-images-gen1-9.zip"),
+                File("packs/pokemon-all-images-gen1-9.zip"),
+            ).firstOrNull { it.isFile }
+            ?: File("../packs/pokemon-all-images-gen1-9.zip")
         assertTrue("未找到 1.903 GB 真实全量离线图包: ${fullZip.absolutePath}", fullZip.isFile)
 
         val sizeBefore = fullZip.length()

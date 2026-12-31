@@ -110,8 +110,8 @@ class MediaRoutingAndHandlerTest {
         val assetsDataDir = listOf(
             File("src/main/assets/public/data"),
             File("../../public/data"),
+            File("../public/data"),
             File("public/data"),
-            File("/Users/mac/work/pokedex-android/android/app/src/main/assets/public/data"),
         ).firstOrNull { File(it, "battle-media-manifest.json").isFile }
             ?: error("找不到媒体清单目录，当前工作目录: ${File(".").absolutePath}")
         val manifestRepo = AssetManifestRepository.fromFiles(
@@ -219,21 +219,27 @@ class MediaRoutingAndHandlerTest {
         assertEquals("no-store", mgmtResp.headers["Cache-Control"])
 
         // 4. 导入测试小包后，第 1 级 PACK 优先于第 2 级 HIT，且 Cache-Control: no-cache
-        val miniZip = File("/Users/mac/work/test-packs/pokedex-mini-test-pack.zip")
-        FileChannel.open(miniZip.toPath(), StandardOpenOption.READ).use { ch ->
-            MediaPackImporter.importFromChannel(ch, miniZip.name, null, store)
+        val testPacksDir = System.getenv("POKEDEX_TEST_PACKS_DIR")
+            ?.takeIf { it.isNotBlank() }
+            ?.let(::File)
+            ?: File(System.getProperty("user.home"), "work/test-packs")
+        val miniZip = File(testPacksDir, "pokedex-mini-test-pack.zip")
+        if (miniZip.isFile) {
+            FileChannel.open(miniZip.toPath(), StandardOpenOption.READ).use { ch ->
+                MediaPackImporter.importFromChannel(ch, miniZip.name, null, store)
+            }
+            val packResp = handler.handle(
+                "GET",
+                "/api/media/audio/25/cry-latest",
+                "pikachu",
+                mapOf("Range" to "bytes=0-127"),
+            )!!
+            assertEquals(206, packResp.statusCode)
+            assertEquals("PACK", packResp.headers["X-Pokedex-Cache"])
+            assertEquals("no-cache", packResp.headers["Cache-Control"])
+            assertEquals("audio/mpeg", packResp.headers["Content-Type"])
+            assertEquals(128, packResp.bodyStream.readBytes().size)
         }
-        val packResp = handler.handle(
-            "GET",
-            "/api/media/audio/25/cry-latest",
-            "pikachu",
-            mapOf("Range" to "bytes=0-127"),
-        )!!
-        assertEquals(206, packResp.statusCode)
-        assertEquals("PACK", packResp.headers["X-Pokedex-Cache"])
-        assertEquals("no-cache", packResp.headers["Cache-Control"])
-        assertEquals("audio/mpeg", packResp.headers["Content-Type"])
-        assertEquals(128, packResp.bodyStream.readBytes().size)
     }
 
     @Test

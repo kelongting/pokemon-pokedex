@@ -6,7 +6,7 @@
 2. 全世代主线双版本及 DLC 版本限定宝可梦对照表 -> public/data/version-exclusives.json
 
 数据源（仅只读访问，不发起联网请求）：
-- /Users/mac/Documents/my github/52poke-wiki/data/52poke-2026.09.27.xml.gz
+- packs/wiki-data/52poke-*.xml.gz（可通过环境变量 POKE_WIKI_DATA_DIR 覆盖）
 - 本项目 public/data/pokedex-index.json（用于 100% 校验 pokemonId 与 formKey 外键）
 """
 

@@ -4,8 +4,7 @@
 
 解析优先级：
 1. 环境变量 POKE_WIKI_DATA_DIR
-2. 本项目 packs/wiki-data/ 目录（存在且包含 .zim / .xml.gz / pages.db 时优先）
-3. 本机独立知识库目录 /Users/mac/Documents/my github/52poke-wiki/data（兜底）
+2. 本项目 packs/wiki-data/ 目录（默认）
 """
 
 from __future__ import annotations
@@ -15,27 +14,12 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 LOCAL_WIKI_DATA_DIR = ROOT_DIR / "packs" / "wiki-data"
-FALLBACK_WIKI_DATA_DIR = Path("/Users/mac/Documents/my github/52poke-wiki/data")
-
-
-def _has_archive_files(directory: Path) -> bool:
-    if not directory.is_dir():
-        return False
-    return (
-        any(directory.glob("*.zim"))
-        or any(directory.glob("*.xml.gz"))
-        or (directory / "pages.db").exists()
-    )
 
 
 def resolve_wiki_data_dir() -> Path:
     env_dir = os.environ.get("POKE_WIKI_DATA_DIR", "").strip()
     if env_dir:
         return Path(env_dir)
-    if _has_archive_files(LOCAL_WIKI_DATA_DIR):
-        return LOCAL_WIKI_DATA_DIR
-    if _has_archive_files(FALLBACK_WIKI_DATA_DIR):
-        return FALLBACK_WIKI_DATA_DIR
     return LOCAL_WIKI_DATA_DIR
 
 

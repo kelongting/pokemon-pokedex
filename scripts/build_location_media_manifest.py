@@ -42,13 +42,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
-# 若系统 python 无 libzim 且 52poke venv 存在，自动切换执行以启用 ZIM HTML 交叉核验
-_DEFAULT_VENV_PYTHON = Path("/Users/mac/Documents/my github/52poke-wiki/.venv/bin/python")
+# 若系统 python 无 libzim，可选通过环境变量 POKE_WIKI_VENV_PYTHON 指定虚拟环境以启用 ZIM HTML 交叉核验
+_venv_python_env = os.environ.get("POKE_WIKI_VENV_PYTHON", "").strip()
+_DEFAULT_VENV_PYTHON = Path(_venv_python_env) if _venv_python_env else None
 try:
     from libzim.reader import Archive as ZimArchive  # type: ignore
 except ImportError:
     if (
-        _DEFAULT_VENV_PYTHON.exists()
+        _DEFAULT_VENV_PYTHON is not None
+        and _DEFAULT_VENV_PYTHON.exists()
         and Path(sys.executable).resolve() != _DEFAULT_VENV_PYTHON.resolve()
         and os.environ.get("_LOC_MEDIA_REEXEC") != "1"
     ):

@@ -24,13 +24,18 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote, unquote
 
-# 若当前 Python 缺少 libzim / bs4，自动切换到本地 52poke-wiki 虚拟环境
-WIKI_VENV_PYTHON = Path("/Users/mac/Documents/my github/52poke-wiki/.venv/bin/python3")
+# 若当前 Python 缺少 libzim / bs4，可选通过环境变量 POKE_WIKI_VENV_PYTHON 指定虚拟环境自动切换
+_wiki_venv_env = os.environ.get("POKE_WIKI_VENV_PYTHON", "").strip()
+WIKI_VENV_PYTHON = Path(_wiki_venv_env) if _wiki_venv_env else None
 try:
     from bs4 import BeautifulSoup, Tag
     from libzim.reader import Archive
 except ModuleNotFoundError:
-    if WIKI_VENV_PYTHON.exists() and Path(sys.executable).resolve() != WIKI_VENV_PYTHON.resolve():
+    if (
+        WIKI_VENV_PYTHON is not None
+        and WIKI_VENV_PYTHON.exists()
+        and Path(sys.executable).resolve() != WIKI_VENV_PYTHON.resolve()
+    ):
         os.execv(str(WIKI_VENV_PYTHON), [str(WIKI_VENV_PYTHON), __file__, *sys.argv[1:]])
     raise
 
