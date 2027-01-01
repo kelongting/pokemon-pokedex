@@ -10,13 +10,18 @@
 [![Bilibili](https://img.shields.io/badge/Video-Bilibili%204K-fb7299?style=flat-square)](https://www.bilibili.com/video/BV12F2bzZEuA/)
 [![Pokédex](https://img.shields.io/badge/Pok%C3%A9dex-Gen%201%E2%80%939%20%C2%B7%201%2C025%20%E5%8F%AA%20%2F%201%2C317%20%E5%BD%A2%E6%80%81-2563eb?style=flat-square)](#%E6%A0%B8%E5%BF%83%E4%BA%AE%E7%82%B9)
 [![Platform](https://img.shields.io/badge/Platform-Web%20%C2%B7%20macOS%20%C2%B7%20Android-0f766e?style=flat-square)](#-%E8%BD%AF%E4%BB%B6%E4%B8%8E%E8%B5%84%E6%BA%90%E4%B8%8B%E8%BD%BD)
+[![Data Source](https://img.shields.io/badge/Data%20Source-52poke%20Wiki-f59e0b?style=flat-square)](https://wiki.52poke.com/wiki/%E4%B8%BB%E9%A1%B5)
 [![License](https://img.shields.io/badge/License-MIT-16a34a?style=flat-square)](LICENSE)
 
-[立即下载](#-软件与资源下载) · [演示视频](#-演示视频) · [核心亮点](#-核心亮点) · [界面预览](#-界面预览) · [快速开始](#-快速开始) · [离线图包](#-离线高清图包与数据更新) · [项目文档](#-项目文档)
+[立即下载](#-软件与资源下载) · [演示视频](#-演示视频) · [核心亮点](#-核心亮点) · [界面预览](#-界面预览) · [快速开始](#-快速开始) · [离线图包](#-离线高清图包与数据更新) · [项目文档](#-项目文档) · [致谢与声明](#-特别致谢与版权声明)
 
 <br />
 
 <img src="docs/assets/01-home-gallery.webp" alt="宝可梦液态玻璃图鉴全国图鉴大厅" width="920" />
+
+<br />
+
+<sub>🙏 本项目大部分离线资料与百科内容引用整理自 <a href="https://wiki.52poke.com/wiki/%E4%B8%BB%E9%A1%B5"><b>神奇宝贝百科，关于宝可梦的百科全书</b></a>（52poke Wiki），衷心感谢全体百科编者与社区维护者的长期贡献！</sub>
 
 </div>
 
@@ -119,7 +124,7 @@
 
 ### 1. 宝可梦与百科离线数据基线
 
-- **数据源**：基于神奇宝贝百科（52poke）离线归档提取并经自动化门禁校验（`scripts/verify_data.py`）。
+- **数据源**：大部分离线数据整理引用自 [神奇宝贝百科，关于宝可梦的百科全书](https://wiki.52poke.com/wiki/%E4%B8%BB%E9%A1%B5)（52poke Wiki）公开离线归档，并经自动化门禁校验（`scripts/verify_data.py`）。
 - **核心体量**：
   - 1,025 只宝可梦 / 1,317 个形态（224 物种共 292 个额外形态独立属性/种族值/普梦特性）；
   - 318 项特性、935 条招式、`292,071` 条习得倒排（总计 `350,109` 条招式条目，第 7–9 世代 `game` 归属率 **100.00%**）；
@@ -231,12 +236,23 @@ npm run android:release
 
 ---
 
-## 📄 开源协议与版权声明
+## 🙏 特别致谢与版权声明
+
+### 数据来源与特别感谢
+
+本项目的大部分离线资料与百科内容——包括第 1–9 世代宝可梦档案与形态数据、特性、招式与习得表、道具与招式机、地区地图与地点数据、进化与培育资料以及知识百科词条等——均整理引用自 **[神奇宝贝百科，关于宝可梦的百科全书](https://wiki.52poke.com/wiki/%E4%B8%BB%E9%A1%B5)**（52poke Wiki）公开离线归档。
+
+衷心感谢 **52poke Wiki** 站方以及历年来所有参与条目编写、翻译、校对、图片整理与离线归档维护的社区贡献者！没有各位的长期积累与无私分享，本项目无法呈现如此详尽的中文宝可梦离线资料库。
+
+- **百科主页**：[神奇宝贝百科，关于宝可梦的百科全书](https://wiki.52poke.com/wiki/%E4%B8%BB%E9%A1%B5)
+- **离线归档发布页**：https://github.com/52poke/mwarchiver/releases
+- **离线归档说明与版权许可**：[神奇宝贝百科:离线归档](https://wiki.52poke.com/wiki/%E7%A5%9E%E5%A5%87%E5%AE%9D%E8%B4%9D%E7%99%BE%E7%A7%91:%E7%A6%BB%E7%BA%BF%E5%BD%92%E6%A1%A3)
+
+### 开源协议与第三方致谢
 
 - 本项目源代码基于 [MIT License](LICENSE) 免费开源，欢迎学习、交流与改进。
 - 液态玻璃组件基于 `bilalgursen/liquid-glass`（MIT License），详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 - 18 属性内联矢量图标剪影源自 `partywhale/pokemon-type-icons`（MIT License）。
-- 离线资料整理自神奇宝贝百科（52poke）公开离线归档，数据内容归神奇宝贝百科所有。
 
 > [!NOTE]
-> **版权免责声明**：宝可梦相关名称、图像、音频与设定版权归 The Pokémon Company / Nintendo / Creatures / GAME FREAK 所有；本项目完全免费开源，仅用于个人学习、资料检索与技术研究，请勿用于任何商业用途。
+> **版权免责声明**：宝可梦相关名称、图像、音频与设定版权归 The Pokémon Company / Nintendo / Creatures / GAME FREAK 所有；百科文本与衍生数据版权归 [神奇宝贝百科，关于宝可梦的百科全书](https://wiki.52poke.com/wiki/%E4%B8%BB%E9%A1%B5) 及对应贡献者所有。本项目完全免费开源，仅用于个人学习、资料检索与技术研究，请勿用于任何商业用途。
