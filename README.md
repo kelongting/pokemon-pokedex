@@ -9,7 +9,7 @@
 [![Version](https://img.shields.io/badge/Version-v1.6.0-e11d48?style=flat-square)](https://github.com/kelongting/pokemon-pokedex/releases/latest)
 [![Bilibili](https://img.shields.io/badge/Video-Bilibili%204K-fb7299?style=flat-square)](https://www.bilibili.com/video/BV12F2bzZEuA/)
 [![Pokédex](https://img.shields.io/badge/Pok%C3%A9dex-Gen%201%E2%80%939%20%C2%B7%201%2C025%20%E5%8F%AA%20%2F%201%2C317%20%E5%BD%A2%E6%80%81-2563eb?style=flat-square)](#%E6%A0%B8%E5%BF%83%E4%BA%AE%E7%82%B9)
-[![Platform](https://img.shields.io/badge/Platform-Web%20%C2%B7%20macOS%20%C2%B7%20Android-0f766e?style=flat-square)](#-%E8%BD%AF%E4%BB%B6%E4%B8%8E%E8%B5%84%E6%BA%90%E4%B8%8B%E8%BD%BD)
+[![Platform](https://img.shields.io/badge/Platform-Web%20%C2%B7%20macOS%20%C2%B7%20Windows%20%C2%B7%20Android-0f766e?style=flat-square)](#-%E8%BD%AF%E4%BB%B6%E4%B8%8E%E8%B5%84%E6%BA%90%E4%B8%8B%E8%BD%BD)
 [![Data Source](https://img.shields.io/badge/Data%20Source-52poke%20Wiki-f59e0b?style=flat-square)](https://wiki.52poke.com/wiki/%E4%B8%BB%E9%A1%B5)
 [![License](https://img.shields.io/badge/License-MIT-16a34a?style=flat-square)](LICENSE)
 
@@ -43,12 +43,13 @@
 
 | 下载方式 | 适用内容与说明 | 直达入口 |
 | --- | --- | --- |
-| **GitHub Releases（官方直连）** | 提供 **macOS 通用版 DMG**（Apple Silicon + Intel，约 236 MB）与 **Android 正式版 APK**（Android 8.0+，约 20 MB）及 SHA-256 校验文件 | [前往最新正式版（v1.6.0）](https://github.com/kelongting/pokemon-pokedex/releases/latest) |
+| **GitHub Releases（官方直连）** | 提供 **macOS 通用版 DMG**（Apple Silicon + Intel，约 236 MB）、**Windows x64 安装包**（约 129 MB）与 **Android 正式版 APK**（Android 8.0+，约 20 MB）及 SHA-256 校验文件 | [前往最新正式版（v1.6.0）](https://github.com/kelongting/pokemon-pokedex/releases/latest) |
 | **夸克网盘（国内高速分流）** | 适合国内高速下载客户端安装包与大容量离线资源 | [打开夸克网盘下载](https://pan.quark.cn/s/88bf826a5fc6) |
 | **Web 网页端（本地运行）** | 无需安装客户端，克隆仓库后 `npm install && npm run dev` 即可体验 | [查看快速开始](#-快速开始) |
 
 > [!TIP]
 > - **macOS 首次打开**：开源项目未购买苹果开发者签名，若提示“无法验证开发者”，请在「系统设置 → 隐私与安全性」点击“仍要打开”，或在终端执行 `xattr -cr "/Applications/宝可梦液态玻璃图鉴.app"` 后打开。
+> - **Windows 首次安装**：开源项目未购买商业代码签名证书，若触发 Windows Defender SmartScreen 提示“Windows 已保护你的电脑”，点击「更多信息 → 仍要运行」即可正常安装。
 > - **Android 环境要求**：需 Android 8.0+ 且系统 WebView ≥ Chromium 111。
 > - **联网即用与完全离线**：安装后默认联网按需加载图片与叫声；如需 100% 离线高清体验，可在应用内导入离线高清图包。
 
